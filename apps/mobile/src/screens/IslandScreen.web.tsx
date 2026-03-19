@@ -1,4 +1,4 @@
-import React, { useState, useEffect } from 'react';
+import React, { useState, useEffect, useRef } from 'react';
 import {
   View,
   StyleSheet,
@@ -6,15 +6,17 @@ import {
   Modal,
   TouchableOpacity,
   ScrollView,
+  Animated,
 } from 'react-native';
 import { useGameStore } from '../stores';
 import { colors, buildingColors, levelColors } from '../theme/colors';
 import { fontSizes, spacing, borderRadius } from '../theme/typography';
-import { Position, BuildingType, Building } from '../types';
+import { Position, BuildingType, Building, Resources } from '../types';
 import { BUILDINGS } from '../config/buildings';
-import { CELL_SIZE, CELL_GAP, TICK_INTERVAL_MS, ISLAND_GRID_SIZES } from '../config/constants';
+import { CELL_SIZE, CELL_GAP, TICK_INTERVAL_MS, ISLAND_GRID_SIZES, MAX_BUILDING_LEVEL } from '../config/constants';
 import { ResourceBar } from '../components/resources/ResourceBar';
 import { IslandSelector, AirshipPanel } from '../components/islands';
+import { formatOfflineTime } from '../utils/offlineCalculator';
 
 const getBuildingIcon = (type: BuildingType): string => {
   switch (type) {
@@ -23,7 +25,6 @@ const getBuildingIcon = (type: BuildingType): string => {
     case 'dwelling': return '🏠';
     case 'storage': return '📦';
     case 'workshop': return '🔧';
-    // V0.2 buildings
     case 'oreCollector': return '⛏️';
     case 'smelter': return '🔥';
     case 'cottonField': return '🌸';
@@ -33,7 +34,6 @@ const getBuildingIcon = (type: BuildingType): string => {
   }
 };
 
-// V0.2: All buildable types
 const BUILDABLE_TYPES: BuildingType[] = [
   'wispCollector',
   'condenser',
@@ -46,42 +46,218 @@ const BUILDABLE_TYPES: BuildingType[] = [
   'airshipDock',
 ];
 
+// Offline Progress Modal
+interface OfflineModalProps {
+  visible: boolean;
+  onClose: () => void;
+  elapsed: number;
+  gains: Partial<Resources>;
+  citizenGain: number;
+}
+
+const OfflineProgressModal: React.FC<OfflineModalProps> = ({
+  visible,
+  onClose,
+  elapsed,
+  gains,
+  citizenGain,
+}) => {
+  if (!visible) return null;
+
+  const hasGains = Object.values(gains).some(v => v && v > 0) || citizenGain > 0;
+
+  return (
+    <Modal visible={visible} transparent animationType="fade">
+      <View style={styles.modalOverlay}>
+        <View style={styles.offlineModal}>
+          <Text style={styles.offlineTitle}>Welcome Back!</Text>
+          <Text style={styles.offlineTime}>You were away for {formatOfflineTime(elapsed)}</Text>
+
+          {hasGains ? (
+            <>
+              <Text style={styles.offlineSubtitle}>You earned:</Text>
+              <View style={styles.offlineGains}>
+                {gains.cloudWisps ? <Text style={styles.gainText}>☁️ +{Math.floor(gains.cloudWisps)} Wisps</Text> : null}
+                {gains.freshWater ? <Text style={styles.gainText}>💧 +{Math.floor(gains.freshWater)} Water</Text> : null}
+                {gains.skyOre ? <Text style={styles.gainText}>🪨 +{Math.floor(gains.skyOre)} Ore</Text> : null}
+                {gains.metalIngots ? <Text style={styles.gainText}>🔩 +{Math.floor(gains.metalIngots)} Ingots</Text> : null}
+                {gains.cloudCotton ? <Text style={styles.gainText}>🌸 +{Math.floor(gains.cloudCotton)} Cotton</Text> : null}
+                {gains.cloth ? <Text style={styles.gainText}>🧵 +{Math.floor(gains.cloth)} Cloth</Text> : null}
+                {citizenGain > 0 ? <Text style={styles.gainText}>👥 +{Math.floor(citizenGain)} Citizens</Text> : null}
+              </View>
+            </>
+          ) : (
+            <Text style={styles.offlineSubtitle}>No production while away</Text>
+          )}
+
+          <TouchableOpacity style={styles.offlineButton} onPress={onClose}>
+            <Text style={styles.offlineButtonText}>Continue</Text>
+          </TouchableOpacity>
+        </View>
+      </View>
+    </Modal>
+  );
+};
+
+// Island Unlock Modal
+interface UnlockModalProps {
+  visible: boolean;
+  islandName: string;
+  onClose: () => void;
+}
+
+const IslandUnlockModal: React.FC<UnlockModalProps> = ({ visible, islandName, onClose }) => {
+  if (!visible) return null;
+
+  return (
+    <Modal visible={visible} transparent animationType="fade">
+      <View style={styles.modalOverlay}>
+        <View style={styles.unlockModal}>
+          <Text style={styles.unlockEmoji}>🏝️</Text>
+          <Text style={styles.unlockTitle}>New Island Discovered!</Text>
+          <Text style={styles.unlockName}>{islandName}</Text>
+          <Text style={styles.unlockDesc}>You can now travel to this island and build new structures!</Text>
+          <TouchableOpacity style={styles.unlockButton} onPress={onClose}>
+            <Text style={styles.unlockButtonText}>Explore</Text>
+          </TouchableOpacity>
+        </View>
+      </View>
+    </Modal>
+  );
+};
+
 export const IslandScreen: React.FC = () => {
   const [showBuildMenu, setShowBuildMenu] = useState(false);
   const [selectedPosition, setSelectedPosition] = useState<Position | null>(null);
+  const [selectedBuilding, setSelectedBuilding] = useState<Building | null>(null);
+  const [showOfflineModal, setShowOfflineModal] = useState(false);
+  const [offlineData, setOfflineData] = useState<{ elapsed: number; gains: Partial<Resources>; citizenGain: number }>({ elapsed: 0, gains: {}, citizenGain: 0 });
+  const [showUnlockModal, setShowUnlockModal] = useState(false);
+  const [unlockedIslandName, setUnlockedIslandName] = useState('');
+
+  const prevIslandCount = useRef(1);
+  const pulseAnim = useRef(new Animated.Value(1)).current;
 
   const buildings = useGameStore(state => state.buildings);
   const resources = useGameStore(state => state.resources);
+  const resourceCaps = useGameStore(state => state.resourceCaps);
   const currentIslandId = useGameStore(state => state.currentIslandId);
   const islands = useGameStore(state => state.islands);
   const addBuilding = useGameStore(state => state.addBuilding);
   const getBuildingAt = useGameStore(state => state.getBuildingAt);
+  const getBuilding = useGameStore(state => state.getBuilding);
+  const mergeBuildings = useGameStore(state => state.mergeBuildings);
   const initializeGame = useGameStore(state => state.initializeGame);
   const processTick = useGameStore(state => state.processTick);
   const canAfford = useGameStore(state => state.canAfford);
+  const lastTickTime = useGameStore(state => state.lastTickTime);
 
-  // Get current island info
   const currentIsland = islands.find(i => i.id === currentIslandId);
   const gridSize = currentIsland?.gridSize || ISLAND_GRID_SIZES[currentIslandId] || 7;
-
-  // Filter buildings for current island
   const islandBuildings = buildings.filter(b => b.islandId === currentIslandId);
 
-  // Initialize and run game loop
+  // Check for new island unlocks
   useEffect(() => {
-    initializeGame();
+    if (islands.length > prevIslandCount.current) {
+      const newIsland = islands[islands.length - 1];
+      setUnlockedIslandName(newIsland.name);
+      setShowUnlockModal(true);
+    }
+    prevIslandCount.current = islands.length;
+  }, [islands.length]);
+
+  // Initialize and check for offline progress
+  useEffect(() => {
+    const now = Date.now();
+    const elapsed = now - lastTickTime;
+
+    // Show offline modal if away for more than 30 seconds
+    if (elapsed > 30000) {
+      const prevResources = { ...resources };
+      const prevCitizens = useGameStore.getState().citizens;
+
+      initializeGame();
+
+      // Calculate gains after processing
+      setTimeout(() => {
+        const newState = useGameStore.getState();
+        const gains: Partial<Resources> = {};
+
+        if (newState.resources.cloudWisps > prevResources.cloudWisps) {
+          gains.cloudWisps = newState.resources.cloudWisps - prevResources.cloudWisps;
+        }
+        if (newState.resources.freshWater > prevResources.freshWater) {
+          gains.freshWater = newState.resources.freshWater - prevResources.freshWater;
+        }
+        if (newState.resources.skyOre > prevResources.skyOre) {
+          gains.skyOre = newState.resources.skyOre - prevResources.skyOre;
+        }
+        if (newState.resources.metalIngots > prevResources.metalIngots) {
+          gains.metalIngots = newState.resources.metalIngots - prevResources.metalIngots;
+        }
+        if (newState.resources.cloudCotton > prevResources.cloudCotton) {
+          gains.cloudCotton = newState.resources.cloudCotton - prevResources.cloudCotton;
+        }
+        if (newState.resources.cloth > prevResources.cloth) {
+          gains.cloth = newState.resources.cloth - prevResources.cloth;
+        }
+
+        const citizenGain = newState.citizens - prevCitizens;
+
+        setOfflineData({ elapsed, gains, citizenGain });
+        setShowOfflineModal(true);
+      }, 100);
+    } else {
+      initializeGame();
+    }
+
     const interval = setInterval(() => {
       processTick();
     }, TICK_INTERVAL_MS);
     return () => clearInterval(interval);
   }, []);
 
+  // Pulse animation for selected building
+  useEffect(() => {
+    if (selectedBuilding) {
+      Animated.loop(
+        Animated.sequence([
+          Animated.timing(pulseAnim, { toValue: 1.1, duration: 500, useNativeDriver: true }),
+          Animated.timing(pulseAnim, { toValue: 1, duration: 500, useNativeDriver: true }),
+        ])
+      ).start();
+    } else {
+      pulseAnim.setValue(1);
+    }
+  }, [selectedBuilding]);
+
   const handleCellPress = (position: Position) => {
     const building = getBuildingAt(position, currentIslandId);
+
     if (building) {
-      const def = BUILDINGS[building.type];
-      alert(`${def.name} (Level ${building.level})\n${def.description}`);
+      // If we have a selected building, try to merge
+      if (selectedBuilding && selectedBuilding.id !== building.id) {
+        if (
+          selectedBuilding.type === building.type &&
+          selectedBuilding.level === building.level &&
+          selectedBuilding.level < MAX_BUILDING_LEVEL
+        ) {
+          // Merge!
+          mergeBuildings(selectedBuilding.id, building.id);
+          setSelectedBuilding(null);
+          return;
+        }
+      }
+
+      // Select/deselect this building
+      if (selectedBuilding?.id === building.id) {
+        setSelectedBuilding(null);
+      } else {
+        setSelectedBuilding(building);
+      }
     } else {
+      // Empty cell - open build menu
+      setSelectedBuilding(null);
       setSelectedPosition(position);
       setShowBuildMenu(true);
     }
@@ -106,6 +282,15 @@ export const IslandScreen: React.FC = () => {
     return parts.length > 0 ? parts.join(' ') : 'Free';
   };
 
+  const canMergeWith = (building: Building): boolean => {
+    if (!selectedBuilding || selectedBuilding.id === building.id) return false;
+    return (
+      selectedBuilding.type === building.type &&
+      selectedBuilding.level === building.level &&
+      selectedBuilding.level < MAX_BUILDING_LEVEL
+    );
+  };
+
   const renderGrid = () => {
     const rows = [];
     for (let y = 0; y < gridSize; y++) {
@@ -113,6 +298,26 @@ export const IslandScreen: React.FC = () => {
       for (let x = 0; x < gridSize; x++) {
         const position: Position = { x, y };
         const building = getBuildingAt(position, currentIslandId);
+        const isSelected = building && selectedBuilding?.id === building.id;
+        const canMerge = building && canMergeWith(building);
+
+        const cellContent = building ? (
+          <>
+            <Text style={styles.buildingIcon}>{getBuildingIcon(building.type)}</Text>
+            {building.level > 1 && (
+              <View style={[styles.levelBadge, { backgroundColor: levelColors[building.level] }]}>
+                <Text style={styles.levelText}>{building.level}</Text>
+              </View>
+            )}
+            {canMerge && (
+              <View style={styles.mergeIndicator}>
+                <Text style={styles.mergeText}>+</Text>
+              </View>
+            )}
+          </>
+        ) : (
+          <Text style={styles.emptyIcon}>+</Text>
+        );
 
         cells.push(
           <TouchableOpacity
@@ -120,21 +325,18 @@ export const IslandScreen: React.FC = () => {
             style={[
               styles.cell,
               building ? { backgroundColor: buildingColors[building.type] } : styles.emptyCell,
-              building && building.level > 1 && { borderColor: levelColors[building.level], borderWidth: 2 }
+              building && building.level > 1 && { borderColor: levelColors[building.level], borderWidth: 2 },
+              isSelected && styles.selectedCell,
+              canMerge && styles.mergeableCell,
             ]}
             onPress={() => handleCellPress(position)}
           >
-            {building ? (
-              <>
-                <Text style={styles.buildingIcon}>{getBuildingIcon(building.type)}</Text>
-                {building.level > 1 && (
-                  <View style={[styles.levelBadge, { backgroundColor: levelColors[building.level] }]}>
-                    <Text style={styles.levelText}>{building.level}</Text>
-                  </View>
-                )}
-              </>
+            {isSelected ? (
+              <Animated.View style={{ transform: [{ scale: pulseAnim }] }}>
+                {cellContent}
+              </Animated.View>
             ) : (
-              <Text style={styles.emptyIcon}>+</Text>
+              cellContent
             )}
           </TouchableOpacity>
         );
@@ -143,6 +345,9 @@ export const IslandScreen: React.FC = () => {
     }
     return rows;
   };
+
+  // Get selected building info
+  const selectedBuildingDef = selectedBuilding ? BUILDINGS[selectedBuilding.type] : null;
 
   return (
     <View style={styles.container}>
@@ -154,12 +359,32 @@ export const IslandScreen: React.FC = () => {
         )}
       </View>
 
-      {/* Island Selector */}
       <View style={styles.content}>
         <IslandSelector />
-
-        {/* Resources */}
         <ResourceBar />
+
+        {/* Selected Building Info Bar */}
+        {selectedBuilding && selectedBuildingDef && (
+          <View style={styles.selectionBar}>
+            <Text style={styles.selectionIcon}>{getBuildingIcon(selectedBuilding.type)}</Text>
+            <View style={styles.selectionInfo}>
+              <Text style={styles.selectionName}>
+                {selectedBuildingDef.name} (Lv.{selectedBuilding.level})
+              </Text>
+              <Text style={styles.selectionHint}>
+                {selectedBuilding.level < MAX_BUILDING_LEVEL
+                  ? 'Tap matching building to merge'
+                  : 'Max level reached'}
+              </Text>
+            </View>
+            <TouchableOpacity
+              style={styles.deselectBtn}
+              onPress={() => setSelectedBuilding(null)}
+            >
+              <Text style={styles.deselectText}>✕</Text>
+            </TouchableOpacity>
+          </View>
+        )}
 
         {/* Grid */}
         <View style={styles.gridContainer}>
@@ -168,12 +393,10 @@ export const IslandScreen: React.FC = () => {
           </View>
         </View>
 
-        {/* Airship Panel */}
         <AirshipPanel />
 
-        {/* Tip */}
         <Text style={styles.tip}>
-          Tap cells to build • {islandBuildings.length} buildings on this island
+          Tap buildings to select • Tap matching buildings to merge
         </Text>
       </View>
 
@@ -209,6 +432,22 @@ export const IslandScreen: React.FC = () => {
           </View>
         </TouchableOpacity>
       </Modal>
+
+      {/* Offline Progress Modal */}
+      <OfflineProgressModal
+        visible={showOfflineModal}
+        onClose={() => setShowOfflineModal(false)}
+        elapsed={offlineData.elapsed}
+        gains={offlineData.gains}
+        citizenGain={offlineData.citizenGain}
+      />
+
+      {/* Island Unlock Modal */}
+      <IslandUnlockModal
+        visible={showUnlockModal}
+        islandName={unlockedIslandName}
+        onClose={() => setShowUnlockModal(false)}
+      />
     </View>
   );
 };
@@ -265,6 +504,16 @@ const styles = StyleSheet.create({
     borderColor: colors.border,
     borderStyle: 'dashed',
   },
+  selectedCell: {
+    borderWidth: 3,
+    borderColor: colors.primary,
+    borderStyle: 'solid',
+  },
+  mergeableCell: {
+    borderWidth: 3,
+    borderColor: colors.success,
+    borderStyle: 'solid',
+  },
   buildingIcon: {
     fontSize: 24,
   },
@@ -286,6 +535,56 @@ const styles = StyleSheet.create({
     fontSize: 10,
     fontWeight: 'bold',
     color: 'white',
+  },
+  mergeIndicator: {
+    position: 'absolute',
+    bottom: -4,
+    right: -4,
+    width: 18,
+    height: 18,
+    borderRadius: 9,
+    backgroundColor: colors.success,
+    justifyContent: 'center',
+    alignItems: 'center',
+  },
+  mergeText: {
+    fontSize: 14,
+    fontWeight: 'bold',
+    color: 'white',
+  },
+  // Selection bar
+  selectionBar: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    backgroundColor: colors.surface,
+    borderRadius: borderRadius.md,
+    padding: spacing.sm,
+    marginTop: spacing.sm,
+    borderWidth: 2,
+    borderColor: colors.primary,
+  },
+  selectionIcon: {
+    fontSize: 24,
+    marginRight: spacing.sm,
+  },
+  selectionInfo: {
+    flex: 1,
+  },
+  selectionName: {
+    fontSize: fontSizes.md,
+    fontWeight: '600',
+    color: colors.textPrimary,
+  },
+  selectionHint: {
+    fontSize: fontSizes.xs,
+    color: colors.textSecondary,
+  },
+  deselectBtn: {
+    padding: spacing.sm,
+  },
+  deselectText: {
+    fontSize: 18,
+    color: colors.textSecondary,
   },
   tip: {
     textAlign: 'center',
@@ -341,6 +640,94 @@ const styles = StyleSheet.create({
     fontSize: fontSizes.xs,
     color: colors.textSecondary,
     marginTop: 2,
+  },
+  // Offline modal
+  offlineModal: {
+    backgroundColor: 'white',
+    padding: spacing.xl,
+    borderRadius: borderRadius.xl,
+    width: '85%',
+    maxWidth: 320,
+    alignItems: 'center',
+  },
+  offlineTitle: {
+    fontSize: fontSizes.xl,
+    fontWeight: 'bold',
+    color: colors.textPrimary,
+    marginBottom: spacing.sm,
+  },
+  offlineTime: {
+    fontSize: fontSizes.md,
+    color: colors.textSecondary,
+    marginBottom: spacing.lg,
+  },
+  offlineSubtitle: {
+    fontSize: fontSizes.md,
+    fontWeight: '600',
+    color: colors.textPrimary,
+    marginBottom: spacing.sm,
+  },
+  offlineGains: {
+    alignItems: 'flex-start',
+    marginBottom: spacing.lg,
+  },
+  gainText: {
+    fontSize: fontSizes.md,
+    color: colors.success,
+    marginBottom: spacing.xs,
+  },
+  offlineButton: {
+    backgroundColor: colors.primary,
+    paddingHorizontal: spacing.xl,
+    paddingVertical: spacing.md,
+    borderRadius: borderRadius.md,
+  },
+  offlineButtonText: {
+    color: 'white',
+    fontWeight: '600',
+    fontSize: fontSizes.md,
+  },
+  // Unlock modal
+  unlockModal: {
+    backgroundColor: 'white',
+    padding: spacing.xl,
+    borderRadius: borderRadius.xl,
+    width: '85%',
+    maxWidth: 320,
+    alignItems: 'center',
+  },
+  unlockEmoji: {
+    fontSize: 48,
+    marginBottom: spacing.md,
+  },
+  unlockTitle: {
+    fontSize: fontSizes.xl,
+    fontWeight: 'bold',
+    color: colors.textPrimary,
+    marginBottom: spacing.sm,
+  },
+  unlockName: {
+    fontSize: fontSizes.lg,
+    fontWeight: '600',
+    color: colors.primary,
+    marginBottom: spacing.sm,
+  },
+  unlockDesc: {
+    fontSize: fontSizes.sm,
+    color: colors.textSecondary,
+    textAlign: 'center',
+    marginBottom: spacing.lg,
+  },
+  unlockButton: {
+    backgroundColor: colors.primary,
+    paddingHorizontal: spacing.xl,
+    paddingVertical: spacing.md,
+    borderRadius: borderRadius.md,
+  },
+  unlockButtonText: {
+    color: 'white',
+    fontWeight: '600',
+    fontSize: fontSizes.md,
   },
 });
 

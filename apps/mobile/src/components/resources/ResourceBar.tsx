@@ -19,17 +19,23 @@ interface ResourceItemProps {
 const ResourceItem: React.FC<ResourceItemProps> = ({ icon, name, value, cap, rate, color, compact }) => {
   const percentage = Math.min((value / cap) * 100, 100);
   const rateText = rate >= 0 ? `+${rate.toFixed(1)}` : rate.toFixed(1);
+  const isFull = value >= cap * 0.95; // 95% or more = full
+  const isNearFull = value >= cap * 0.8 && !isFull; // 80-95% = near full
 
   if (compact) {
     return (
-      <View style={styles.compactItem}>
+      <View style={[styles.compactItem, isFull && styles.compactItemFull]}>
         <Text style={styles.compactIcon}>{icon}</Text>
-        <Text style={styles.compactValue}>{Math.floor(value)}</Text>
-        {rate !== 0 && (
+        <Text style={[styles.compactValue, isFull && styles.fullText]}>
+          {Math.floor(value)}
+        </Text>
+        {isFull ? (
+          <Text style={styles.fullIndicator}>FULL</Text>
+        ) : rate !== 0 ? (
           <Text style={[styles.compactRate, rate < 0 && styles.negativeRate]}>
             {rateText}
           </Text>
-        )}
+        ) : null}
       </View>
     );
   }
@@ -38,20 +44,28 @@ const ResourceItem: React.FC<ResourceItemProps> = ({ icon, name, value, cap, rat
     <View style={styles.resourceItem}>
       <View style={styles.resourceHeader}>
         <Text style={styles.icon}>{icon}</Text>
-        <Text style={[styles.rateText, rate < 0 && styles.negativeRate]}>
-          {rateText}/s
-        </Text>
+        {isFull ? (
+          <Text style={styles.fullBadge}>FULL</Text>
+        ) : (
+          <Text style={[styles.rateText, rate < 0 && styles.negativeRate]}>
+            {rateText}/s
+          </Text>
+        )}
       </View>
       <View style={styles.resourceInfo}>
-        <View style={styles.progressBarContainer}>
+        <View style={[
+          styles.progressBarContainer,
+          isFull && styles.progressBarFull,
+          isNearFull && styles.progressBarNearFull,
+        ]}>
           <View
             style={[
               styles.progressBar,
-              { width: `${percentage}%`, backgroundColor: color },
+              { width: `${percentage}%`, backgroundColor: isFull ? colors.warning : color },
             ]}
           />
         </View>
-        <Text style={styles.resourceText}>
+        <Text style={[styles.resourceText, isFull && styles.fullText]}>
           {Math.floor(value)} / {cap}
         </Text>
       </View>
@@ -291,6 +305,28 @@ const styles = StyleSheet.create({
     color: colors.textSecondary,
     marginTop: 2,
   },
+  // Full/near-full indicators
+  progressBarFull: {
+    borderWidth: 1,
+    borderColor: colors.warning,
+  },
+  progressBarNearFull: {
+    borderWidth: 1,
+    borderColor: colors.secondary,
+  },
+  fullBadge: {
+    fontSize: fontSizes.xs,
+    color: colors.warning,
+    fontWeight: '700',
+  },
+  fullText: {
+    color: colors.warning,
+  },
+  fullIndicator: {
+    fontSize: 8,
+    color: colors.warning,
+    fontWeight: '700',
+  },
   // Compact style for V0.2 resources
   compactItem: {
     flexDirection: 'row',
@@ -300,6 +336,11 @@ const styles = StyleSheet.create({
     paddingVertical: spacing.xs,
     borderRadius: borderRadius.md,
     gap: spacing.xs,
+  },
+  compactItemFull: {
+    backgroundColor: colors.warning + '20',
+    borderWidth: 1,
+    borderColor: colors.warning,
   },
   compactIcon: {
     fontSize: 14,
