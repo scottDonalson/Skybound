@@ -106,6 +106,22 @@ export const buildingColors: Record<string, string> = {
   storage: '#B8860B',        // Wood/storage brown
   workshop: '#95A5A6',       // Metal gray (placeholder)
   empty: '#ECF0F1',          // Empty cell
+  // V0.2 new buildings
+  oreCollector: '#8E8E8E',   // Stone gray
+  smelter: '#FF6B35',        // Molten orange
+  cottonField: '#FFFACD',    // Cream/cotton white
+  loom: '#DDA0DD',           // Plum/fabric purple
+  airshipDock: '#CD853F',    // Peru/wood brown
+};
+
+// Resource-specific colors for V0.2
+export const resourceColors: Record<string, string> = {
+  cloudWisps: '#E8F4F8',
+  freshWater: '#5DADE2',
+  skyOre: '#8E8E8E',
+  metalIngots: '#C0C0C0',
+  cloudCotton: '#FFFACD',
+  cloth: '#DDA0DD',
 };
 
 // Level colors for building upgrades

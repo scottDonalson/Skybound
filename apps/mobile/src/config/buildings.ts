@@ -1,7 +1,8 @@
-import { BuildingDefinition, BuildingType } from '../types';
+import { BuildingDefinition, BuildingType, Resources } from '../types';
 
-// Building definitions for V0.1
+// Building definitions for V0.2
 export const BUILDINGS: Record<BuildingType, BuildingDefinition> = {
+  // === V0.1 Buildings ===
   wispCollector: {
     type: 'wispCollector',
     name: 'Wisp Collector',
@@ -55,6 +56,68 @@ export const BUILDINGS: Record<BuildingType, BuildingDefinition> = {
       freshWater: 20,
     },
   },
+
+  // === V0.2 New Buildings ===
+  oreCollector: {
+    type: 'oreCollector',
+    name: 'Ore Collector',
+    description: 'Extracts sky ore from floating rocks',
+    baseProduction: 0.5,  // 1 ore per 2 seconds base
+    outputResource: 'skyOre',
+    outputAmount: 1,
+    baseCost: {
+      cloudWisps: 30,
+    },
+  },
+  smelter: {
+    type: 'smelter',
+    name: 'Smelter',
+    description: 'Converts sky ore into metal ingots',
+    baseProduction: 0.25,  // 1 ingot per 4 seconds base
+    inputResource: 'skyOre',
+    inputAmount: 2,
+    outputResource: 'metalIngots',
+    outputAmount: 1,
+    baseCost: {
+      cloudWisps: 50,
+      freshWater: 10,
+    },
+  },
+  cottonField: {
+    type: 'cottonField',
+    name: 'Cotton Field',
+    description: 'Grows cloud cotton in the sky',
+    baseProduction: 0.5,  // 1 cotton per 2 seconds base
+    outputResource: 'cloudCotton',
+    outputAmount: 1,
+    baseCost: {
+      cloudWisps: 25,
+    },
+  },
+  loom: {
+    type: 'loom',
+    name: 'Loom',
+    description: 'Weaves cloud cotton into cloth',
+    baseProduction: 0.25,  // 1 cloth per 4 seconds base
+    inputResource: 'cloudCotton',
+    inputAmount: 2,
+    outputResource: 'cloth',
+    outputAmount: 1,
+    baseCost: {
+      cloudWisps: 40,
+      freshWater: 5,
+    },
+  },
+  airshipDock: {
+    type: 'airshipDock',
+    name: 'Airship Dock',
+    description: 'Enables transport between islands. Unlocks new islands.',
+    baseProduction: 0,  // No production, enables transport
+    baseCost: {
+      cloudWisps: 100,
+      metalIngots: 20,
+    },
+  },
 };
 
 // Building costs scale with level
@@ -77,8 +140,12 @@ export const getBuildingCost = (
 // Storage increase per storage building level
 export const STORAGE_CAPACITY_PER_LEVEL = 50;
 
-// Base storage (without any storage buildings)
+// Base storage (without any storage buildings) - V0.2 expanded
 export const BASE_STORAGE = {
   cloudWisps: 100,
   freshWater: 50,
+  skyOre: 100,
+  metalIngots: 50,
+  cloudCotton: 100,
+  cloth: 50,
 };

@@ -10,7 +10,7 @@ interface OfflineResult {
 
 /**
  * Calculate resources accumulated while offline
- * Uses a simplified simulation for performance
+ * V0.2: Handles all resource types and production chains
  */
 export const calculateOfflineProgress = (
   buildings: Building[],
@@ -38,6 +38,14 @@ export const calculateOfflineProgress = (
   let wispConsumption = 0;
   let waterConsumption = 0;
 
+  // V0.2 resources
+  let oreProduction = 0;
+  let oreConsumption = 0;
+  let ingotProduction = 0;
+  let cottonProduction = 0;
+  let cottonConsumption = 0;
+  let clothProduction = 0;
+
   buildings.forEach(building => {
     if (!building.isProducing) return;
 
@@ -62,35 +70,71 @@ export const calculateOfflineProgress = (
           citizenProduction += def.baseProduction * multiplier;
         }
         break;
+      // V0.2 buildings
+      case 'oreCollector':
+        oreProduction += def.baseProduction * multiplier;
+        break;
+      case 'smelter':
+        if (def.inputAmount && def.outputAmount) {
+          oreConsumption += def.inputAmount * (1 / 4); // per second (4 sec cycle)
+          ingotProduction += def.outputAmount * multiplier * (1 / 4);
+        }
+        break;
+      case 'cottonField':
+        cottonProduction += def.baseProduction * multiplier;
+        break;
+      case 'loom':
+        if (def.inputAmount && def.outputAmount) {
+          cottonConsumption += def.inputAmount * (1 / 4); // per second (4 sec cycle)
+          clothProduction += def.outputAmount * multiplier * (1 / 4);
+        }
+        break;
     }
   });
 
   // Calculate net rates
   const netWispRate = wispProduction - wispConsumption;
   const netWaterRate = waterProduction - waterConsumption;
+  const netOreRate = oreProduction - oreConsumption;
+  const netCottonRate = cottonProduction - cottonConsumption;
 
   // Simulate with cap consideration
   let wisps = currentResources.cloudWisps;
   let water = currentResources.freshWater;
+  let ore = currentResources.skyOre;
+  let ingots = currentResources.metalIngots;
+  let cotton = currentResources.cloudCotton;
+  let cloth = currentResources.cloth;
   let citizens = currentCitizens;
 
   // For efficiency, calculate in batches if rates are positive
-  if (netWispRate >= 0 && netWaterRate >= 0) {
+  const allRatesPositive =
+    netWispRate >= 0 &&
+    netWaterRate >= 0 &&
+    netOreRate >= 0 &&
+    netCottonRate >= 0;
+
+  if (allRatesPositive) {
     // Simple case: everything positive, just multiply
     wisps = Math.min(resourceCaps.cloudWisps, wisps + netWispRate * ticksToProcess);
     water = Math.min(resourceCaps.freshWater, water + netWaterRate * ticksToProcess);
+    ore = Math.min(resourceCaps.skyOre, ore + netOreRate * ticksToProcess);
+    ingots = Math.min(resourceCaps.metalIngots, ingots + ingotProduction * ticksToProcess);
+    cotton = Math.min(resourceCaps.cloudCotton, cotton + netCottonRate * ticksToProcess);
+    cloth = Math.min(resourceCaps.cloth, cloth + clothProduction * ticksToProcess);
     citizens += citizenProduction * ticksToProcess;
   } else {
     // Complex case: simulate tick by tick (capped at reasonable amount)
     const maxSimTicks = Math.min(ticksToProcess, 10000); // Cap simulation for performance
 
     for (let i = 0; i < maxSimTicks; i++) {
+      // Process wisp collectors (always produce)
+      wisps = Math.min(resourceCaps.cloudWisps, wisps + wispProduction);
+
       // Check if condensers can run
       if (wisps >= wispConsumption) {
-        wisps = Math.min(resourceCaps.cloudWisps, wisps - wispConsumption + wispProduction);
+        wisps = Math.max(0, wisps - wispConsumption);
         water = Math.min(resourceCaps.freshWater, water + waterProduction);
-      } else {
-        wisps = Math.min(resourceCaps.cloudWisps, wisps + wispProduction);
       }
 
       // Check if dwellings can run
@@ -98,16 +142,48 @@ export const calculateOfflineProgress = (
         water = Math.max(0, water - waterConsumption);
         citizens += citizenProduction;
       }
+
+      // V0.2 chains
+      // Ore collectors (always produce)
+      ore = Math.min(resourceCaps.skyOre, ore + oreProduction);
+
+      // Smelters
+      if (ore >= oreConsumption) {
+        ore = Math.max(0, ore - oreConsumption);
+        ingots = Math.min(resourceCaps.metalIngots, ingots + ingotProduction);
+      }
+
+      // Cotton fields (always produce)
+      cotton = Math.min(resourceCaps.cloudCotton, cotton + cottonProduction);
+
+      // Looms
+      if (cotton >= cottonConsumption) {
+        cotton = Math.max(0, cotton - cottonConsumption);
+        cloth = Math.min(resourceCaps.cloth, cloth + clothProduction);
+      }
     }
 
     // Scale up if we hit the cap
     if (ticksToProcess > maxSimTicks) {
       const remainingTicks = ticksToProcess - maxSimTicks;
+
       if (wisps < resourceCaps.cloudWisps && netWispRate > 0) {
         wisps = Math.min(resourceCaps.cloudWisps, wisps + netWispRate * remainingTicks);
       }
       if (water < resourceCaps.freshWater && netWaterRate > 0) {
         water = Math.min(resourceCaps.freshWater, water + netWaterRate * remainingTicks);
+      }
+      if (ore < resourceCaps.skyOre && netOreRate > 0) {
+        ore = Math.min(resourceCaps.skyOre, ore + netOreRate * remainingTicks);
+      }
+      if (ingots < resourceCaps.metalIngots && ingotProduction > 0) {
+        ingots = Math.min(resourceCaps.metalIngots, ingots + ingotProduction * remainingTicks);
+      }
+      if (cotton < resourceCaps.cloudCotton && netCottonRate > 0) {
+        cotton = Math.min(resourceCaps.cloudCotton, cotton + netCottonRate * remainingTicks);
+      }
+      if (cloth < resourceCaps.cloth && clothProduction > 0) {
+        cloth = Math.min(resourceCaps.cloth, cloth + clothProduction * remainingTicks);
       }
       citizens += citizenProduction * remainingTicks;
     }
@@ -117,6 +193,10 @@ export const calculateOfflineProgress = (
     resources: {
       cloudWisps: Math.floor(wisps),
       freshWater: Math.floor(water),
+      skyOre: Math.floor(ore),
+      metalIngots: Math.floor(ingots),
+      cloudCotton: Math.floor(cotton),
+      cloth: Math.floor(cloth),
     },
     citizens: Math.floor(citizens),
     ticksProcessed: ticksToProcess,

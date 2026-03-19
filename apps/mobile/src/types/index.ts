@@ -1,13 +1,24 @@
-// Resource types for V0.1
-export type ResourceType = 'cloudWisps' | 'freshWater';
+// Resource types for V0.2
+export type ResourceType =
+  | 'cloudWisps'
+  | 'freshWater'
+  | 'skyOre'
+  | 'metalIngots'
+  | 'cloudCotton'
+  | 'cloth';
 
-// Building types for V0.1
+// Building types for V0.2
 export type BuildingType =
   | 'wispCollector'
   | 'condenser'
   | 'dwelling'
   | 'storage'
-  | 'workshop';
+  | 'workshop'
+  | 'oreCollector'
+  | 'smelter'
+  | 'cottonField'
+  | 'loom'
+  | 'airshipDock';
 
 // Grid position
 export interface Position {
@@ -23,18 +34,27 @@ export interface Building {
   position: Position;
   isProducing: boolean;
   lastProductionTime: number;
+  islandId: string;  // V0.2: Which island this building is on
 }
 
-// Resource state
+// Resource state (V0.2 expanded)
 export interface Resources {
   cloudWisps: number;
   freshWater: number;
+  skyOre: number;
+  metalIngots: number;
+  cloudCotton: number;
+  cloth: number;
 }
 
-// Resource caps (storage limits)
+// Resource caps (storage limits) (V0.2 expanded)
 export interface ResourceCaps {
   cloudWisps: number;
   freshWater: number;
+  skyOre: number;
+  metalIngots: number;
+  cloudCotton: number;
+  cloth: number;
 }
 
 // Island grid cell
@@ -74,5 +94,8 @@ export const LEVEL_MULTIPLIERS: Record<number, number> = {
   4: 3.5,
 };
 
-// Grid size for V0.1
+// Grid size for V0.1 (default)
 export const GRID_SIZE = 7;
+
+// Re-export island types
+export * from './island';
