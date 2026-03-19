@@ -21,6 +21,10 @@ import {
   getUpgradeCost,
   getUpgradeBonus,
   MIN_CITIZENS_TO_PRESTIGE,
+  AchievementId,
+  AchievementProgress,
+  ACHIEVEMENTS,
+  ACHIEVEMENT_TARGETS,
 } from '../types';
 import {
   BUILDINGS,
@@ -36,6 +40,40 @@ import {
   AIRSHIP_TRAVEL_TIME_MS,
   AIRSHIP_CARGO_CAPACITY,
 } from '../config/constants';
+
+// Stats tracking for achievements
+interface GameStats {
+  totalWispsCollected: number;
+  totalWaterCollected: number;
+  totalOreCollected: number;
+  totalIngotsCollected: number;
+  totalCottonCollected: number;
+  totalClothCollected: number;
+  totalBuildingsBuilt: number;
+  totalMergesCompleted: number;
+  maxBuildingLevel: number;
+  totalAirshipDeliveries: number;
+}
+
+const DEFAULT_STATS: GameStats = {
+  totalWispsCollected: 0,
+  totalWaterCollected: 0,
+  totalOreCollected: 0,
+  totalIngotsCollected: 0,
+  totalCottonCollected: 0,
+  totalClothCollected: 0,
+  totalBuildingsBuilt: 0,
+  totalMergesCompleted: 0,
+  maxBuildingLevel: 1,
+  totalAirshipDeliveries: 0,
+};
+
+const DEFAULT_ACHIEVEMENTS: Record<AchievementId, AchievementProgress> = Object.keys(
+  ACHIEVEMENTS
+).reduce((acc, id) => {
+  acc[id as AchievementId] = { notified: false };
+  return acc;
+}, {} as Record<AchievementId, AchievementProgress>);
 
 interface GameStore {
   // State
@@ -53,6 +91,10 @@ interface GameStore {
 
   // V0.3: Prestige system
   prestige: PrestigeState;
+
+  // V0.3: Achievement system
+  stats: GameStats;
+  achievements: Record<AchievementId, AchievementProgress>;
 
   // Actions
   initializeGame: () => void;
@@ -93,6 +135,14 @@ interface GameStore {
   getCitizenMultiplier: () => number;
   getStorageMultiplier: () => number;
   getStartingBonus: () => { wisps: number; water: number };
+
+  // V0.3: Achievement actions
+  checkAchievements: () => void;
+  unlockAchievement: (id: AchievementId) => void;
+  markAchievementNotified: (id: AchievementId) => void;
+  getUnlockedAchievements: () => AchievementId[];
+  getUnnotifiedAchievements: () => AchievementId[];
+  getAchievementProgress: (id: AchievementId) => { current: number; target: number } | null;
 }
 
 // Generate unique ID
@@ -116,6 +166,10 @@ export const useGameStore = create<GameStore>()(
 
       // V0.3: Prestige system
       prestige: { ...DEFAULT_PRESTIGE_STATE },
+
+      // V0.3: Achievement system
+      stats: { ...DEFAULT_STATS },
+      achievements: { ...DEFAULT_ACHIEVEMENTS },
 
       // Initialize game (called on first launch)
       initializeGame: () => {
@@ -195,6 +249,12 @@ export const useGameStore = create<GameStore>()(
 
         const newBuildings = [...state.buildings, newBuilding];
 
+        // Track stats
+        const newStats = {
+          ...state.stats,
+          totalBuildingsBuilt: state.stats.totalBuildingsBuilt + 1,
+        };
+
         if (type === 'airshipDock') {
           const unlockedIslands = [...state.islands];
           const islandToUnlock = UNLOCKABLE_ISLANDS.find(
@@ -207,13 +267,18 @@ export const useGameStore = create<GameStore>()(
             buildings: newBuildings,
             islands: unlockedIslands,
             resourceCaps: get().calculateResourceCaps(),
+            stats: newStats,
           });
         } else {
           set({
             buildings: newBuildings,
             resourceCaps: get().calculateResourceCaps(),
+            stats: newStats,
           });
         }
+
+        // Check achievements after building
+        get().checkAchievements();
 
         return true;
       },
@@ -237,19 +302,31 @@ export const useGameStore = create<GameStore>()(
         if (source.level >= MAX_BUILDING_LEVEL) return false;
         if (source.islandId !== target.islandId) return false;
 
+        const newLevel = target.level + 1;
         const upgradedBuildings = state.buildings
           .filter(b => b.id !== sourceId)
           .map(b => {
             if (b.id === targetId) {
-              return { ...b, level: b.level + 1 };
+              return { ...b, level: newLevel };
             }
             return b;
           });
 
+        // Track stats
+        const newStats = {
+          ...state.stats,
+          totalMergesCompleted: state.stats.totalMergesCompleted + 1,
+          maxBuildingLevel: Math.max(state.stats.maxBuildingLevel, newLevel),
+        };
+
         set({
           buildings: upgradedBuildings,
           resourceCaps: get().calculateResourceCaps(),
+          stats: newStats,
         });
+
+        // Check achievements after merge
+        get().checkAchievements();
 
         return true;
       },
@@ -374,6 +451,31 @@ export const useGameStore = create<GameStore>()(
 
         if (Object.keys(resourceDelta).length > 0) {
           state.updateResources(resourceDelta);
+
+          // Track positive resource gains in stats
+          const statsDelta: Partial<GameStats> = {};
+          if (resourceDelta.cloudWisps && resourceDelta.cloudWisps > 0) {
+            statsDelta.totalWispsCollected = state.stats.totalWispsCollected + resourceDelta.cloudWisps;
+          }
+          if (resourceDelta.freshWater && resourceDelta.freshWater > 0) {
+            statsDelta.totalWaterCollected = state.stats.totalWaterCollected + resourceDelta.freshWater;
+          }
+          if (resourceDelta.skyOre && resourceDelta.skyOre > 0) {
+            statsDelta.totalOreCollected = state.stats.totalOreCollected + resourceDelta.skyOre;
+          }
+          if (resourceDelta.metalIngots && resourceDelta.metalIngots > 0) {
+            statsDelta.totalIngotsCollected = state.stats.totalIngotsCollected + resourceDelta.metalIngots;
+          }
+          if (resourceDelta.cloudCotton && resourceDelta.cloudCotton > 0) {
+            statsDelta.totalCottonCollected = state.stats.totalCottonCollected + resourceDelta.cloudCotton;
+          }
+          if (resourceDelta.cloth && resourceDelta.cloth > 0) {
+            statsDelta.totalClothCollected = state.stats.totalClothCollected + resourceDelta.cloth;
+          }
+
+          if (Object.keys(statsDelta).length > 0) {
+            set({ stats: { ...state.stats, ...statsDelta } });
+          }
         }
         if (citizenDelta > 0) {
           state.addCitizens(citizenDelta);
@@ -381,6 +483,9 @@ export const useGameStore = create<GameStore>()(
 
         state.processAirshipTick();
         set({ lastTickTime: Date.now() });
+
+        // Check achievements periodically
+        get().checkAchievements();
       },
 
       processOfflineProgress: () => {
@@ -590,8 +695,17 @@ export const useGameStore = create<GameStore>()(
           state.updateResources(cargoResources);
         });
 
+        // Track deliveries in stats
+        const newStats = {
+          ...state.stats,
+          totalAirshipDeliveries: state.stats.totalAirshipDeliveries + completedAirships.length,
+        };
+
         const remainingAirships = state.airships.filter(a => a.arrivalTime > now);
-        set({ airships: remainingAirships });
+        set({ airships: remainingAirships, stats: newStats });
+
+        // Check achievements after delivery
+        get().checkAchievements();
       },
 
       getActiveAirships: () => {
@@ -654,6 +768,9 @@ export const useGameStore = create<GameStore>()(
         // Recalculate caps after prestige
         set({ resourceCaps: get().calculateResourceCaps() });
 
+        // Check achievements after prestige
+        get().checkAchievements();
+
         return true;
       },
 
@@ -682,6 +799,9 @@ export const useGameStore = create<GameStore>()(
           set({ resourceCaps: get().calculateResourceCaps() });
         }
 
+        // Check achievements after buying upgrade
+        get().checkAchievements();
+
         return true;
       },
 
@@ -709,6 +829,241 @@ export const useGameStore = create<GameStore>()(
         const bonus = getUpgradeBonus('startingResources', level);
         return { wisps: bonus, water: bonus };
       },
+
+      // V0.3: Achievement actions
+      checkAchievements: () => {
+        const state = get();
+        const { stats, achievements, citizens, buildings, islands, prestige, resources, resourceCaps } = state;
+
+        // Helper to check and unlock
+        const check = (id: AchievementId, condition: boolean) => {
+          if (condition && !achievements[id]?.unlockedAt) {
+            state.unlockAchievement(id);
+          }
+        };
+
+        // Resource achievements
+        check('firstWisps', stats.totalWispsCollected >= 10);
+        check('wispCollector', stats.totalWispsCollected >= 1000);
+        check('wispHoarder', stats.totalWispsCollected >= 10000);
+        check('waterWorks', stats.totalWaterCollected >= 500);
+        check('metalMaster', stats.totalIngotsCollected >= 100);
+        check('textileTycoon', stats.totalClothCollected >= 100);
+
+        // Building achievements
+        check('firstBuild', stats.totalBuildingsBuilt >= 1);
+        check('builder', stats.totalBuildingsBuilt >= 10);
+        check('architect', stats.totalBuildingsBuilt >= 50);
+        check('merger', stats.maxBuildingLevel >= 3);
+        check('masterMerger', stats.maxBuildingLevel >= 5);
+
+        // Check fullSet - one of each building type
+        const buildingTypes = new Set(buildings.map(b => b.type));
+        const allTypes: BuildingType[] = [
+          'wispCollector', 'condenser', 'dwelling', 'storage',
+          'oreCollector', 'smelter', 'cottonField', 'loom', 'airshipDock'
+        ];
+        const hasFullSet = allTypes.every(t => buildingTypes.has(t));
+        check('fullSet', hasFullSet);
+
+        // Citizen achievements
+        check('firstCitizen', citizens >= 1);
+        check('smallVillage', citizens >= 10);
+        check('town', citizens >= 50);
+        check('city', citizens >= 100);
+        check('metropolis', citizens >= 500);
+
+        // Island achievements
+        check('islandHopper', islands.length >= 2);
+        check('archipelago', islands.length >= 4); // All islands
+        check('firstFlight', stats.totalAirshipDeliveries >= 1);
+        check('tradeMaster', stats.totalAirshipDeliveries >= 10);
+
+        // Prestige achievements
+        check('firstAscension', prestige.prestigeCount >= 1);
+        check('essenceCollector', prestige.totalEssenceEarned >= 100);
+
+        // Check maxedOut - any prestige upgrade at max level
+        const hasMaxedUpgrade = Object.entries(prestige.upgrades).some(([id, level]) => {
+          const upgrade = PRESTIGE_UPGRADES[id as PrestigeUpgradeId];
+          return level >= upgrade.maxLevel;
+        });
+        check('maxedOut', hasMaxedUpgrade);
+
+        // Misc achievements
+        // Check storageFull - any resource at capacity
+        const isStorageFull = (
+          resources.cloudWisps >= resourceCaps.cloudWisps ||
+          resources.freshWater >= resourceCaps.freshWater ||
+          resources.skyOre >= resourceCaps.skyOre ||
+          resources.metalIngots >= resourceCaps.metalIngots ||
+          resources.cloudCotton >= resourceCaps.cloudCotton ||
+          resources.cloth >= resourceCaps.cloth
+        );
+        check('storageFull', isStorageFull);
+
+        // Check efficientProduction - 5 different production buildings running
+        const productionTypes: BuildingType[] = [
+          'wispCollector', 'condenser', 'dwelling',
+          'oreCollector', 'smelter', 'cottonField', 'loom'
+        ];
+        const activeProductionTypes = new Set(
+          buildings
+            .filter(b => b.isProducing && productionTypes.includes(b.type))
+            .map(b => b.type)
+        );
+        check('efficientProduction', activeProductionTypes.size >= 5);
+      },
+
+      unlockAchievement: (id: AchievementId) => {
+        const state = get();
+        if (state.achievements[id]?.unlockedAt) return;
+
+        const achievement = ACHIEVEMENTS[id];
+
+        // Apply reward if any
+        if (achievement.reward) {
+          if (achievement.reward.type === 'wisps') {
+            state.updateResources({ cloudWisps: achievement.reward.amount });
+          } else if (achievement.reward.type === 'essence') {
+            set({
+              prestige: {
+                ...state.prestige,
+                skyEssence: state.prestige.skyEssence + achievement.reward.amount,
+              },
+            });
+          }
+        }
+
+        // Mark as unlocked
+        set({
+          achievements: {
+            ...state.achievements,
+            [id]: {
+              unlockedAt: Date.now(),
+              notified: false,
+            },
+          },
+        });
+      },
+
+      markAchievementNotified: (id: AchievementId) => {
+        const state = get();
+        if (!state.achievements[id]?.unlockedAt) return;
+
+        set({
+          achievements: {
+            ...state.achievements,
+            [id]: {
+              ...state.achievements[id],
+              notified: true,
+            },
+          },
+        });
+      },
+
+      getUnlockedAchievements: () => {
+        const achievements = get().achievements;
+        return (Object.keys(achievements) as AchievementId[]).filter(
+          id => achievements[id]?.unlockedAt
+        );
+      },
+
+      getUnnotifiedAchievements: () => {
+        const achievements = get().achievements;
+        return (Object.keys(achievements) as AchievementId[]).filter(
+          id => achievements[id]?.unlockedAt && !achievements[id]?.notified
+        );
+      },
+
+      getAchievementProgress: (id: AchievementId) => {
+        const target = ACHIEVEMENT_TARGETS[id];
+        if (!target) return null;
+
+        const state = get();
+        const { stats, citizens, buildings, islands, prestige } = state;
+
+        let current = 0;
+
+        switch (id) {
+          // Resource achievements
+          case 'firstWisps':
+          case 'wispCollector':
+          case 'wispHoarder':
+            current = stats.totalWispsCollected;
+            break;
+          case 'waterWorks':
+            current = stats.totalWaterCollected;
+            break;
+          case 'metalMaster':
+            current = stats.totalIngotsCollected;
+            break;
+          case 'textileTycoon':
+            current = stats.totalClothCollected;
+            break;
+
+          // Building achievements
+          case 'firstBuild':
+          case 'builder':
+          case 'architect':
+            current = stats.totalBuildingsBuilt;
+            break;
+          case 'fullSet':
+            const buildingTypes = new Set(buildings.map(b => b.type));
+            current = buildingTypes.size;
+            break;
+          case 'merger':
+          case 'masterMerger':
+            current = stats.maxBuildingLevel;
+            break;
+
+          // Citizen achievements
+          case 'firstCitizen':
+          case 'smallVillage':
+          case 'town':
+          case 'city':
+          case 'metropolis':
+            current = Math.floor(citizens);
+            break;
+
+          // Island achievements
+          case 'islandHopper':
+          case 'archipelago':
+            current = islands.length;
+            break;
+          case 'firstFlight':
+          case 'tradeMaster':
+            current = stats.totalAirshipDeliveries;
+            break;
+
+          // Prestige achievements
+          case 'firstAscension':
+            current = prestige.prestigeCount;
+            break;
+          case 'essenceCollector':
+            current = prestige.totalEssenceEarned;
+            break;
+
+          // Misc
+          case 'efficientProduction':
+            const productionTypes: BuildingType[] = [
+              'wispCollector', 'condenser', 'dwelling',
+              'oreCollector', 'smelter', 'cottonField', 'loom'
+            ];
+            const activeTypes = new Set(
+              buildings
+                .filter(b => b.isProducing && productionTypes.includes(b.type))
+                .map(b => b.type)
+            );
+            current = activeTypes.size;
+            break;
+
+          default:
+            return null;
+        }
+
+        return { current: Math.min(current, target), target };
+      },
     }),
     {
       name: 'skybound-game-storage-v3',
@@ -724,43 +1079,73 @@ export const useGameStore = create<GameStore>()(
         currentIslandId: state.currentIslandId,
         airships: state.airships,
         prestige: state.prestige,
+        stats: state.stats,
+        achievements: state.achievements,
       }),
       migrate: (persistedState: any, version: number) => {
+        let state = { ...persistedState };
+
         // V0.1 -> V0.2 migration
-        if (version === 0 || version === 1) {
-          const migrated = {
-            ...persistedState,
+        if (version < 2) {
+          state = {
+            ...state,
             resources: {
-              cloudWisps: persistedState.resources?.cloudWisps || 50,
-              freshWater: persistedState.resources?.freshWater || 10,
-              skyOre: persistedState.resources?.skyOre || 0,
-              metalIngots: persistedState.resources?.metalIngots || 0,
-              cloudCotton: persistedState.resources?.cloudCotton || 0,
-              cloth: persistedState.resources?.cloth || 0,
+              cloudWisps: state.resources?.cloudWisps || 50,
+              freshWater: state.resources?.freshWater || 10,
+              skyOre: state.resources?.skyOre || 0,
+              metalIngots: state.resources?.metalIngots || 0,
+              cloudCotton: state.resources?.cloudCotton || 0,
+              cloth: state.resources?.cloth || 0,
             },
             resourceCaps: {
-              cloudWisps: persistedState.resourceCaps?.cloudWisps || 100,
-              freshWater: persistedState.resourceCaps?.freshWater || 50,
-              skyOre: persistedState.resourceCaps?.skyOre || 100,
-              metalIngots: persistedState.resourceCaps?.metalIngots || 50,
-              cloudCotton: persistedState.resourceCaps?.cloudCotton || 100,
-              cloth: persistedState.resourceCaps?.cloth || 50,
+              cloudWisps: state.resourceCaps?.cloudWisps || 100,
+              freshWater: state.resourceCaps?.freshWater || 50,
+              skyOre: state.resourceCaps?.skyOre || 100,
+              metalIngots: state.resourceCaps?.metalIngots || 50,
+              cloudCotton: state.resourceCaps?.cloudCotton || 100,
+              cloth: state.resourceCaps?.cloth || 50,
             },
-            buildings: (persistedState.buildings || []).map((b: any) => ({
+            buildings: (state.buildings || []).map((b: any) => ({
               ...b,
               islandId: b.islandId || 'homestead',
             })),
-            islands: persistedState.islands || [...DEFAULT_ISLANDS],
-            currentIslandId: persistedState.currentIslandId || 'homestead',
-            airships: persistedState.airships || [],
-            // V0.3: Add prestige state
-            prestige: persistedState.prestige || { ...DEFAULT_PRESTIGE_STATE },
+            islands: state.islands || [...DEFAULT_ISLANDS],
+            currentIslandId: state.currentIslandId || 'homestead',
+            airships: state.airships || [],
+            prestige: state.prestige || { ...DEFAULT_PRESTIGE_STATE },
           };
-          return migrated;
         }
-        return persistedState;
+
+        // V0.2 -> V0.3 migration: Add stats and achievements
+        if (version < 3) {
+          // Estimate stats from current game state
+          const buildings = state.buildings || [];
+          const maxLevel = buildings.reduce(
+            (max: number, b: any) => Math.max(max, b.level || 1),
+            1
+          );
+
+          state = {
+            ...state,
+            stats: state.stats || {
+              ...DEFAULT_STATS,
+              totalBuildingsBuilt: buildings.length,
+              maxBuildingLevel: maxLevel,
+              // Estimate some resource totals from current resources
+              totalWispsCollected: Math.max(state.resources?.cloudWisps || 0, 10),
+              totalWaterCollected: Math.max(state.resources?.freshWater || 0, 0),
+              totalOreCollected: state.resources?.skyOre || 0,
+              totalIngotsCollected: state.resources?.metalIngots || 0,
+              totalCottonCollected: state.resources?.cloudCotton || 0,
+              totalClothCollected: state.resources?.cloth || 0,
+            },
+            achievements: state.achievements || { ...DEFAULT_ACHIEVEMENTS },
+          };
+        }
+
+        return state;
       },
-      version: 2,
+      version: 3,
     }
   )
 );

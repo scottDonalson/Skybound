@@ -102,3 +102,6 @@ export * from './island';
 
 // Re-export prestige types
 export * from './prestige';
+
+// Re-export achievement types
+export * from './achievements';

@@ -17,6 +17,7 @@ import { CELL_SIZE, CELL_GAP, TICK_INTERVAL_MS, ISLAND_GRID_SIZES, MAX_BUILDING_
 import { ResourceBar } from '../components/resources/ResourceBar';
 import { IslandSelector, AirshipPanel } from '../components/islands';
 import { PrestigePanel } from '../components/prestige';
+import { AchievementPanel, AchievementToast } from '../components/achievements';
 import { formatOfflineTime } from '../utils/offlineCalculator';
 
 const getBuildingIcon = (type: BuildingType): string => {
@@ -352,10 +353,14 @@ export const IslandScreen: React.FC = () => {
 
   return (
     <View style={styles.container}>
+      {/* Achievement Toast */}
+      <AchievementToast />
+
       {/* Header */}
       <View style={styles.header}>
         <View style={styles.headerTop}>
           <Text style={styles.title}>Skybound</Text>
+          <AchievementPanel />
           <PrestigePanel />
         </View>
         {currentIsland && (
