@@ -13,6 +13,14 @@ import {
   Airship,
   DEFAULT_ISLANDS,
   UNLOCKABLE_ISLANDS,
+  PrestigeState,
+  PrestigeUpgradeId,
+  PRESTIGE_UPGRADES,
+  DEFAULT_PRESTIGE_STATE,
+  calculateEssenceGain,
+  getUpgradeCost,
+  getUpgradeBonus,
+  MIN_CITIZENS_TO_PRESTIGE,
 } from '../types';
 import {
   BUILDINGS,
@@ -43,6 +51,9 @@ interface GameStore {
   currentIslandId: string;
   airships: Airship[];
 
+  // V0.3: Prestige system
+  prestige: PrestigeState;
+
   // Actions
   initializeGame: () => void;
   addBuilding: (type: BuildingType, position: Position) => boolean;
@@ -71,15 +82,21 @@ interface GameStore {
   sendAirship: (targetIslandId: string, cargo: { resourceType: ResourceType; amount: number }[]) => boolean;
   processAirshipTick: () => void;
   getActiveAirships: () => Airship[];
+
+  // V0.3: Prestige actions
+  canPrestige: () => boolean;
+  getEssenceOnPrestige: () => number;
+  performPrestige: () => boolean;
+  buyPrestigeUpgrade: (upgradeId: PrestigeUpgradeId) => boolean;
+  getUpgradeLevel: (upgradeId: PrestigeUpgradeId) => number;
+  getProductionMultiplier: () => number;
+  getCitizenMultiplier: () => number;
+  getStorageMultiplier: () => number;
+  getStartingBonus: () => { wisps: number; water: number };
 }
 
 // Generate unique ID
 const generateId = () => `${Date.now()}-${Math.random().toString(36).substr(2, 9)}`;
-
-// Helper to get current resource amount
-const getResourceAmount = (resources: Resources, type: ResourceType): number => {
-  return resources[type] || 0;
-};
 
 export const useGameStore = create<GameStore>()(
   persist(
@@ -97,22 +114,27 @@ export const useGameStore = create<GameStore>()(
       currentIslandId: 'homestead',
       airships: [],
 
+      // V0.3: Prestige system
+      prestige: { ...DEFAULT_PRESTIGE_STATE },
+
       // Initialize game (called on first launch)
       initializeGame: () => {
         const state = get();
         if (state.isInitialized) {
-          // Process offline progress on app open
           get().processOfflineProgress();
           return;
         }
 
-        // First time setup - place starting buildings on homestead
+        // Get starting bonus from prestige
+        const startingBonus = state.getStartingBonus();
+
+        // First time setup
         const startingBuildings: Building[] = [
           {
             id: generateId(),
             type: 'wispCollector',
             level: 1,
-            position: { x: 3, y: 3 },  // Center of 7x7 grid
+            position: { x: 3, y: 3 },
             isProducing: true,
             lastProductionTime: Date.now(),
             islandId: 'homestead',
@@ -121,8 +143,15 @@ export const useGameStore = create<GameStore>()(
 
         set({
           buildings: startingBuildings,
-          resources: { ...STARTING_RESOURCES },
-          resourceCaps: { ...BASE_STORAGE },
+          resources: {
+            cloudWisps: STARTING_RESOURCES.cloudWisps + startingBonus.wisps,
+            freshWater: STARTING_RESOURCES.freshWater + startingBonus.water,
+            skyOre: 0,
+            metalIngots: 0,
+            cloudCotton: 0,
+            cloth: 0,
+          },
+          resourceCaps: get().calculateResourceCaps(),
           citizens: STARTING_CITIZENS,
           lastTickTime: Date.now(),
           isInitialized: true,
@@ -138,27 +167,22 @@ export const useGameStore = create<GameStore>()(
         const currentIsland = state.islands.find(i => i.id === state.currentIslandId);
         const gridSize = currentIsland?.gridSize || ISLAND_GRID_SIZES[state.currentIslandId] || 7;
 
-        // Check if position is valid (within grid)
         if (position.x < 0 || position.x >= gridSize || position.y < 0 || position.y >= gridSize) {
           return false;
         }
 
-        // Check if position is occupied on current island
         const existing = state.getBuildingAt(position, state.currentIslandId);
         if (existing) {
           return false;
         }
 
-        // Check if can afford
         const cost = BUILDINGS[type].baseCost;
         if (!state.canAfford(cost)) {
           return false;
         }
 
-        // Spend resources
         state.spendResources(cost);
 
-        // Create new building on current island
         const newBuilding: Building = {
           id: generateId(),
           type,
@@ -171,10 +195,8 @@ export const useGameStore = create<GameStore>()(
 
         const newBuildings = [...state.buildings, newBuilding];
 
-        // Check if airship dock - unlock islands
         if (type === 'airshipDock') {
           const unlockedIslands = [...state.islands];
-          // Unlock the first unlockable island that isn't already unlocked
           const islandToUnlock = UNLOCKABLE_ISLANDS.find(
             ui => !unlockedIslands.some(i => i.id === ui.id)
           );
@@ -196,7 +218,6 @@ export const useGameStore = create<GameStore>()(
         return true;
       },
 
-      // Remove a building
       removeBuilding: (id: string) => {
         const state = get();
         set({
@@ -205,20 +226,17 @@ export const useGameStore = create<GameStore>()(
         });
       },
 
-      // Merge two buildings of same type and level (on same island)
       mergeBuildings: (sourceId: string, targetId: string) => {
         const state = get();
         const source = state.getBuilding(sourceId);
         const target = state.getBuilding(targetId);
 
-        // Validate merge
         if (!source || !target) return false;
         if (source.type !== target.type) return false;
         if (source.level !== target.level) return false;
         if (source.level >= MAX_BUILDING_LEVEL) return false;
-        if (source.islandId !== target.islandId) return false;  // Must be on same island
+        if (source.islandId !== target.islandId) return false;
 
-        // Perform merge - upgrade target, remove source
         const upgradedBuildings = state.buildings
           .filter(b => b.id !== sourceId)
           .map(b => {
@@ -236,42 +254,22 @@ export const useGameStore = create<GameStore>()(
         return true;
       },
 
-      // Update resources (add/subtract) - V0.2 with all resources
       updateResources: (delta: Partial<Resources>) => {
         const state = get();
         const caps = state.resourceCaps;
 
         set({
           resources: {
-            cloudWisps: Math.min(
-              caps.cloudWisps,
-              Math.max(0, state.resources.cloudWisps + (delta.cloudWisps || 0))
-            ),
-            freshWater: Math.min(
-              caps.freshWater,
-              Math.max(0, state.resources.freshWater + (delta.freshWater || 0))
-            ),
-            skyOre: Math.min(
-              caps.skyOre,
-              Math.max(0, state.resources.skyOre + (delta.skyOre || 0))
-            ),
-            metalIngots: Math.min(
-              caps.metalIngots,
-              Math.max(0, state.resources.metalIngots + (delta.metalIngots || 0))
-            ),
-            cloudCotton: Math.min(
-              caps.cloudCotton,
-              Math.max(0, state.resources.cloudCotton + (delta.cloudCotton || 0))
-            ),
-            cloth: Math.min(
-              caps.cloth,
-              Math.max(0, state.resources.cloth + (delta.cloth || 0))
-            ),
+            cloudWisps: Math.min(caps.cloudWisps, Math.max(0, state.resources.cloudWisps + (delta.cloudWisps || 0))),
+            freshWater: Math.min(caps.freshWater, Math.max(0, state.resources.freshWater + (delta.freshWater || 0))),
+            skyOre: Math.min(caps.skyOre, Math.max(0, state.resources.skyOre + (delta.skyOre || 0))),
+            metalIngots: Math.min(caps.metalIngots, Math.max(0, state.resources.metalIngots + (delta.metalIngots || 0))),
+            cloudCotton: Math.min(caps.cloudCotton, Math.max(0, state.resources.cloudCotton + (delta.cloudCotton || 0))),
+            cloth: Math.min(caps.cloth, Math.max(0, state.resources.cloth + (delta.cloth || 0))),
           },
         });
       },
 
-      // Set resources directly
       setResources: (resources: Resources) => {
         const caps = get().resourceCaps;
         set({
@@ -286,105 +284,94 @@ export const useGameStore = create<GameStore>()(
         });
       },
 
-      // Add citizens
       addCitizens: (count: number) => {
         set(state => ({
           citizens: Math.max(0, state.citizens + count),
         }));
       },
 
-      // Process a single game tick - V0.2 with new buildings
+      // Process a single game tick - V0.3 with prestige bonuses
       processTick: () => {
         const state = get();
         let resourceDelta: Partial<Resources> = {};
         let citizenDelta = 0;
 
-        // Process each building (across all islands)
+        // Get prestige multipliers
+        const productionMult = state.getProductionMultiplier();
+        const citizenMult = state.getCitizenMultiplier();
+
         state.buildings.forEach(building => {
           if (!building.isProducing) return;
 
-          const multiplier = LEVEL_MULTIPLIERS[building.level] || 1;
+          const levelMult = LEVEL_MULTIPLIERS[building.level] || 1;
+          const totalMult = levelMult * productionMult;
           const def = BUILDINGS[building.type];
 
           switch (building.type) {
             case 'wispCollector':
-              // Produces wisps passively
-              resourceDelta.cloudWisps = (resourceDelta.cloudWisps || 0) + def.baseProduction * multiplier;
+              resourceDelta.cloudWisps = (resourceDelta.cloudWisps || 0) + def.baseProduction * totalMult;
               break;
 
             case 'condenser':
-              // Converts wisps to water
               if (def.inputAmount && def.outputAmount) {
                 const inputNeeded = def.inputAmount;
                 const currentWisps = state.resources.cloudWisps + (resourceDelta.cloudWisps || 0);
                 if (currentWisps >= inputNeeded) {
                   resourceDelta.cloudWisps = (resourceDelta.cloudWisps || 0) - inputNeeded;
-                  resourceDelta.freshWater = (resourceDelta.freshWater || 0) + def.outputAmount * multiplier;
+                  resourceDelta.freshWater = (resourceDelta.freshWater || 0) + def.outputAmount * totalMult;
                 }
               }
               break;
 
             case 'dwelling':
-              // Consumes water, produces citizens
               if (def.inputAmount) {
                 const currentWater = state.resources.freshWater + (resourceDelta.freshWater || 0);
                 if (currentWater >= def.inputAmount) {
                   resourceDelta.freshWater = (resourceDelta.freshWater || 0) - def.inputAmount;
-                  citizenDelta += def.baseProduction * multiplier;
+                  citizenDelta += def.baseProduction * levelMult * citizenMult;
                 }
               }
               break;
 
             case 'storage':
-              // Storage buildings don't produce, they increase caps
-              break;
-
             case 'workshop':
-              // Placeholder
               break;
 
-            // V0.2 new buildings
             case 'oreCollector':
-              // Produces sky ore passively
-              resourceDelta.skyOre = (resourceDelta.skyOre || 0) + def.baseProduction * multiplier;
+              resourceDelta.skyOre = (resourceDelta.skyOre || 0) + def.baseProduction * totalMult;
               break;
 
             case 'smelter':
-              // Converts sky ore to metal ingots
               if (def.inputAmount && def.outputAmount) {
                 const inputNeeded = def.inputAmount;
                 const currentOre = state.resources.skyOre + (resourceDelta.skyOre || 0);
                 if (currentOre >= inputNeeded) {
                   resourceDelta.skyOre = (resourceDelta.skyOre || 0) - inputNeeded;
-                  resourceDelta.metalIngots = (resourceDelta.metalIngots || 0) + def.outputAmount * multiplier;
+                  resourceDelta.metalIngots = (resourceDelta.metalIngots || 0) + def.outputAmount * totalMult;
                 }
               }
               break;
 
             case 'cottonField':
-              // Produces cloud cotton passively
-              resourceDelta.cloudCotton = (resourceDelta.cloudCotton || 0) + def.baseProduction * multiplier;
+              resourceDelta.cloudCotton = (resourceDelta.cloudCotton || 0) + def.baseProduction * totalMult;
               break;
 
             case 'loom':
-              // Converts cloud cotton to cloth
               if (def.inputAmount && def.outputAmount) {
                 const inputNeeded = def.inputAmount;
                 const currentCotton = state.resources.cloudCotton + (resourceDelta.cloudCotton || 0);
                 if (currentCotton >= inputNeeded) {
                   resourceDelta.cloudCotton = (resourceDelta.cloudCotton || 0) - inputNeeded;
-                  resourceDelta.cloth = (resourceDelta.cloth || 0) + def.outputAmount * multiplier;
+                  resourceDelta.cloth = (resourceDelta.cloth || 0) + def.outputAmount * totalMult;
                 }
               }
               break;
 
             case 'airshipDock':
-              // Enables transport, no production
               break;
           }
         });
 
-        // Apply changes
         if (Object.keys(resourceDelta).length > 0) {
           state.updateResources(resourceDelta);
         }
@@ -392,13 +379,10 @@ export const useGameStore = create<GameStore>()(
           state.addCitizens(citizenDelta);
         }
 
-        // Process airship arrivals
         state.processAirshipTick();
-
         set({ lastTickTime: Date.now() });
       },
 
-      // Process offline progress
       processOfflineProgress: () => {
         const state = get();
         const now = Date.now();
@@ -407,10 +391,8 @@ export const useGameStore = create<GameStore>()(
 
         if (ticksToProcess <= 0) return;
 
-        // Process airships that arrived during offline
         const completedAirships = state.airships.filter(a => a.arrivalTime <= now);
         completedAirships.forEach(airship => {
-          // Add cargo to resources
           const cargoResources: Partial<Resources> = {};
           airship.cargo.forEach(item => {
             cargoResources[item.resourceType as keyof Resources] =
@@ -419,11 +401,9 @@ export const useGameStore = create<GameStore>()(
           state.updateResources(cargoResources);
         });
 
-        // Remove completed airships
         const remainingAirships = state.airships.filter(a => a.arrivalTime > now);
         set({ airships: remainingAirships });
 
-        // Simulate ticks (simplified for performance)
         for (let i = 0; i < Math.min(ticksToProcess, 10000); i++) {
           state.processTick();
         }
@@ -431,7 +411,6 @@ export const useGameStore = create<GameStore>()(
         set({ lastTickTime: now });
       },
 
-      // Check if can afford a cost - V0.2 with all resources
       canAfford: (cost: Partial<Resources>) => {
         const resources = get().resources;
         for (const [resource, amount] of Object.entries(cost)) {
@@ -442,7 +421,6 @@ export const useGameStore = create<GameStore>()(
         return true;
       },
 
-      // Spend resources - V0.2 with all resources
       spendResources: (cost: Partial<Resources>) => {
         const state = get();
         if (!state.canAfford(cost)) return false;
@@ -457,12 +435,10 @@ export const useGameStore = create<GameStore>()(
         return true;
       },
 
-      // Get building by ID
       getBuilding: (id: string) => {
         return get().buildings.find(b => b.id === id);
       },
 
-      // Get building at position (on specific island or current)
       getBuildingAt: (position: Position, islandId?: string) => {
         const state = get();
         const targetIslandId = islandId || state.currentIslandId;
@@ -473,24 +449,24 @@ export const useGameStore = create<GameStore>()(
         );
       },
 
-      // Get all buildings on a specific island
       getBuildingsOnIsland: (islandId: string) => {
         return get().buildings.filter(b => b.islandId === islandId);
       },
 
-      // Calculate resource caps based on storage buildings - V0.2 expanded
+      // Calculate resource caps - V0.3 with prestige storage boost
       calculateResourceCaps: () => {
-        const buildings = get().buildings;
+        const state = get();
+        const storageMult = state.getStorageMultiplier();
         let extraStorage = 0;
 
-        buildings.forEach(building => {
+        state.buildings.forEach(building => {
           if (building.type === 'storage') {
             const multiplier = LEVEL_MULTIPLIERS[building.level] || 1;
             extraStorage += STORAGE_CAPACITY_PER_LEVEL * multiplier;
           }
         });
 
-        return {
+        const baseCaps = {
           cloudWisps: BASE_STORAGE.cloudWisps + extraStorage,
           freshWater: BASE_STORAGE.freshWater + extraStorage,
           skyOre: BASE_STORAGE.skyOre + extraStorage,
@@ -498,9 +474,17 @@ export const useGameStore = create<GameStore>()(
           cloudCotton: BASE_STORAGE.cloudCotton + extraStorage,
           cloth: BASE_STORAGE.cloth + extraStorage,
         };
+
+        return {
+          cloudWisps: Math.floor(baseCaps.cloudWisps * storageMult),
+          freshWater: Math.floor(baseCaps.freshWater * storageMult),
+          skyOre: Math.floor(baseCaps.skyOre * storageMult),
+          metalIngots: Math.floor(baseCaps.metalIngots * storageMult),
+          cloudCotton: Math.floor(baseCaps.cloudCotton * storageMult),
+          cloth: Math.floor(baseCaps.cloth * storageMult),
+        };
       },
 
-      // Reset game to initial state
       resetGame: () => {
         set({
           buildings: [],
@@ -512,10 +496,11 @@ export const useGameStore = create<GameStore>()(
           islands: [...DEFAULT_ISLANDS],
           currentIslandId: 'homestead',
           airships: [],
+          prestige: { ...DEFAULT_PRESTIGE_STATE },
         });
       },
 
-      // V0.2: Switch to a different island
+      // V0.2: Island actions
       switchIsland: (islandId: string) => {
         const state = get();
         const island = state.islands.find(i => i.id === islandId);
@@ -524,25 +509,13 @@ export const useGameStore = create<GameStore>()(
         }
       },
 
-      // V0.2: Unlock a new island
       unlockIsland: (islandId: string) => {
         const state = get();
+        if (state.islands.some(i => i.id === islandId)) return false;
 
-        // Check if already unlocked
-        if (state.islands.some(i => i.id === islandId)) {
-          return false;
-        }
-
-        // Find island in unlockable list
         const islandToUnlock = UNLOCKABLE_ISLANDS.find(i => i.id === islandId);
-        if (!islandToUnlock) {
-          return false;
-        }
-
-        // Check if has airship dock
-        if (!state.hasAirshipDock()) {
-          return false;
-        }
+        if (!islandToUnlock) return false;
+        if (!state.hasAirshipDock()) return false;
 
         set({
           islands: [...state.islands, { ...islandToUnlock, unlockedAt: Date.now() }],
@@ -550,51 +523,31 @@ export const useGameStore = create<GameStore>()(
         return true;
       },
 
-      // V0.2: Check if player has an airship dock
       hasAirshipDock: () => {
         return get().buildings.some(b => b.type === 'airshipDock');
       },
 
-      // V0.2: Get list of unlocked islands
       getUnlockedIslands: () => {
         return get().islands;
       },
 
-      // V0.2: Send airship with cargo to another island
+      // V0.2: Airship actions
       sendAirship: (targetIslandId: string, cargo: { resourceType: ResourceType; amount: number }[]) => {
         const state = get();
 
-        // Validate target island exists
-        if (!state.islands.some(i => i.id === targetIslandId)) {
-          return false;
-        }
+        if (!state.islands.some(i => i.id === targetIslandId)) return false;
+        if (targetIslandId === state.currentIslandId) return false;
+        if (!state.hasAirshipDock()) return false;
 
-        // Can't send to current island
-        if (targetIslandId === state.currentIslandId) {
-          return false;
-        }
-
-        // Check if has airship dock
-        if (!state.hasAirshipDock()) {
-          return false;
-        }
-
-        // Validate cargo amounts
         let totalCargo = 0;
         for (const item of cargo) {
           if (item.amount <= 0) continue;
           totalCargo += item.amount;
-          if (state.resources[item.resourceType] < item.amount) {
-            return false;
-          }
+          if (state.resources[item.resourceType] < item.amount) return false;
         }
 
-        // Check cargo capacity
-        if (totalCargo > AIRSHIP_CARGO_CAPACITY || totalCargo === 0) {
-          return false;
-        }
+        if (totalCargo > AIRSHIP_CARGO_CAPACITY || totalCargo === 0) return false;
 
-        // Deduct resources
         const delta: Partial<Resources> = {};
         cargo.forEach(item => {
           if (item.amount > 0) {
@@ -603,7 +556,6 @@ export const useGameStore = create<GameStore>()(
         });
         state.updateResources(delta);
 
-        // Create airship
         const now = Date.now();
         const airship: Airship = {
           id: generateId(),
@@ -618,47 +570,148 @@ export const useGameStore = create<GameStore>()(
           travelDurationMs: AIRSHIP_TRAVEL_TIME_MS,
         };
 
-        set({
-          airships: [...state.airships, airship],
-        });
-
+        set({ airships: [...state.airships, airship] });
         return true;
       },
 
-      // V0.2: Process airship arrivals
       processAirshipTick: () => {
         const state = get();
         const now = Date.now();
-
-        // Find completed airships
         const completedAirships = state.airships.filter(a => a.arrivalTime <= now);
 
         if (completedAirships.length === 0) return;
 
-        // Add cargo to resources (resources are global, not per-island)
         completedAirships.forEach(airship => {
           const cargoResources: Partial<Resources> = {};
           airship.cargo.forEach(item => {
             cargoResources[item.resourceType as keyof Resources] =
               (cargoResources[item.resourceType as keyof Resources] || 0) + item.amount;
           });
-          // Note: cargo arrives at destination, but since resources are global in V0.2,
-          // we just add them back to the pool
           state.updateResources(cargoResources);
         });
 
-        // Remove completed airships
         const remainingAirships = state.airships.filter(a => a.arrivalTime > now);
         set({ airships: remainingAirships });
       },
 
-      // V0.2: Get active airships
       getActiveAirships: () => {
         return get().airships;
       },
+
+      // V0.3: Prestige actions
+      canPrestige: () => {
+        return get().citizens >= MIN_CITIZENS_TO_PRESTIGE;
+      },
+
+      getEssenceOnPrestige: () => {
+        return calculateEssenceGain(get().citizens);
+      },
+
+      performPrestige: () => {
+        const state = get();
+        if (!state.canPrestige()) return false;
+
+        const essenceGain = state.getEssenceOnPrestige();
+        const startingBonus = state.getStartingBonus();
+
+        // Update prestige state
+        const newPrestige: PrestigeState = {
+          ...state.prestige,
+          skyEssence: state.prestige.skyEssence + essenceGain,
+          totalEssenceEarned: state.prestige.totalEssenceEarned + essenceGain,
+          prestigeCount: state.prestige.prestigeCount + 1,
+        };
+
+        // Reset game state but keep prestige
+        set({
+          buildings: [
+            {
+              id: generateId(),
+              type: 'wispCollector',
+              level: 1,
+              position: { x: 3, y: 3 },
+              isProducing: true,
+              lastProductionTime: Date.now(),
+              islandId: 'homestead',
+            },
+          ],
+          resources: {
+            cloudWisps: STARTING_RESOURCES.cloudWisps + startingBonus.wisps,
+            freshWater: STARTING_RESOURCES.freshWater + startingBonus.water,
+            skyOre: 0,
+            metalIngots: 0,
+            cloudCotton: 0,
+            cloth: 0,
+          },
+          citizens: STARTING_CITIZENS,
+          lastTickTime: Date.now(),
+          islands: [...DEFAULT_ISLANDS],
+          currentIslandId: 'homestead',
+          airships: [],
+          prestige: newPrestige,
+        });
+
+        // Recalculate caps after prestige
+        set({ resourceCaps: get().calculateResourceCaps() });
+
+        return true;
+      },
+
+      buyPrestigeUpgrade: (upgradeId: PrestigeUpgradeId) => {
+        const state = get();
+        const upgrade = PRESTIGE_UPGRADES[upgradeId];
+        const currentLevel = state.prestige.upgrades[upgradeId];
+        const cost = getUpgradeCost(upgrade, currentLevel);
+
+        if (state.prestige.skyEssence < cost) return false;
+        if (currentLevel >= upgrade.maxLevel) return false;
+
+        set({
+          prestige: {
+            ...state.prestige,
+            skyEssence: state.prestige.skyEssence - cost,
+            upgrades: {
+              ...state.prestige.upgrades,
+              [upgradeId]: currentLevel + 1,
+            },
+          },
+        });
+
+        // Recalculate caps if storage boost was upgraded
+        if (upgradeId === 'storageBoost') {
+          set({ resourceCaps: get().calculateResourceCaps() });
+        }
+
+        return true;
+      },
+
+      getUpgradeLevel: (upgradeId: PrestigeUpgradeId) => {
+        return get().prestige.upgrades[upgradeId] || 0;
+      },
+
+      getProductionMultiplier: () => {
+        const level = get().prestige.upgrades.productionBoost || 0;
+        return 1 + getUpgradeBonus('productionBoost', level);
+      },
+
+      getCitizenMultiplier: () => {
+        const level = get().prestige.upgrades.citizenBoost || 0;
+        return 1 + getUpgradeBonus('citizenBoost', level);
+      },
+
+      getStorageMultiplier: () => {
+        const level = get().prestige.upgrades.storageBoost || 0;
+        return 1 + getUpgradeBonus('storageBoost', level);
+      },
+
+      getStartingBonus: () => {
+        const level = get().prestige.upgrades.startingResources || 0;
+        const bonus = getUpgradeBonus('startingResources', level);
+        return { wisps: bonus, water: bonus };
+      },
     }),
     {
-      name: 'skybound-game-storage-v2',
+      name: 'skybound-game-storage-v3',
       storage: createJSONStorage(() => AsyncStorage),
       partialize: (state) => ({
         buildings: state.buildings,
@@ -670,28 +723,28 @@ export const useGameStore = create<GameStore>()(
         islands: state.islands,
         currentIslandId: state.currentIslandId,
         airships: state.airships,
+        prestige: state.prestige,
       }),
-      // Migration from V0.1 to V0.2
       migrate: (persistedState: any, version: number) => {
-        if (version === 0) {
-          // Add missing V0.2 fields
-          return {
+        // V0.1 -> V0.2 migration
+        if (version === 0 || version === 1) {
+          const migrated = {
             ...persistedState,
             resources: {
               cloudWisps: persistedState.resources?.cloudWisps || 50,
               freshWater: persistedState.resources?.freshWater || 10,
-              skyOre: 0,
-              metalIngots: 0,
-              cloudCotton: 0,
-              cloth: 0,
+              skyOre: persistedState.resources?.skyOre || 0,
+              metalIngots: persistedState.resources?.metalIngots || 0,
+              cloudCotton: persistedState.resources?.cloudCotton || 0,
+              cloth: persistedState.resources?.cloth || 0,
             },
             resourceCaps: {
               cloudWisps: persistedState.resourceCaps?.cloudWisps || 100,
               freshWater: persistedState.resourceCaps?.freshWater || 50,
-              skyOre: 100,
-              metalIngots: 50,
-              cloudCotton: 100,
-              cloth: 50,
+              skyOre: persistedState.resourceCaps?.skyOre || 100,
+              metalIngots: persistedState.resourceCaps?.metalIngots || 50,
+              cloudCotton: persistedState.resourceCaps?.cloudCotton || 100,
+              cloth: persistedState.resourceCaps?.cloth || 50,
             },
             buildings: (persistedState.buildings || []).map((b: any) => ({
               ...b,
@@ -700,11 +753,14 @@ export const useGameStore = create<GameStore>()(
             islands: persistedState.islands || [...DEFAULT_ISLANDS],
             currentIslandId: persistedState.currentIslandId || 'homestead',
             airships: persistedState.airships || [],
+            // V0.3: Add prestige state
+            prestige: persistedState.prestige || { ...DEFAULT_PRESTIGE_STATE },
           };
+          return migrated;
         }
         return persistedState;
       },
-      version: 1,
+      version: 2,
     }
   )
 );

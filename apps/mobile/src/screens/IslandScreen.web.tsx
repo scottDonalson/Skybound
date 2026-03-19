@@ -16,6 +16,7 @@ import { BUILDINGS } from '../config/buildings';
 import { CELL_SIZE, CELL_GAP, TICK_INTERVAL_MS, ISLAND_GRID_SIZES, MAX_BUILDING_LEVEL } from '../config/constants';
 import { ResourceBar } from '../components/resources/ResourceBar';
 import { IslandSelector, AirshipPanel } from '../components/islands';
+import { PrestigePanel } from '../components/prestige';
 import { formatOfflineTime } from '../utils/offlineCalculator';
 
 const getBuildingIcon = (type: BuildingType): string => {
@@ -353,7 +354,10 @@ export const IslandScreen: React.FC = () => {
     <View style={styles.container}>
       {/* Header */}
       <View style={styles.header}>
-        <Text style={styles.title}>Skybound</Text>
+        <View style={styles.headerTop}>
+          <Text style={styles.title}>Skybound</Text>
+          <PrestigePanel />
+        </View>
         {currentIsland && (
           <Text style={styles.subtitle}>{currentIsland.name}</Text>
         )}
@@ -460,6 +464,13 @@ const styles = StyleSheet.create({
   header: {
     padding: spacing.lg,
     alignItems: 'center',
+  },
+  headerTop: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    justifyContent: 'center',
+    gap: spacing.lg,
+    width: '100%',
   },
   title: {
     fontSize: fontSizes.title,

@@ -99,3 +99,6 @@ export const GRID_SIZE = 7;
 
 // Re-export island types
 export * from './island';
+
+// Re-export prestige types
+export * from './prestige';
