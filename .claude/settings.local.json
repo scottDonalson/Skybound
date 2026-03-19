@@ -1,0 +1,21 @@
+{
+  "permissions": {
+    "allow": [
+      "Bash(xargs ls:*)",
+      "Bash(npm install:*)",
+      "Bash(npx tsc --noEmit)",
+      "Bash(npx expo install:*)",
+      "Bash(npm ls:*)",
+      "Bash(npx expo start:*)",
+      "Bash(timeout:*)",
+      "Bash(Start-Sleep -Seconds 5)",
+      "Bash(Get-Content \"C:\\\\Users\\\\ksdon\\\\AppData\\\\Local\\\\Temp\\\\claude\\\\C--Users-ksdon-Desktop-projects-Skybound\\\\tasks\\\\b15e383.output\" -ErrorAction SilentlyContinue)",
+      "Bash(npm uninstall:*)",
+      "Bash(npm run web:*)",
+      "WebSearch",
+      "Bash(git check-ignore:*)",
+      "Bash(git rev-parse:*)",
+      "Bash(git init:*)"
+    ]
+  }
+}
