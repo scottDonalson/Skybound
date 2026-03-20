@@ -123,3 +123,6 @@ export * from './quests';
 
 // Re-export trading types
 export * from './trading';
+
+// Re-export expedition types
+export * from './expeditions';

@@ -22,6 +22,7 @@ import { WeatherPanel, WeatherToast } from '../components/weather';
 import { ResearchPanel } from '../components/research';
 import { QuestPanel } from '../components/quests';
 import { TradingPanel } from '../components/trading';
+import { ExpeditionPanel } from '../components/expeditions';
 import { formatOfflineTime } from '../utils/offlineCalculator';
 
 const getBuildingIcon = (type: BuildingType): string => {
@@ -380,6 +381,7 @@ export const IslandScreen: React.FC = () => {
           <QuestPanel />
           <ResearchPanel />
           <TradingPanel />
+          <ExpeditionPanel />
           <PrestigePanel />
         </View>
         {currentIsland && (

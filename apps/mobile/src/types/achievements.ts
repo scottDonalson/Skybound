@@ -407,6 +407,48 @@ export const ACHIEVEMENTS = {
     category: 'misc' as AchievementCategory,
     reward: { type: 'essence' as const, amount: 5 },
   },
+
+  // V0.9: Expedition achievements
+  firstExpedition: {
+    id: 'firstExpedition',
+    name: 'First Expedition',
+    description: 'Send your first expedition',
+    icon: '🔍',
+    category: 'misc' as AchievementCategory,
+    reward: { type: 'wisps' as const, amount: 30 },
+  },
+  explorer: {
+    id: 'explorer',
+    name: 'Explorer',
+    description: 'Complete 10 expeditions',
+    icon: '🧭',
+    category: 'misc' as AchievementCategory,
+    reward: { type: 'wisps' as const, amount: 75 },
+  },
+  expeditionMaster: {
+    id: 'expeditionMaster',
+    name: 'Expedition Master',
+    description: 'Complete 50 expeditions',
+    icon: '🏛️',
+    category: 'misc' as AchievementCategory,
+    reward: { type: 'essence' as const, amount: 10 },
+  },
+  artifactCollector: {
+    id: 'artifactCollector',
+    name: 'Artifact Collector',
+    description: 'Collect all 4 artifacts',
+    icon: '🔮',
+    category: 'misc' as AchievementCategory,
+    reward: { type: 'essence' as const, amount: 15 },
+  },
+  deepExplorer: {
+    id: 'deepExplorer',
+    name: 'Deep Explorer',
+    description: 'Complete a Deep Sky Dive expedition',
+    icon: '🌌',
+    category: 'misc' as AchievementCategory,
+    reward: { type: 'essence' as const, amount: 5 },
+  },
 } as const;
 
 // Helper to get achievement by id
@@ -479,6 +521,12 @@ export const ACHIEVEMENT_TARGETS: Partial<Record<AchievementId, number>> = {
   merchantFriend: 5,
   marketMaster: 50,
   bigSpender: 1000,
+  // V0.9: Expeditions
+  firstExpedition: 1,
+  explorer: 10,
+  expeditionMaster: 50,
+  artifactCollector: 4,
+  deepExplorer: 1,
 };
 
 // Format relative time for unlock timestamps

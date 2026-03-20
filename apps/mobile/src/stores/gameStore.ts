@@ -65,6 +65,20 @@ import {
   MerchantDeal,
 } from '../types/trading';
 import {
+  ExpeditionState,
+  ExpeditionId,
+  ActiveExpedition,
+  ArtifactId,
+  DEFAULT_EXPEDITION_STATE,
+} from '../types/expeditions';
+import {
+  EXPEDITION_DEFINITIONS,
+  ARTIFACTS,
+  calculateRewards,
+  calculateSuccessRate,
+  calculateDuration,
+} from '../config/expeditions';
+import {
   generateMerchant,
   generateRateFluctuations,
   getExchangeRate,
@@ -108,6 +122,13 @@ interface GameStats {
   totalTradesCompleted: number;
   totalResourcesTraded: number;
   merchantsVisited: number;
+  // V0.9: Expedition stats
+  totalExpeditionsSent: number;
+  totalCitizensExplored: number;
+  totalArtifactsFound: number;
+  expeditionsSucceeded: number;
+  expeditionsFailed: number;
+  deepSkyDiveCompleted: boolean;
 }
 
 const DEFAULT_STATS: GameStats = {
@@ -130,6 +151,13 @@ const DEFAULT_STATS: GameStats = {
   totalTradesCompleted: 0,
   totalResourcesTraded: 0,
   merchantsVisited: 0,
+  // V0.9: Expedition stats
+  totalExpeditionsSent: 0,
+  totalCitizensExplored: 0,
+  totalArtifactsFound: 0,
+  expeditionsSucceeded: 0,
+  expeditionsFailed: 0,
+  deepSkyDiveCompleted: false,
 };
 
 // Default weather state
@@ -183,6 +211,10 @@ interface GameStore {
   // V0.8: Trading system
   trading: TradingState;
   merchantNotification: Merchant | null;
+
+  // V0.9: Expedition system
+  expeditions: ExpeditionState;
+  expeditionNotification: ActiveExpedition | null;
 
   // Actions
   initializeGame: () => void;
@@ -260,6 +292,15 @@ interface GameStore {
   getCurrentMerchant: () => Merchant | null;
   clearMerchantNotification: () => void;
   getFluctuatedRates: () => Record<string, number>;
+
+  // V0.9: Expedition actions
+  startExpedition: (expeditionId: ExpeditionId, citizenCount: number) => boolean;
+  processExpeditionTick: () => void;
+  claimExpeditionReward: (expeditionInstanceId: string) => boolean;
+  getAvailableExpeditions: () => ExpeditionId[];
+  getActiveExpeditions: () => ActiveExpedition[];
+  clearExpeditionNotification: () => void;
+  getArtifactBonus: (effectType: string) => number;
 }
 
 // Generate unique ID
@@ -303,6 +344,10 @@ export const useGameStore = create<GameStore>()(
       // V0.8: Trading system
       trading: { ...DEFAULT_TRADING_STATE },
       merchantNotification: null,
+
+      // V0.9: Expedition system
+      expeditions: { ...DEFAULT_EXPEDITION_STATE },
+      expeditionNotification: null,
 
       // Initialize game (called on first launch)
       initializeGame: () => {
@@ -697,6 +742,8 @@ export const useGameStore = create<GameStore>()(
         }
 
         state.processAirshipTick();
+        // V0.9: Process expedition tick
+        state.processExpeditionTick();
         // V0.8: Process trading tick
         state.processTradingTick();
         set({ lastTickTime: Date.now() });
@@ -1188,6 +1235,13 @@ export const useGameStore = create<GameStore>()(
         check('merchantFriend', stats.merchantsVisited >= 5);
         check('marketMaster', stats.totalTradesCompleted >= 50);
         check('bigSpender', stats.totalResourcesTraded >= 1000);
+
+        // V0.9: Expedition achievements
+        check('firstExpedition', stats.totalExpeditionsSent >= 1);
+        check('explorer', stats.expeditionsSucceeded >= 10);
+        check('expeditionMaster', stats.expeditionsSucceeded >= 50);
+        check('artifactCollector', state.expeditions.artifacts.length >= 4);
+        check('deepExplorer', stats.deepSkyDiveCompleted);
       },
 
       unlockAchievement: (id: AchievementId) => {
@@ -1388,6 +1442,21 @@ export const useGameStore = create<GameStore>()(
             break;
           case 'bigSpender':
             current = stats.totalResourcesTraded;
+            break;
+
+          // V0.9: Expedition achievements
+          case 'firstExpedition':
+            current = stats.totalExpeditionsSent;
+            break;
+          case 'explorer':
+          case 'expeditionMaster':
+            current = stats.expeditionsSucceeded;
+            break;
+          case 'artifactCollector':
+            current = state.expeditions.artifacts.length;
+            break;
+          case 'deepExplorer':
+            current = stats.deepSkyDiveCompleted ? 1 : 0;
             break;
 
           default:
@@ -1961,9 +2030,244 @@ export const useGameStore = create<GameStore>()(
         const state = get();
         return state.trading.rateFluctuation as Record<string, number>;
       },
+
+      // V0.9: Expedition actions
+      startExpedition: (expeditionId: ExpeditionId, citizenCount: number) => {
+        const state = get();
+        const definition = EXPEDITION_DEFINITIONS[expeditionId];
+
+        // Validate
+        if (!definition) return false;
+        if (state.expeditions.activeExpeditions.length >= state.expeditions.maxSlots) return false;
+        if (citizenCount < definition.minCitizens || citizenCount > definition.maxCitizens) return false;
+        if (state.citizens < citizenCount) return false;
+
+        // Check cooldown
+        const cooldownEnd = state.expeditions.expeditionCooldowns[expeditionId] || 0;
+        if (Date.now() < cooldownEnd) return false;
+
+        const now = Date.now();
+        const duration = calculateDuration(definition, state.expeditions.artifacts);
+
+        const expedition: ActiveExpedition = {
+          id: `${expeditionId}_${now}`,
+          definitionId: expeditionId,
+          citizensSent: citizenCount,
+          departureTime: now,
+          arrivalTime: now + duration,
+          status: 'active',
+        };
+
+        // Deduct citizens and start expedition
+        set({
+          citizens: state.citizens - citizenCount,
+          expeditions: {
+            ...state.expeditions,
+            activeExpeditions: [...state.expeditions.activeExpeditions, expedition],
+            expeditionCooldowns: {
+              ...state.expeditions.expeditionCooldowns,
+              [expeditionId]: now + definition.cooldownMs,
+            },
+            totalExpeditionsSent: state.expeditions.totalExpeditionsSent + 1,
+            totalCitizensExplored: state.expeditions.totalCitizensExplored + citizenCount,
+          },
+          stats: {
+            ...state.stats,
+            totalExpeditionsSent: state.stats.totalExpeditionsSent + 1,
+            totalCitizensExplored: state.stats.totalCitizensExplored + citizenCount,
+          },
+        });
+
+        // Quest progress
+        state.updateQuestProgress('startExpedition', 1);
+
+        // Check achievements after starting
+        get().checkAchievements();
+
+        return true;
+      },
+
+      processExpeditionTick: () => {
+        const state = get();
+        const now = Date.now();
+
+        const completedExpeditions: ActiveExpedition[] = [];
+        const stillActive: ActiveExpedition[] = [];
+
+        for (const expedition of state.expeditions.activeExpeditions) {
+          if (now >= expedition.arrivalTime && expedition.status === 'active') {
+            const definition = EXPEDITION_DEFINITIONS[expedition.definitionId];
+            const successRate = calculateSuccessRate(definition, state.expeditions.artifacts);
+            const success = Math.random() < successRate;
+
+            if (success) {
+              const rewards = calculateRewards(definition, expedition.citizensSent, state.expeditions.artifacts);
+
+              // Check for artifact discovery
+              if (Math.random() < definition.artifactChance) {
+                const availableArtifacts = (Object.keys(ARTIFACTS) as ArtifactId[]).filter(
+                  a => !state.expeditions.artifacts.includes(a)
+                );
+
+                if (availableArtifacts.length > 0) {
+                  const foundArtifact = availableArtifacts[Math.floor(Math.random() * availableArtifacts.length)];
+                  rewards.artifact = foundArtifact;
+                }
+              }
+
+              completedExpeditions.push({
+                ...expedition,
+                status: 'completed',
+                rewards,
+              });
+            } else {
+              completedExpeditions.push({
+                ...expedition,
+                status: 'failed',
+              });
+            }
+          } else {
+            stillActive.push(expedition);
+          }
+        }
+
+        if (completedExpeditions.length > 0) {
+          // Return citizens from completed expeditions
+          const citizensReturning = completedExpeditions.reduce((sum, e) => sum + e.citizensSent, 0);
+          const succeededCount = completedExpeditions.filter(e => e.status === 'completed').length;
+          const failedCount = completedExpeditions.filter(e => e.status === 'failed').length;
+
+          // Check if any deep sky dive completed
+          const deepSkyDiveCompleted = completedExpeditions.some(
+            e => e.definitionId === 'deepSkyDive' && e.status === 'completed'
+          ) || state.stats.deepSkyDiveCompleted;
+
+          set({
+            citizens: state.citizens + citizensReturning,
+            expeditions: {
+              ...state.expeditions,
+              activeExpeditions: stillActive,
+              completedExpeditions: [...state.expeditions.completedExpeditions, ...completedExpeditions],
+            },
+            expeditionNotification: completedExpeditions[0], // Notify first completion
+            stats: {
+              ...state.stats,
+              expeditionsSucceeded: state.stats.expeditionsSucceeded + succeededCount,
+              expeditionsFailed: state.stats.expeditionsFailed + failedCount,
+              deepSkyDiveCompleted,
+            },
+          });
+
+          // Quest progress
+          for (const exp of completedExpeditions) {
+            if (exp.status === 'completed') {
+              state.updateQuestProgress('completeExpedition', 1);
+            }
+          }
+
+          get().checkAchievements();
+        }
+      },
+
+      claimExpeditionReward: (expeditionInstanceId: string) => {
+        const state = get();
+        const expeditionIndex = state.expeditions.completedExpeditions.findIndex(
+          e => e.id === expeditionInstanceId
+        );
+
+        if (expeditionIndex === -1) return false;
+
+        const expedition = state.expeditions.completedExpeditions[expeditionIndex];
+
+        // Can claim both completed (with rewards) and failed (no rewards)
+        if (expedition.status === 'active') return false;
+
+        // Apply rewards if expedition succeeded
+        if (expedition.status === 'completed' && expedition.rewards) {
+          if (expedition.rewards.resources) {
+            state.updateResources(expedition.rewards.resources);
+          }
+
+          if (expedition.rewards.essence) {
+            set({
+              prestige: {
+                ...state.prestige,
+                skyEssence: state.prestige.skyEssence + expedition.rewards.essence,
+              },
+            });
+          }
+
+          // Collect artifact
+          if (expedition.rewards.artifact && !state.expeditions.artifacts.includes(expedition.rewards.artifact)) {
+            set({
+              expeditions: {
+                ...state.expeditions,
+                artifacts: [...state.expeditions.artifacts, expedition.rewards.artifact],
+                totalArtifactsFound: state.expeditions.totalArtifactsFound + 1,
+              },
+              stats: {
+                ...state.stats,
+                totalArtifactsFound: state.stats.totalArtifactsFound + 1,
+              },
+            });
+          }
+        }
+
+        // Remove from completed list
+        const newCompleted = state.expeditions.completedExpeditions.filter(
+          e => e.id !== expeditionInstanceId
+        );
+
+        set({
+          expeditions: {
+            ...get().expeditions,
+            completedExpeditions: newCompleted,
+          },
+        });
+
+        get().checkAchievements();
+        return true;
+      },
+
+      getAvailableExpeditions: () => {
+        const state = get();
+        const now = Date.now();
+        const available: ExpeditionId[] = [];
+
+        for (const [id, definition] of Object.entries(EXPEDITION_DEFINITIONS)) {
+          const cooldownEnd = state.expeditions.expeditionCooldowns[id as ExpeditionId] || 0;
+          if (now >= cooldownEnd) {
+            available.push(id as ExpeditionId);
+          }
+        }
+
+        return available;
+      },
+
+      getActiveExpeditions: () => {
+        return get().expeditions.activeExpeditions;
+      },
+
+      clearExpeditionNotification: () => {
+        set({ expeditionNotification: null });
+      },
+
+      getArtifactBonus: (effectType: string) => {
+        const state = get();
+        let bonus = 0;
+
+        for (const artifactId of state.expeditions.artifacts) {
+          const artifact = ARTIFACTS[artifactId];
+          if (artifact.effect.type === effectType) {
+            bonus += artifact.effect.value;
+          }
+        }
+
+        return bonus;
+      },
     }),
     {
-      name: 'skybound-game-storage-v8',
+      name: 'skybound-game-storage-v9',
       storage: createJSONStorage(() => AsyncStorage),
       partialize: (state) => ({
         buildings: state.buildings,
@@ -1987,6 +2291,8 @@ export const useGameStore = create<GameStore>()(
         quests: state.quests,
         // V0.8: Trading state
         trading: state.trading,
+        // V0.9: Expedition state
+        expeditions: state.expeditions,
       }),
       migrate: (persistedState: any, version: number) => {
         let state = { ...persistedState };
@@ -2147,9 +2453,35 @@ export const useGameStore = create<GameStore>()(
           };
         }
 
+        // V0.8 -> V0.9 migration: Add expedition system
+        if (version < 9) {
+          state = {
+            ...state,
+            expeditions: {
+              activeExpeditions: [],
+              completedExpeditions: [],
+              artifacts: [],
+              expeditionCooldowns: {},
+              maxSlots: 1,
+              totalExpeditionsSent: 0,
+              totalCitizensExplored: 0,
+              totalArtifactsFound: 0,
+            },
+            stats: {
+              ...state.stats,
+              totalExpeditionsSent: 0,
+              totalCitizensExplored: 0,
+              totalArtifactsFound: 0,
+              expeditionsSucceeded: 0,
+              expeditionsFailed: 0,
+              deepSkyDiveCompleted: false,
+            },
+          };
+        }
+
         return state;
       },
-      version: 8,
+      version: 9,
     }
   )
 );
