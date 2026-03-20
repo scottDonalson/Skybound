@@ -1,13 +1,14 @@
-// Resource types for V0.2
+// Resource types for V0.4
 export type ResourceType =
   | 'cloudWisps'
   | 'freshWater'
   | 'skyOre'
   | 'metalIngots'
   | 'cloudCotton'
-  | 'cloth';
+  | 'cloth'
+  | 'skyBerries';
 
-// Building types for V0.2
+// Building types for V0.4
 export type BuildingType =
   | 'wispCollector'
   | 'condenser'
@@ -18,7 +19,8 @@ export type BuildingType =
   | 'smelter'
   | 'cottonField'
   | 'loom'
-  | 'airshipDock';
+  | 'airshipDock'
+  | 'farm';
 
 // Grid position
 export interface Position {
@@ -37,7 +39,7 @@ export interface Building {
   islandId: string;  // V0.2: Which island this building is on
 }
 
-// Resource state (V0.2 expanded)
+// Resource state (V0.4 expanded)
 export interface Resources {
   cloudWisps: number;
   freshWater: number;
@@ -45,9 +47,10 @@ export interface Resources {
   metalIngots: number;
   cloudCotton: number;
   cloth: number;
+  skyBerries: number;
 }
 
-// Resource caps (storage limits) (V0.2 expanded)
+// Resource caps (storage limits) (V0.4 expanded)
 export interface ResourceCaps {
   cloudWisps: number;
   freshWater: number;
@@ -55,6 +58,7 @@ export interface ResourceCaps {
   metalIngots: number;
   cloudCotton: number;
   cloth: number;
+  skyBerries: number;
 }
 
 // Island grid cell

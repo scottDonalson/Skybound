@@ -78,6 +78,22 @@ export const ACHIEVEMENTS = {
     category: 'resources' as AchievementCategory,
     reward: { type: 'wisps' as const, amount: 30 },
   },
+  firstHarvest: {
+    id: 'firstHarvest',
+    name: 'First Harvest',
+    description: 'Collect 10 Sky Berries',
+    icon: '🫐',
+    category: 'resources' as AchievementCategory,
+    reward: { type: 'wisps' as const, amount: 15 },
+  },
+  skyFarmer: {
+    id: 'skyFarmer',
+    name: 'Sky Farmer',
+    description: 'Collect 500 Sky Berries total',
+    icon: '🌾',
+    category: 'resources' as AchievementCategory,
+    reward: { type: 'wisps' as const, amount: 40 },
+  },
 
   // Building achievements
   firstBuild: {
@@ -127,6 +143,14 @@ export const ACHIEVEMENTS = {
     icon: '⚡',
     category: 'buildings' as AchievementCategory,
     reward: { type: 'essence' as const, amount: 5 },
+  },
+  efficientFeeder: {
+    id: 'efficientFeeder',
+    name: 'Efficient Feeder',
+    description: 'Feed 5 dwellings with farms',
+    icon: '🍽️',
+    category: 'buildings' as AchievementCategory,
+    reward: { type: 'essence' as const, amount: 3 },
   },
 
   // Citizen achievements
@@ -273,13 +297,16 @@ export const ACHIEVEMENT_TARGETS: Partial<Record<AchievementId, number>> = {
   waterWorks: 500,
   metalMaster: 100,
   textileTycoon: 100,
+  firstHarvest: 10,
+  skyFarmer: 500,
   // Buildings
   firstBuild: 1,
   builder: 10,
   architect: 50,
-  fullSet: 9, // 9 building types
+  fullSet: 10, // 10 building types (includes farm)
   merger: 3, // level 3
   masterMerger: 5, // level 5
+  efficientFeeder: 5, // 5 dwellings fed
   // Citizens
   firstCitizen: 1,
   smallVillage: 10,

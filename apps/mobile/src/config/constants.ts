@@ -56,7 +56,7 @@ export const PRODUCTION_RATES = {
   },
 };
 
-// Starting resources (V0.2 expanded)
+// Starting resources (V0.4 expanded)
 export const STARTING_RESOURCES = {
   cloudWisps: 50,
   freshWater: 10,
@@ -64,6 +64,7 @@ export const STARTING_RESOURCES = {
   metalIngots: 0,
   cloudCotton: 0,
   cloth: 0,
+  skyBerries: 0,
 };
 
 // Starting citizens
@@ -96,4 +97,5 @@ export const TRANSPORTABLE_RESOURCES = [
   'metalIngots',
   'cloudCotton',
   'cloth',
+  'skyBerries',
 ];

@@ -1,6 +1,6 @@
 import { BuildingDefinition, BuildingType, Resources } from '../types';
 
-// Building definitions for V0.2
+// Building definitions for V0.4
 export const BUILDINGS: Record<BuildingType, BuildingDefinition> = {
   // === V0.1 Buildings ===
   wispCollector: {
@@ -118,6 +118,20 @@ export const BUILDINGS: Record<BuildingType, BuildingDefinition> = {
       metalIngots: 20,
     },
   },
+
+  // === V0.4 New Buildings ===
+  farm: {
+    type: 'farm',
+    name: 'Sky Garden',
+    description: 'Grows sky berries to feed your citizens. Fed dwellings produce citizens faster.',
+    baseProduction: 0.5,  // 1 berry per 2 seconds
+    outputResource: 'skyBerries',
+    outputAmount: 1,
+    baseCost: {
+      cloudWisps: 30,
+      freshWater: 15,
+    },
+  },
 };
 
 // Building costs scale with level
@@ -140,7 +154,7 @@ export const getBuildingCost = (
 // Storage increase per storage building level
 export const STORAGE_CAPACITY_PER_LEVEL = 50;
 
-// Base storage (without any storage buildings) - V0.2 expanded
+// Base storage (without any storage buildings) - V0.4 expanded
 export const BASE_STORAGE = {
   cloudWisps: 100,
   freshWater: 50,
@@ -148,4 +162,5 @@ export const BASE_STORAGE = {
   metalIngots: 50,
   cloudCotton: 100,
   cloth: 50,
+  skyBerries: 100,
 };

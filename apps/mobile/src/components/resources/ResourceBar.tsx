@@ -44,6 +44,12 @@ const RESOURCE_INFO: Record<string, { name: string; description: string; produce
     producedBy: 'Loom (from Cotton)',
     usedBy: 'Future upgrades',
   },
+  skyBerries: {
+    name: 'Sky Berries',
+    description: 'Nutritious berries grown in the sky. Fed dwellings produce citizens 2x faster!',
+    producedBy: 'Sky Garden (Farm)',
+    usedBy: 'Feeding Dwellings',
+  },
   citizens: {
     name: 'Citizens',
     description: 'People living in your sky settlement. More citizens = more prestige when ascending!',
@@ -211,6 +217,16 @@ export const ResourceBar: React.FC = () => {
     let cottonProduction = 0;
     let cottonConsumption = 0;
     let clothProduction = 0;
+    let berryProduction = 0;
+
+    // V0.4: Calculate farm coverage for dwelling boost
+    const farms = buildings.filter(b => b.type === 'farm' && b.isProducing);
+    const dwellings = buildings.filter(b => b.type === 'dwelling' && b.isProducing);
+    let totalFarmCoverage = farms.reduce((sum, f) => {
+      const coverage = f.level === 5 ? 6 : f.level;
+      return sum + coverage;
+    }, 0);
+    const fedDwellingCount = Math.min(totalFarmCoverage, dwellings.length);
 
     buildings.forEach(building => {
       if (!building.isProducing) return;
@@ -231,7 +247,11 @@ export const ResourceBar: React.FC = () => {
         case 'dwelling':
           if (def.inputAmount) {
             waterConsumption += def.inputAmount * 0.1;
-            citizenProduction += def.baseProduction * multiplier;
+            // V0.4: Check if this dwelling is fed (first N dwellings are fed)
+            const dwellingIndex = dwellings.findIndex(d => d.id === building.id);
+            const isFed = dwellingIndex < fedDwellingCount;
+            const foodMultiplier = isFed ? 2.0 : 1.0;
+            citizenProduction += def.baseProduction * multiplier * foodMultiplier;
           }
           break;
         case 'oreCollector':
@@ -252,6 +272,9 @@ export const ResourceBar: React.FC = () => {
             clothProduction += def.outputAmount * multiplier * 0.25;
           }
           break;
+        case 'farm':
+          berryProduction += def.baseProduction * multiplier;
+          break;
       }
     });
 
@@ -263,6 +286,7 @@ export const ResourceBar: React.FC = () => {
       ingots: ingotProduction,
       cotton: cottonProduction - cottonConsumption,
       cloth: clothProduction,
+      berries: berryProduction,
     };
   }, [buildings]);
 
@@ -271,7 +295,8 @@ export const ResourceBar: React.FC = () => {
     resources.metalIngots > 0 ||
     resources.cloudCotton > 0 ||
     resources.cloth > 0 ||
-    buildings.some(b => ['oreCollector', 'smelter', 'cottonField', 'loom', 'airshipDock'].includes(b.type));
+    resources.skyBerries > 0 ||
+    buildings.some(b => ['oreCollector', 'smelter', 'cottonField', 'loom', 'airshipDock', 'farm'].includes(b.type));
 
   const showTooltip = (resourceKey: string, value: number, cap: number, rate: number) => {
     setTooltipData({ visible: true, resourceKey, value, cap, rate });
@@ -358,6 +383,17 @@ export const ResourceBar: React.FC = () => {
             color={resourceColors.cloth}
             compact
             onPress={() => showTooltip('cloth', resources.cloth, resourceCaps.cloth, rates.cloth)}
+          />
+          <ResourceItem
+            icon="🫐"
+            name="Berries"
+            resourceKey="skyBerries"
+            value={resources.skyBerries}
+            cap={resourceCaps.skyBerries}
+            rate={rates.berries}
+            color={resourceColors.skyBerries || '#8B5CF6'}
+            compact
+            onPress={() => showTooltip('skyBerries', resources.skyBerries, resourceCaps.skyBerries, rates.berries)}
           />
         </ScrollView>
       )}

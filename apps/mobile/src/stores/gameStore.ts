@@ -49,6 +49,7 @@ interface GameStats {
   totalIngotsCollected: number;
   totalCottonCollected: number;
   totalClothCollected: number;
+  totalBerriesCollected: number;
   totalBuildingsBuilt: number;
   totalMergesCompleted: number;
   maxBuildingLevel: number;
@@ -62,6 +63,7 @@ const DEFAULT_STATS: GameStats = {
   totalIngotsCollected: 0,
   totalCottonCollected: 0,
   totalClothCollected: 0,
+  totalBerriesCollected: 0,
   totalBuildingsBuilt: 0,
   totalMergesCompleted: 0,
   maxBuildingLevel: 1,
@@ -204,6 +206,7 @@ export const useGameStore = create<GameStore>()(
             metalIngots: 0,
             cloudCotton: 0,
             cloth: 0,
+            skyBerries: 0,
           },
           resourceCaps: get().calculateResourceCaps(),
           citizens: STARTING_CITIZENS,
@@ -343,6 +346,7 @@ export const useGameStore = create<GameStore>()(
             metalIngots: Math.min(caps.metalIngots, Math.max(0, state.resources.metalIngots + (delta.metalIngots || 0))),
             cloudCotton: Math.min(caps.cloudCotton, Math.max(0, state.resources.cloudCotton + (delta.cloudCotton || 0))),
             cloth: Math.min(caps.cloth, Math.max(0, state.resources.cloth + (delta.cloth || 0))),
+            skyBerries: Math.min(caps.skyBerries, Math.max(0, state.resources.skyBerries + (delta.skyBerries || 0))),
           },
         });
       },
@@ -357,6 +361,7 @@ export const useGameStore = create<GameStore>()(
             metalIngots: Math.min(caps.metalIngots, Math.max(0, resources.metalIngots)),
             cloudCotton: Math.min(caps.cloudCotton, Math.max(0, resources.cloudCotton)),
             cloth: Math.min(caps.cloth, Math.max(0, resources.cloth)),
+            skyBerries: Math.min(caps.skyBerries, Math.max(0, resources.skyBerries)),
           },
         });
       },
@@ -367,7 +372,7 @@ export const useGameStore = create<GameStore>()(
         }));
       },
 
-      // Process a single game tick - V0.3 with prestige bonuses
+      // Process a single game tick - V0.4 with prestige bonuses and farming
       processTick: () => {
         const state = get();
         let resourceDelta: Partial<Resources> = {};
@@ -376,6 +381,20 @@ export const useGameStore = create<GameStore>()(
         // Get prestige multipliers
         const productionMult = state.getProductionMultiplier();
         const citizenMult = state.getCitizenMultiplier();
+
+        // V0.4: Calculate farm coverage for dwelling boost
+        const farms = state.buildings.filter(b => b.type === 'farm' && b.isProducing);
+        const dwellings = state.buildings.filter(b => b.type === 'dwelling' && b.isProducing);
+
+        // Each farm level feeds that many dwellings (level 5 feeds 6)
+        let totalFarmCoverage = farms.reduce((sum, f) => {
+          const coverage = f.level === 5 ? 6 : f.level;
+          return sum + coverage;
+        }, 0);
+
+        // Determine which dwellings are fed (first N dwellings by id order)
+        const fedDwellings = Math.min(totalFarmCoverage, dwellings.length);
+        const fedDwellingIds = new Set(dwellings.slice(0, fedDwellings).map(d => d.id));
 
         state.buildings.forEach(building => {
           if (!building.isProducing) return;
@@ -405,7 +424,10 @@ export const useGameStore = create<GameStore>()(
                 const currentWater = state.resources.freshWater + (resourceDelta.freshWater || 0);
                 if (currentWater >= def.inputAmount) {
                   resourceDelta.freshWater = (resourceDelta.freshWater || 0) - def.inputAmount;
-                  citizenDelta += def.baseProduction * levelMult * citizenMult;
+                  // V0.4: Apply food boost if this dwelling is fed
+                  const isFed = fedDwellingIds.has(building.id);
+                  const foodMultiplier = isFed ? 2.0 : 1.0;
+                  citizenDelta += def.baseProduction * levelMult * citizenMult * foodMultiplier;
                 }
               }
               break;
@@ -446,6 +468,11 @@ export const useGameStore = create<GameStore>()(
 
             case 'airshipDock':
               break;
+
+            case 'farm':
+              // V0.4: Farm produces sky berries
+              resourceDelta.skyBerries = (resourceDelta.skyBerries || 0) + def.baseProduction * totalMult;
+              break;
           }
         });
 
@@ -471,6 +498,9 @@ export const useGameStore = create<GameStore>()(
           }
           if (resourceDelta.cloth && resourceDelta.cloth > 0) {
             statsDelta.totalClothCollected = state.stats.totalClothCollected + resourceDelta.cloth;
+          }
+          if (resourceDelta.skyBerries && resourceDelta.skyBerries > 0) {
+            statsDelta.totalBerriesCollected = state.stats.totalBerriesCollected + resourceDelta.skyBerries;
           }
 
           if (Object.keys(statsDelta).length > 0) {
@@ -578,6 +608,7 @@ export const useGameStore = create<GameStore>()(
           metalIngots: BASE_STORAGE.metalIngots + extraStorage,
           cloudCotton: BASE_STORAGE.cloudCotton + extraStorage,
           cloth: BASE_STORAGE.cloth + extraStorage,
+          skyBerries: BASE_STORAGE.skyBerries + extraStorage,
         };
 
         return {
@@ -587,6 +618,7 @@ export const useGameStore = create<GameStore>()(
           metalIngots: Math.floor(baseCaps.metalIngots * storageMult),
           cloudCotton: Math.floor(baseCaps.cloudCotton * storageMult),
           cloth: Math.floor(baseCaps.cloth * storageMult),
+          skyBerries: Math.floor(baseCaps.skyBerries * storageMult),
         };
       },
 
@@ -756,6 +788,7 @@ export const useGameStore = create<GameStore>()(
             metalIngots: 0,
             cloudCotton: 0,
             cloth: 0,
+            skyBerries: 0,
           },
           citizens: STARTING_CITIZENS,
           lastTickTime: Date.now(),
@@ -849,6 +882,8 @@ export const useGameStore = create<GameStore>()(
         check('waterWorks', stats.totalWaterCollected >= 500);
         check('metalMaster', stats.totalIngotsCollected >= 100);
         check('textileTycoon', stats.totalClothCollected >= 100);
+        check('firstHarvest', stats.totalBerriesCollected >= 10);
+        check('skyFarmer', stats.totalBerriesCollected >= 500);
 
         // Building achievements
         check('firstBuild', stats.totalBuildingsBuilt >= 1);
@@ -857,11 +892,21 @@ export const useGameStore = create<GameStore>()(
         check('merger', stats.maxBuildingLevel >= 3);
         check('masterMerger', stats.maxBuildingLevel >= 5);
 
+        // V0.4: Check efficientFeeder - farms feeding at least 5 dwellings
+        const checkFarms = buildings.filter(b => b.type === 'farm' && b.isProducing);
+        const checkDwellings = buildings.filter(b => b.type === 'dwelling' && b.isProducing);
+        const farmCoverage = checkFarms.reduce((sum, f) => {
+          const coverage = f.level === 5 ? 6 : f.level;
+          return sum + coverage;
+        }, 0);
+        const fedDwellingCount = Math.min(farmCoverage, checkDwellings.length);
+        check('efficientFeeder', fedDwellingCount >= 5);
+
         // Check fullSet - one of each building type
         const buildingTypes = new Set(buildings.map(b => b.type));
         const allTypes: BuildingType[] = [
           'wispCollector', 'condenser', 'dwelling', 'storage',
-          'oreCollector', 'smelter', 'cottonField', 'loom', 'airshipDock'
+          'oreCollector', 'smelter', 'cottonField', 'loom', 'airshipDock', 'farm'
         ];
         const hasFullSet = allTypes.every(t => buildingTypes.has(t));
         check('fullSet', hasFullSet);
@@ -898,14 +943,15 @@ export const useGameStore = create<GameStore>()(
           resources.skyOre >= resourceCaps.skyOre ||
           resources.metalIngots >= resourceCaps.metalIngots ||
           resources.cloudCotton >= resourceCaps.cloudCotton ||
-          resources.cloth >= resourceCaps.cloth
+          resources.cloth >= resourceCaps.cloth ||
+          resources.skyBerries >= resourceCaps.skyBerries
         );
         check('storageFull', isStorageFull);
 
         // Check efficientProduction - 5 different production buildings running
         const productionTypes: BuildingType[] = [
           'wispCollector', 'condenser', 'dwelling',
-          'oreCollector', 'smelter', 'cottonField', 'loom'
+          'oreCollector', 'smelter', 'cottonField', 'loom', 'farm'
         ];
         const activeProductionTypes = new Set(
           buildings
@@ -1001,6 +1047,10 @@ export const useGameStore = create<GameStore>()(
           case 'textileTycoon':
             current = stats.totalClothCollected;
             break;
+          case 'firstHarvest':
+          case 'skyFarmer':
+            current = stats.totalBerriesCollected;
+            break;
 
           // Building achievements
           case 'firstBuild':
@@ -1015,6 +1065,15 @@ export const useGameStore = create<GameStore>()(
           case 'merger':
           case 'masterMerger':
             current = stats.maxBuildingLevel;
+            break;
+          case 'efficientFeeder':
+            const progressFarms = buildings.filter(b => b.type === 'farm' && b.isProducing);
+            const progressDwellings = buildings.filter(b => b.type === 'dwelling' && b.isProducing);
+            const progressCoverage = progressFarms.reduce((sum, f) => {
+              const cov = f.level === 5 ? 6 : f.level;
+              return sum + cov;
+            }, 0);
+            current = Math.min(progressCoverage, progressDwellings.length);
             break;
 
           // Citizen achievements
@@ -1048,7 +1107,7 @@ export const useGameStore = create<GameStore>()(
           case 'efficientProduction':
             const productionTypes: BuildingType[] = [
               'wispCollector', 'condenser', 'dwelling',
-              'oreCollector', 'smelter', 'cottonField', 'loom'
+              'oreCollector', 'smelter', 'cottonField', 'loom', 'farm'
             ];
             const activeTypes = new Set(
               buildings
@@ -1066,7 +1125,7 @@ export const useGameStore = create<GameStore>()(
       },
     }),
     {
-      name: 'skybound-game-storage-v3',
+      name: 'skybound-game-storage-v4',
       storage: createJSONStorage(() => AsyncStorage),
       partialize: (state) => ({
         buildings: state.buildings,
@@ -1143,9 +1202,28 @@ export const useGameStore = create<GameStore>()(
           };
         }
 
+        // V0.3 -> V0.4 migration: Add skyBerries and farming stats
+        if (version < 4) {
+          state = {
+            ...state,
+            resources: {
+              ...state.resources,
+              skyBerries: state.resources?.skyBerries || 0,
+            },
+            resourceCaps: {
+              ...state.resourceCaps,
+              skyBerries: state.resourceCaps?.skyBerries || 100,
+            },
+            stats: {
+              ...state.stats,
+              totalBerriesCollected: state.stats?.totalBerriesCollected || 0,
+            },
+          };
+        }
+
         return state;
       },
-      version: 3,
+      version: 4,
     }
   )
 );

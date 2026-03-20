@@ -112,9 +112,11 @@ export const buildingColors: Record<string, string> = {
   cottonField: '#FFFACD',    // Cream/cotton white
   loom: '#DDA0DD',           // Plum/fabric purple
   airshipDock: '#CD853F',    // Peru/wood brown
+  // V0.4 new buildings
+  farm: '#90EE90',           // Light green for farm/garden
 };
 
-// Resource-specific colors for V0.2
+// Resource-specific colors for V0.4
 export const resourceColors: Record<string, string> = {
   cloudWisps: '#E8F4F8',
   freshWater: '#5DADE2',
@@ -122,6 +124,7 @@ export const resourceColors: Record<string, string> = {
   metalIngots: '#C0C0C0',
   cloudCotton: '#FFFACD',
   cloth: '#DDA0DD',
+  skyBerries: '#8B5CF6',  // Purple for berries
 };
 
 // Level colors for building upgrades

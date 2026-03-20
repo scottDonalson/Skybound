@@ -32,6 +32,7 @@ const getBuildingIcon = (type: BuildingType): string => {
     case 'cottonField': return '🌸';
     case 'loom': return '🧵';
     case 'airshipDock': return '🎈';
+    case 'farm': return '🌾';
     default: return '?';
   }
 };
@@ -46,6 +47,7 @@ const BUILDABLE_TYPES: BuildingType[] = [
   'cottonField',
   'loom',
   'airshipDock',
+  'farm',
 ];
 
 // Offline Progress Modal
@@ -85,6 +87,7 @@ const OfflineProgressModal: React.FC<OfflineModalProps> = ({
                 {gains.metalIngots ? <Text style={styles.gainText}>🔩 +{Math.floor(gains.metalIngots)} Ingots</Text> : null}
                 {gains.cloudCotton ? <Text style={styles.gainText}>🌸 +{Math.floor(gains.cloudCotton)} Cotton</Text> : null}
                 {gains.cloth ? <Text style={styles.gainText}>🧵 +{Math.floor(gains.cloth)} Cloth</Text> : null}
+                {gains.skyBerries ? <Text style={styles.gainText}>🫐 +{Math.floor(gains.skyBerries)} Berries</Text> : null}
                 {citizenGain > 0 ? <Text style={styles.gainText}>👥 +{Math.floor(citizenGain)} Citizens</Text> : null}
               </View>
             </>
@@ -203,6 +206,9 @@ export const IslandScreen: React.FC = () => {
         if (newState.resources.cloth > prevResources.cloth) {
           gains.cloth = newState.resources.cloth - prevResources.cloth;
         }
+        if (newState.resources.skyBerries > prevResources.skyBerries) {
+          gains.skyBerries = newState.resources.skyBerries - prevResources.skyBerries;
+        }
 
         const citizenGain = newState.citizens - prevCitizens;
 
@@ -281,6 +287,7 @@ export const IslandScreen: React.FC = () => {
     if (cost.metalIngots) parts.push(`🔩${cost.metalIngots}`);
     if (cost.cloudCotton) parts.push(`🌸${cost.cloudCotton}`);
     if (cost.cloth) parts.push(`🧵${cost.cloth}`);
+    if (cost.skyBerries) parts.push(`🫐${cost.skyBerries}`);
     return parts.length > 0 ? parts.join(' ') : 'Free';
   };
 
