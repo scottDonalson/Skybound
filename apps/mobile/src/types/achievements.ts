@@ -331,6 +331,40 @@ export const ACHIEVEMENTS = {
     category: 'misc' as AchievementCategory,
     reward: { type: 'essence' as const, amount: 15 },
   },
+
+  // V0.7: Quest achievements
+  firstQuest: {
+    id: 'firstQuest',
+    name: 'Task Starter',
+    description: 'Complete your first quest',
+    icon: '📋',
+    category: 'misc' as AchievementCategory,
+    reward: { type: 'wisps' as const, amount: 20 },
+  },
+  questAdventurer: {
+    id: 'questAdventurer',
+    name: 'Quest Adventurer',
+    description: 'Complete 10 daily quests',
+    icon: '📜',
+    category: 'misc' as AchievementCategory,
+    reward: { type: 'wisps' as const, amount: 50 },
+  },
+  weeklyWarrior: {
+    id: 'weeklyWarrior',
+    name: 'Weekly Warrior',
+    description: 'Complete 5 weekly quests',
+    icon: '🏅',
+    category: 'misc' as AchievementCategory,
+    reward: { type: 'essence' as const, amount: 5 },
+  },
+  questMaster: {
+    id: 'questMaster',
+    name: 'Quest Master',
+    description: 'Complete 50 quests total',
+    icon: '👑',
+    category: 'misc' as AchievementCategory,
+    reward: { type: 'essence' as const, amount: 10 },
+  },
 } as const;
 
 // Helper to get achievement by id
@@ -392,6 +426,11 @@ export const ACHIEVEMENT_TARGETS: Partial<Record<AchievementId, number>> = {
   researcher: 5,
   scholar: 10,
   masterScholar: 14, // Total number of researches
+  // V0.7: Quests
+  firstQuest: 1,
+  questAdventurer: 10,
+  weeklyWarrior: 5,
+  questMaster: 50,
 };
 
 // Format relative time for unlock timestamps

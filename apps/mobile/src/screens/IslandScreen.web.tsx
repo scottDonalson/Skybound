@@ -20,6 +20,7 @@ import { PrestigePanel } from '../components/prestige';
 import { AchievementPanel, AchievementToast } from '../components/achievements';
 import { WeatherPanel, WeatherToast } from '../components/weather';
 import { ResearchPanel } from '../components/research';
+import { QuestPanel } from '../components/quests';
 import { formatOfflineTime } from '../utils/offlineCalculator';
 
 const getBuildingIcon = (type: BuildingType): string => {
@@ -373,6 +374,7 @@ export const IslandScreen: React.FC = () => {
         <View style={styles.headerTop}>
           <Text style={styles.title}>Skybound</Text>
           <AchievementPanel />
+          <QuestPanel />
           <ResearchPanel />
           <PrestigePanel />
         </View>

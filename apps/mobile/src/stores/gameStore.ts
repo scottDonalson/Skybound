@@ -32,6 +32,11 @@ import {
   ResearchId,
   ResearchState,
   DEFAULT_RESEARCH_STATE,
+  QuestState,
+  ActiveQuest,
+  DEFAULT_QUEST_STATE,
+  DAILY_QUEST_COUNT,
+  WEEKLY_QUEST_COUNT,
 } from '../types';
 import {
   WEATHER_DEFINITIONS,
@@ -45,6 +50,14 @@ import {
   canUnlockResearch,
   OBSERVATORY_BASE_PRODUCTION,
 } from '../config/research';
+import {
+  DAILY_QUEST_POOL,
+  WEEKLY_QUEST_POOL,
+  getQuestDefinition,
+  selectRandomQuests,
+  shouldResetDaily,
+  shouldResetWeekly,
+} from '../config/quests';
 import {
   BUILDINGS,
   BASE_STORAGE,
@@ -142,6 +155,9 @@ interface GameStore {
   // V0.6: Research system
   research: ResearchState;
 
+  // V0.7: Quest system
+  quests: QuestState;
+
   // Actions
   initializeGame: () => void;
   addBuilding: (type: BuildingType, position: Position) => boolean;
@@ -203,6 +219,12 @@ interface GameStore {
   getResearchBonus: (effectType: string, target?: string) => number;
   hasResearch: (researchId: ResearchId) => boolean;
   getAvailableResearch: () => ResearchId[];
+
+  // V0.7: Quest actions
+  initializeQuests: () => void;
+  updateQuestProgress: (objectiveType: string, amount: number, target?: string) => void;
+  claimQuestReward: (questId: string, questType: 'daily' | 'weekly') => boolean;
+  getActiveQuests: () => { daily: ActiveQuest[]; weekly: ActiveQuest[] };
 }
 
 // Generate unique ID
@@ -240,10 +262,15 @@ export const useGameStore = create<GameStore>()(
       // V0.6: Research system
       research: { ...DEFAULT_RESEARCH_STATE },
 
+      // V0.7: Quest system
+      quests: { ...DEFAULT_QUEST_STATE },
+
       // Initialize game (called on first launch)
       initializeGame: () => {
         const state = get();
         if (state.isInitialized) {
+          // Check for quest resets on return
+          get().initializeQuests();
           get().processOfflineProgress();
           return;
         }
@@ -350,6 +377,10 @@ export const useGameStore = create<GameStore>()(
         // Check achievements after building
         get().checkAchievements();
 
+        // V0.7: Update quest progress for building
+        get().updateQuestProgress('buildBuildings', 1);
+        get().updateQuestProgress('buildSpecific', 1, type);
+
         return true;
       },
 
@@ -397,6 +428,9 @@ export const useGameStore = create<GameStore>()(
 
         // Check achievements after merge
         get().checkAchievements();
+
+        // V0.7: Update quest progress for merging
+        get().updateQuestProgress('mergeBuildings', 1);
 
         return true;
       },
@@ -563,6 +597,8 @@ export const useGameStore = create<GameStore>()(
                   totalKnowledgeEarned: s.research.totalKnowledgeEarned + knowledgeGain,
                 },
               }));
+              // V0.7: Update quest progress for knowledge
+              state.updateQuestProgress('earnKnowledge', knowledgeGain);
               break;
           }
         });
@@ -597,9 +633,28 @@ export const useGameStore = create<GameStore>()(
           if (Object.keys(statsDelta).length > 0) {
             set({ stats: { ...state.stats, ...statsDelta } });
           }
+
+          // V0.7: Update quest progress for resource collection
+          if (resourceDelta.cloudWisps && resourceDelta.cloudWisps > 0) {
+            state.updateQuestProgress('collectResource', resourceDelta.cloudWisps, 'cloudWisps');
+          }
+          if (resourceDelta.freshWater && resourceDelta.freshWater > 0) {
+            state.updateQuestProgress('collectResource', resourceDelta.freshWater, 'freshWater');
+          }
+          if (resourceDelta.skyOre && resourceDelta.skyOre > 0) {
+            state.updateQuestProgress('collectResource', resourceDelta.skyOre, 'skyOre');
+          }
+          if (resourceDelta.metalIngots && resourceDelta.metalIngots > 0) {
+            state.updateQuestProgress('collectResource', resourceDelta.metalIngots, 'metalIngots');
+          }
+          if (resourceDelta.skyBerries && resourceDelta.skyBerries > 0) {
+            state.updateQuestProgress('collectResource', resourceDelta.skyBerries, 'skyBerries');
+          }
         }
         if (citizenDelta > 0) {
           state.addCitizens(citizenDelta);
+          // V0.7: Update quest progress for citizens
+          state.updateQuestProgress('reachCitizens', citizenDelta);
         }
 
         state.processAirshipTick();
@@ -1078,6 +1133,13 @@ export const useGameStore = create<GameStore>()(
         check('researcher', researchCount >= 5);
         check('scholar', researchCount >= 10);
         check('masterScholar', researchCount >= 14);
+
+        // V0.7: Quest achievements
+        const totalQuestsCompleted = state.quests.totalDailyCompleted + state.quests.totalWeeklyCompleted;
+        check('firstQuest', totalQuestsCompleted >= 1);
+        check('questAdventurer', state.quests.totalDailyCompleted >= 10);
+        check('weeklyWarrior', state.quests.totalWeeklyCompleted >= 5);
+        check('questMaster', totalQuestsCompleted >= 50);
       },
 
       unlockAchievement: (id: AchievementId) => {
@@ -1255,6 +1317,18 @@ export const useGameStore = create<GameStore>()(
             current = state.research.completed.length;
             break;
 
+          // V0.7: Quest achievements
+          case 'firstQuest':
+          case 'questMaster':
+            current = state.quests.totalDailyCompleted + state.quests.totalWeeklyCompleted;
+            break;
+          case 'questAdventurer':
+            current = state.quests.totalDailyCompleted;
+            break;
+          case 'weeklyWarrior':
+            current = state.quests.totalWeeklyCompleted;
+            break;
+
           default:
             return null;
         }
@@ -1336,6 +1410,9 @@ export const useGameStore = create<GameStore>()(
 
           // Check achievements after weather change
           get().checkAchievements();
+
+          // V0.7: Update quest progress for weather
+          get().updateQuestProgress('experienceWeather', 1);
         }
 
         // Check for random event (small chance per tick)
@@ -1423,6 +1500,9 @@ export const useGameStore = create<GameStore>()(
         // Check achievements
         get().checkAchievements();
 
+        // V0.7: Update quest progress for research
+        get().updateQuestProgress('completeResearch', 1);
+
         return true;
       },
 
@@ -1465,9 +1545,177 @@ export const useGameStore = create<GameStore>()(
 
         return available;
       },
+
+      // V0.7: Quest actions
+      initializeQuests: () => {
+        const state = get();
+        const now = Date.now();
+        let newQuests = { ...state.quests };
+        let questsChanged = false;
+
+        // Check for daily reset
+        if (shouldResetDaily(state.quests.lastDailyReset)) {
+          const dailyQuests = selectRandomQuests(DAILY_QUEST_POOL, DAILY_QUEST_COUNT);
+          newQuests = {
+            ...newQuests,
+            dailyQuests: dailyQuests.map(q => ({
+              definitionId: q.id,
+              progress: 0,
+              completed: false,
+              claimed: false,
+            })),
+            lastDailyReset: now,
+          };
+          questsChanged = true;
+        }
+
+        // Check for weekly reset
+        if (shouldResetWeekly(state.quests.lastWeeklyReset)) {
+          const weeklyQuests = selectRandomQuests(WEEKLY_QUEST_POOL, WEEKLY_QUEST_COUNT);
+          newQuests = {
+            ...newQuests,
+            weeklyQuests: weeklyQuests.map(q => ({
+              definitionId: q.id,
+              progress: 0,
+              completed: false,
+              claimed: false,
+            })),
+            lastWeeklyReset: now,
+            dailyCompletedThisWeek: 0,
+          };
+          questsChanged = true;
+        }
+
+        if (questsChanged) {
+          set({ quests: newQuests });
+        }
+      },
+
+      updateQuestProgress: (objectiveType: string, amount: number, target?: string) => {
+        const state = get();
+        let questsUpdated = false;
+        const newDailyQuests = [...state.quests.dailyQuests];
+        const newWeeklyQuests = [...state.quests.weeklyQuests];
+
+        // Helper to update a quest
+        const updateQuest = (quest: ActiveQuest): ActiveQuest => {
+          if (quest.completed || quest.claimed) return quest;
+
+          const def = getQuestDefinition(quest.definitionId);
+          if (!def) return quest;
+
+          const obj = def.objective;
+          if (obj.type !== objectiveType) return quest;
+
+          // Check target match for resource/building specific quests
+          if (obj.resourceType && obj.resourceType !== target) return quest;
+          if (obj.buildingType && obj.buildingType !== target) return quest;
+
+          const newProgress = Math.min(quest.progress + amount, obj.target);
+          const nowCompleted = newProgress >= obj.target;
+
+          if (newProgress !== quest.progress) {
+            questsUpdated = true;
+            return {
+              ...quest,
+              progress: newProgress,
+              completed: nowCompleted,
+            };
+          }
+
+          return quest;
+        };
+
+        // Update daily quests
+        for (let i = 0; i < newDailyQuests.length; i++) {
+          newDailyQuests[i] = updateQuest(newDailyQuests[i]);
+        }
+
+        // Update weekly quests
+        for (let i = 0; i < newWeeklyQuests.length; i++) {
+          newWeeklyQuests[i] = updateQuest(newWeeklyQuests[i]);
+        }
+
+        if (questsUpdated) {
+          set({
+            quests: {
+              ...state.quests,
+              dailyQuests: newDailyQuests,
+              weeklyQuests: newWeeklyQuests,
+            },
+          });
+        }
+      },
+
+      claimQuestReward: (questId: string, questType: 'daily' | 'weekly') => {
+        const state = get();
+        const questList = questType === 'daily' ? state.quests.dailyQuests : state.quests.weeklyQuests;
+        const questIndex = questList.findIndex(q => q.definitionId === questId);
+
+        if (questIndex === -1) return false;
+
+        const quest = questList[questIndex];
+        if (!quest.completed || quest.claimed) return false;
+
+        const def = getQuestDefinition(questId);
+        if (!def) return false;
+
+        // Apply reward
+        if (def.reward.type === 'wisps') {
+          state.updateResources({ cloudWisps: def.reward.amount });
+        } else if (def.reward.type === 'essence') {
+          set({
+            prestige: {
+              ...state.prestige,
+              skyEssence: state.prestige.skyEssence + def.reward.amount,
+            },
+          });
+        } else if (def.reward.type === 'knowledge') {
+          set({
+            research: {
+              ...state.research,
+              knowledgePoints: state.research.knowledgePoints + def.reward.amount,
+            },
+          });
+        }
+
+        // Mark as claimed and update stats
+        const newQuestList = [...questList];
+        newQuestList[questIndex] = { ...quest, claimed: true };
+
+        const isDaily = questType === 'daily';
+        const newQuests = {
+          ...state.quests,
+          dailyQuests: isDaily ? newQuestList : state.quests.dailyQuests,
+          weeklyQuests: isDaily ? state.quests.weeklyQuests : newQuestList,
+          totalDailyCompleted: isDaily ? state.quests.totalDailyCompleted + 1 : state.quests.totalDailyCompleted,
+          totalWeeklyCompleted: isDaily ? state.quests.totalWeeklyCompleted : state.quests.totalWeeklyCompleted + 1,
+          dailyCompletedThisWeek: isDaily ? state.quests.dailyCompletedThisWeek + 1 : state.quests.dailyCompletedThisWeek,
+        };
+
+        set({ quests: newQuests });
+
+        // Update weekly quest progress for "complete daily quests" objective
+        if (isDaily) {
+          get().updateQuestProgress('completeDailyQuests', 1);
+        }
+
+        // Check achievements
+        get().checkAchievements();
+
+        return true;
+      },
+
+      getActiveQuests: () => {
+        const state = get();
+        return {
+          daily: state.quests.dailyQuests,
+          weekly: state.quests.weeklyQuests,
+        };
+      },
     }),
     {
-      name: 'skybound-game-storage-v6',
+      name: 'skybound-game-storage-v7',
       storage: createJSONStorage(() => AsyncStorage),
       partialize: (state) => ({
         buildings: state.buildings,
@@ -1487,6 +1735,8 @@ export const useGameStore = create<GameStore>()(
         activeEvent: state.activeEvent,
         // V0.6: Research state
         research: state.research,
+        // V0.7: Quest state
+        quests: state.quests,
       }),
       migrate: (persistedState: any, version: number) => {
         let state = { ...persistedState };
@@ -1601,9 +1851,25 @@ export const useGameStore = create<GameStore>()(
           };
         }
 
+        // V0.6 -> V0.7 migration: Add quest system
+        if (version < 7) {
+          state = {
+            ...state,
+            quests: {
+              dailyQuests: [],
+              weeklyQuests: [],
+              lastDailyReset: 0,
+              lastWeeklyReset: 0,
+              totalDailyCompleted: 0,
+              totalWeeklyCompleted: 0,
+              dailyCompletedThisWeek: 0,
+            },
+          };
+        }
+
         return state;
       },
-      version: 6,
+      version: 7,
     }
   )
 );

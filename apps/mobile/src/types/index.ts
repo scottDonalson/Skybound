@@ -116,3 +116,6 @@ export * from './weather';
 
 // Re-export research types
 export * from './research';
+
+// Re-export quest types
+export * from './quests';
