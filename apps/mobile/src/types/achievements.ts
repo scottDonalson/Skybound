@@ -365,6 +365,48 @@ export const ACHIEVEMENTS = {
     category: 'misc' as AchievementCategory,
     reward: { type: 'essence' as const, amount: 10 },
   },
+
+  // V0.8: Trading achievements
+  firstTrade: {
+    id: 'firstTrade',
+    name: 'First Trade',
+    description: 'Complete your first trade',
+    icon: '🤝',
+    category: 'misc' as AchievementCategory,
+    reward: { type: 'wisps' as const, amount: 25 },
+  },
+  trader: {
+    id: 'trader',
+    name: 'Trader',
+    description: 'Complete 10 trades',
+    icon: '🏪',
+    category: 'misc' as AchievementCategory,
+    reward: { type: 'wisps' as const, amount: 50 },
+  },
+  merchantFriend: {
+    id: 'merchantFriend',
+    name: 'Merchant Friend',
+    description: 'Trade with 5 visiting merchants',
+    icon: '🧳',
+    category: 'misc' as AchievementCategory,
+    reward: { type: 'essence' as const, amount: 3 },
+  },
+  marketMaster: {
+    id: 'marketMaster',
+    name: 'Market Master',
+    description: 'Complete 50 trades',
+    icon: '📈',
+    category: 'misc' as AchievementCategory,
+    reward: { type: 'essence' as const, amount: 10 },
+  },
+  bigSpender: {
+    id: 'bigSpender',
+    name: 'Big Spender',
+    description: 'Trade 1000 resources total',
+    icon: '💰',
+    category: 'misc' as AchievementCategory,
+    reward: { type: 'essence' as const, amount: 5 },
+  },
 } as const;
 
 // Helper to get achievement by id
@@ -431,6 +473,12 @@ export const ACHIEVEMENT_TARGETS: Partial<Record<AchievementId, number>> = {
   questAdventurer: 10,
   weeklyWarrior: 5,
   questMaster: 50,
+  // V0.8: Trading
+  firstTrade: 1,
+  trader: 10,
+  merchantFriend: 5,
+  marketMaster: 50,
+  bigSpender: 1000,
 };
 
 // Format relative time for unlock timestamps

@@ -59,6 +59,20 @@ import {
   shouldResetWeekly,
 } from '../config/quests';
 import {
+  TradingState,
+  DEFAULT_TRADING_STATE,
+  Merchant,
+  MerchantDeal,
+} from '../types/trading';
+import {
+  generateMerchant,
+  generateRateFluctuations,
+  getExchangeRate,
+  getFluctuatedRate,
+  shouldSpawnMerchant,
+  shouldUpdateRates,
+} from '../config/trading';
+import {
   BUILDINGS,
   BASE_STORAGE,
   STORAGE_CAPACITY_PER_LEVEL,
@@ -90,6 +104,10 @@ interface GameStats {
   weatherTypesExperienced: WeatherType[];
   stormsExperienced: number;
   eventsExperienced: number;
+  // V0.8: Trading stats
+  totalTradesCompleted: number;
+  totalResourcesTraded: number;
+  merchantsVisited: number;
 }
 
 const DEFAULT_STATS: GameStats = {
@@ -108,6 +126,10 @@ const DEFAULT_STATS: GameStats = {
   weatherTypesExperienced: ['sunny'],
   stormsExperienced: 0,
   eventsExperienced: 0,
+  // V0.8: Trading stats
+  totalTradesCompleted: 0,
+  totalResourcesTraded: 0,
+  merchantsVisited: 0,
 };
 
 // Default weather state
@@ -157,6 +179,10 @@ interface GameStore {
 
   // V0.7: Quest system
   quests: QuestState;
+
+  // V0.8: Trading system
+  trading: TradingState;
+  merchantNotification: Merchant | null;
 
   // Actions
   initializeGame: () => void;
@@ -225,6 +251,15 @@ interface GameStore {
   updateQuestProgress: (objectiveType: string, amount: number, target?: string) => void;
   claimQuestReward: (questId: string, questType: 'daily' | 'weekly') => boolean;
   getActiveQuests: () => { daily: ActiveQuest[]; weekly: ActiveQuest[] };
+
+  // V0.8: Trading actions
+  hasTradingPost: () => boolean;
+  executeTrade: (from: ResourceType, to: ResourceType, amount: number) => boolean;
+  executeMerchantDeal: (dealId: string) => boolean;
+  processTradingTick: () => void;
+  getCurrentMerchant: () => Merchant | null;
+  clearMerchantNotification: () => void;
+  getFluctuatedRates: () => Record<string, number>;
 }
 
 // Generate unique ID
@@ -264,6 +299,10 @@ export const useGameStore = create<GameStore>()(
 
       // V0.7: Quest system
       quests: { ...DEFAULT_QUEST_STATE },
+
+      // V0.8: Trading system
+      trading: { ...DEFAULT_TRADING_STATE },
+      merchantNotification: null,
 
       // Initialize game (called on first launch)
       initializeGame: () => {
@@ -658,6 +697,8 @@ export const useGameStore = create<GameStore>()(
         }
 
         state.processAirshipTick();
+        // V0.8: Process trading tick
+        state.processTradingTick();
         set({ lastTickTime: Date.now() });
 
         // Check achievements periodically
@@ -1140,6 +1181,13 @@ export const useGameStore = create<GameStore>()(
         check('questAdventurer', state.quests.totalDailyCompleted >= 10);
         check('weeklyWarrior', state.quests.totalWeeklyCompleted >= 5);
         check('questMaster', totalQuestsCompleted >= 50);
+
+        // V0.8: Trading achievements
+        check('firstTrade', stats.totalTradesCompleted >= 1);
+        check('trader', stats.totalTradesCompleted >= 10);
+        check('merchantFriend', stats.merchantsVisited >= 5);
+        check('marketMaster', stats.totalTradesCompleted >= 50);
+        check('bigSpender', stats.totalResourcesTraded >= 1000);
       },
 
       unlockAchievement: (id: AchievementId) => {
@@ -1327,6 +1375,19 @@ export const useGameStore = create<GameStore>()(
             break;
           case 'weeklyWarrior':
             current = state.quests.totalWeeklyCompleted;
+            break;
+
+          // V0.8: Trading achievements
+          case 'firstTrade':
+          case 'trader':
+          case 'marketMaster':
+            current = stats.totalTradesCompleted;
+            break;
+          case 'merchantFriend':
+            current = stats.merchantsVisited;
+            break;
+          case 'bigSpender':
+            current = stats.totalResourcesTraded;
             break;
 
           default:
@@ -1713,9 +1774,196 @@ export const useGameStore = create<GameStore>()(
           weekly: state.quests.weeklyQuests,
         };
       },
+
+      // V0.8: Trading actions
+      hasTradingPost: () => {
+        return get().buildings.some(b => b.type === 'tradingPost');
+      },
+
+      executeTrade: (from: ResourceType, to: ResourceType, amount: number) => {
+        const state = get();
+
+        // Must have trading post
+        if (!state.hasTradingPost()) return false;
+
+        // Check resources
+        if (state.resources[from] < amount) return false;
+
+        // Get exchange rate
+        const exchangeRate = getExchangeRate(from, to);
+        if (!exchangeRate) return false;
+
+        // Apply fluctuation
+        const fluctuatedRate = getFluctuatedRate(
+          exchangeRate.rate,
+          state.trading.rateFluctuation[from],
+          state.trading.rateFluctuation[to]
+        );
+
+        const amountReceived = Math.floor(amount * fluctuatedRate);
+        if (amountReceived <= 0) return false;
+
+        // Execute trade
+        const delta: Partial<Resources> = {
+          [from]: -amount,
+          [to]: amountReceived,
+        };
+        state.updateResources(delta);
+
+        // Track stats
+        const newStats = {
+          ...state.stats,
+          totalTradesCompleted: state.stats.totalTradesCompleted + 1,
+          totalResourcesTraded: state.stats.totalResourcesTraded + amount,
+        };
+
+        set({
+          stats: newStats,
+          trading: {
+            ...state.trading,
+            totalTradesCompleted: state.trading.totalTradesCompleted + 1,
+            totalResourcesTraded: state.trading.totalResourcesTraded + amount,
+          },
+        });
+
+        // Update quest progress
+        state.updateQuestProgress('completeTrade', 1);
+        state.updateQuestProgress('tradeResource', amount, from);
+
+        // Check achievements
+        get().checkAchievements();
+
+        return true;
+      },
+
+      executeMerchantDeal: (dealId: string) => {
+        const state = get();
+        const merchant = state.trading.currentMerchant;
+
+        if (!merchant) return false;
+        if (!state.hasTradingPost()) return false;
+
+        const dealIndex = merchant.deals.findIndex(d => d.id === dealId);
+        if (dealIndex === -1) return false;
+
+        const deal = merchant.deals[dealIndex];
+        if (deal.tradesUsed >= deal.maxTrades) return false;
+
+        // Check resources
+        if (state.resources[deal.from] < deal.fromAmount) return false;
+
+        // Execute deal
+        const delta: Partial<Resources> = {
+          [deal.from]: -deal.fromAmount,
+          [deal.to]: deal.toAmount,
+        };
+        state.updateResources(delta);
+
+        // Update deal usage
+        const newDeals = [...merchant.deals];
+        newDeals[dealIndex] = { ...deal, tradesUsed: deal.tradesUsed + 1 };
+
+        // Track stats
+        const newStats = {
+          ...state.stats,
+          totalTradesCompleted: state.stats.totalTradesCompleted + 1,
+          totalResourcesTraded: state.stats.totalResourcesTraded + deal.fromAmount,
+        };
+
+        set({
+          stats: newStats,
+          trading: {
+            ...state.trading,
+            currentMerchant: { ...merchant, deals: newDeals },
+            totalTradesCompleted: state.trading.totalTradesCompleted + 1,
+            totalResourcesTraded: state.trading.totalResourcesTraded + deal.fromAmount,
+          },
+        });
+
+        // Update quest progress
+        state.updateQuestProgress('completeTrade', 1);
+        state.updateQuestProgress('tradeWithMerchant', 1);
+        state.updateQuestProgress('tradeResource', deal.fromAmount, deal.from);
+
+        // Check achievements
+        get().checkAchievements();
+
+        return true;
+      },
+
+      processTradingTick: () => {
+        const state = get();
+
+        // Only process if player has trading post
+        if (!state.hasTradingPost()) return;
+
+        const now = Date.now();
+
+        // Check if current merchant has expired
+        if (state.trading.currentMerchant && now >= state.trading.currentMerchant.expiresAt) {
+          set({
+            trading: {
+              ...state.trading,
+              currentMerchant: null,
+            },
+          });
+        }
+
+        // Check if merchant should spawn
+        if (shouldSpawnMerchant(state.trading.lastMerchantTime, state.trading.currentMerchant)) {
+          const newMerchant = generateMerchant();
+
+          set({
+            trading: {
+              ...state.trading,
+              currentMerchant: newMerchant,
+              lastMerchantTime: now,
+            },
+            merchantNotification: newMerchant,
+            stats: {
+              ...state.stats,
+              merchantsVisited: state.stats.merchantsVisited + 1,
+            },
+          });
+        }
+
+        // Check if rates should update
+        if (shouldUpdateRates(state.trading.lastRateUpdate)) {
+          const newFluctuations = generateRateFluctuations();
+
+          set({
+            trading: {
+              ...state.trading,
+              rateFluctuation: newFluctuations,
+              lastRateUpdate: now,
+            },
+          });
+        }
+      },
+
+      getCurrentMerchant: () => {
+        const state = get();
+        const now = Date.now();
+
+        // Return null if merchant has expired
+        if (state.trading.currentMerchant && now >= state.trading.currentMerchant.expiresAt) {
+          return null;
+        }
+
+        return state.trading.currentMerchant;
+      },
+
+      clearMerchantNotification: () => {
+        set({ merchantNotification: null });
+      },
+
+      getFluctuatedRates: () => {
+        const state = get();
+        return state.trading.rateFluctuation as Record<string, number>;
+      },
     }),
     {
-      name: 'skybound-game-storage-v7',
+      name: 'skybound-game-storage-v8',
       storage: createJSONStorage(() => AsyncStorage),
       partialize: (state) => ({
         buildings: state.buildings,
@@ -1737,6 +1985,8 @@ export const useGameStore = create<GameStore>()(
         research: state.research,
         // V0.7: Quest state
         quests: state.quests,
+        // V0.8: Trading state
+        trading: state.trading,
       }),
       migrate: (persistedState: any, version: number) => {
         let state = { ...persistedState };
@@ -1867,9 +2117,39 @@ export const useGameStore = create<GameStore>()(
           };
         }
 
+        // V0.7 -> V0.8 migration: Add trading system
+        if (version < 8) {
+          state = {
+            ...state,
+            trading: {
+              hasTradingPost: false,
+              currentMerchant: null,
+              lastMerchantTime: 0,
+              totalTradesCompleted: 0,
+              totalResourcesTraded: 0,
+              rateFluctuation: {
+                cloudWisps: 1.0,
+                freshWater: 1.0,
+                skyOre: 1.0,
+                metalIngots: 1.0,
+                cloudCotton: 1.0,
+                cloth: 1.0,
+                skyBerries: 1.0,
+              },
+              lastRateUpdate: 0,
+            },
+            stats: {
+              ...state.stats,
+              totalTradesCompleted: 0,
+              totalResourcesTraded: 0,
+              merchantsVisited: 0,
+            },
+          };
+        }
+
         return state;
       },
-      version: 7,
+      version: 8,
     }
   )
 );

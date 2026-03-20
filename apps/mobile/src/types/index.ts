@@ -8,7 +8,7 @@ export type ResourceType =
   | 'cloth'
   | 'skyBerries';
 
-// Building types for V0.6
+// Building types for V0.8
 export type BuildingType =
   | 'wispCollector'
   | 'condenser'
@@ -21,7 +21,8 @@ export type BuildingType =
   | 'loom'
   | 'airshipDock'
   | 'farm'
-  | 'observatory';
+  | 'observatory'
+  | 'tradingPost';
 
 // Grid position
 export interface Position {
@@ -119,3 +120,6 @@ export * from './research';
 
 // Re-export quest types
 export * from './quests';
+
+// Re-export trading types
+export * from './trading';

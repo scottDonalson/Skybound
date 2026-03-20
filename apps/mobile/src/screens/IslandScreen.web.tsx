@@ -21,6 +21,7 @@ import { AchievementPanel, AchievementToast } from '../components/achievements';
 import { WeatherPanel, WeatherToast } from '../components/weather';
 import { ResearchPanel } from '../components/research';
 import { QuestPanel } from '../components/quests';
+import { TradingPanel } from '../components/trading';
 import { formatOfflineTime } from '../utils/offlineCalculator';
 
 const getBuildingIcon = (type: BuildingType): string => {
@@ -37,6 +38,7 @@ const getBuildingIcon = (type: BuildingType): string => {
     case 'airshipDock': return '🎈';
     case 'farm': return '🌾';
     case 'observatory': return '🔭';
+    case 'tradingPost': return '🏪';
     default: return '?';
   }
 };
@@ -53,6 +55,7 @@ const BUILDABLE_TYPES: BuildingType[] = [
   'airshipDock',
   'farm',
   'observatory',
+  'tradingPost',
 ];
 
 // Offline Progress Modal
@@ -376,6 +379,7 @@ export const IslandScreen: React.FC = () => {
           <AchievementPanel />
           <QuestPanel />
           <ResearchPanel />
+          <TradingPanel />
           <PrestigePanel />
         </View>
         {currentIsland && (

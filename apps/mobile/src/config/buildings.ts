@@ -145,6 +145,19 @@ export const BUILDINGS: Record<BuildingType, BuildingDefinition> = {
       cloth: 10,
     },
   },
+
+  // === V0.8 New Buildings ===
+  tradingPost: {
+    type: 'tradingPost',
+    name: 'Trading Post',
+    description: 'Enables trading with visiting merchants. Exchange resources at dynamic rates!',
+    baseProduction: 0,  // No production, enables trading
+    baseCost: {
+      cloudWisps: 100,
+      metalIngots: 25,
+      cloth: 15,
+    },
+  },
 };
 
 // Building costs scale with level

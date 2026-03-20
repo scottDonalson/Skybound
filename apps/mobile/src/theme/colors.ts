@@ -114,6 +114,10 @@ export const buildingColors: Record<string, string> = {
   airshipDock: '#CD853F',    // Peru/wood brown
   // V0.4 new buildings
   farm: '#90EE90',           // Light green for farm/garden
+  // V0.6 new buildings
+  observatory: '#4B0082',    // Indigo for observatory/research
+  // V0.8 new buildings
+  tradingPost: '#8BC34A',    // Green for trading/commerce
 };
 
 // Resource-specific colors for V0.4
