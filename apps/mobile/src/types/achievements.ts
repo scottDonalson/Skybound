@@ -271,6 +271,66 @@ export const ACHIEVEMENTS = {
     category: 'misc' as AchievementCategory,
     reward: { type: 'wisps' as const, amount: 40 },
   },
+
+  // V0.5: Weather achievements
+  weatherWatcher: {
+    id: 'weatherWatcher',
+    name: 'Weather Watcher',
+    description: 'Experience all 5 weather types',
+    icon: '🌤️',
+    category: 'misc' as AchievementCategory,
+    reward: { type: 'wisps' as const, amount: 50 },
+  },
+  stormSurvivor: {
+    id: 'stormSurvivor',
+    name: 'Storm Survivor',
+    description: 'Produce resources during 10 storms',
+    icon: '⛈️',
+    category: 'misc' as AchievementCategory,
+    reward: { type: 'essence' as const, amount: 3 },
+  },
+  luckyRainbow: {
+    id: 'luckyRainbow',
+    name: 'Lucky Rainbow',
+    description: 'Experience a rainbow event',
+    icon: '🌈',
+    category: 'misc' as AchievementCategory,
+    reward: { type: 'essence' as const, amount: 5 },
+  },
+
+  // V0.6: Research achievements
+  firstResearch: {
+    id: 'firstResearch',
+    name: 'Curious Mind',
+    description: 'Complete your first research',
+    icon: '🔬',
+    category: 'misc' as AchievementCategory,
+    reward: { type: 'wisps' as const, amount: 25 },
+  },
+  researcher: {
+    id: 'researcher',
+    name: 'Researcher',
+    description: 'Complete 5 researches',
+    icon: '🔭',
+    category: 'misc' as AchievementCategory,
+    reward: { type: 'wisps' as const, amount: 50 },
+  },
+  scholar: {
+    id: 'scholar',
+    name: 'Scholar',
+    description: 'Complete 10 researches',
+    icon: '📚',
+    category: 'misc' as AchievementCategory,
+    reward: { type: 'essence' as const, amount: 5 },
+  },
+  masterScholar: {
+    id: 'masterScholar',
+    name: 'Master Scholar',
+    description: 'Complete all researches',
+    icon: '🎓',
+    category: 'misc' as AchievementCategory,
+    reward: { type: 'essence' as const, amount: 15 },
+  },
 } as const;
 
 // Helper to get achievement by id
@@ -323,6 +383,15 @@ export const ACHIEVEMENT_TARGETS: Partial<Record<AchievementId, number>> = {
   essenceCollector: 100,
   // Misc - these don't have simple numeric targets
   efficientProduction: 5,
+  // V0.5: Weather
+  weatherWatcher: 5,
+  stormSurvivor: 10,
+  luckyRainbow: 1,
+  // V0.6: Research
+  firstResearch: 1,
+  researcher: 5,
+  scholar: 10,
+  masterScholar: 14, // Total number of researches
 };
 
 // Format relative time for unlock timestamps

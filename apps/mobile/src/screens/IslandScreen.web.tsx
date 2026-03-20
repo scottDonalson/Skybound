@@ -18,6 +18,8 @@ import { ResourceBar } from '../components/resources/ResourceBar';
 import { IslandSelector, AirshipPanel } from '../components/islands';
 import { PrestigePanel } from '../components/prestige';
 import { AchievementPanel, AchievementToast } from '../components/achievements';
+import { WeatherPanel, WeatherToast } from '../components/weather';
+import { ResearchPanel } from '../components/research';
 import { formatOfflineTime } from '../utils/offlineCalculator';
 
 const getBuildingIcon = (type: BuildingType): string => {
@@ -33,6 +35,7 @@ const getBuildingIcon = (type: BuildingType): string => {
     case 'loom': return '🧵';
     case 'airshipDock': return '🎈';
     case 'farm': return '🌾';
+    case 'observatory': return '🔭';
     default: return '?';
   }
 };
@@ -48,6 +51,7 @@ const BUILDABLE_TYPES: BuildingType[] = [
   'loom',
   'airshipDock',
   'farm',
+  'observatory',
 ];
 
 // Offline Progress Modal
@@ -360,14 +364,16 @@ export const IslandScreen: React.FC = () => {
 
   return (
     <View style={styles.container}>
-      {/* Achievement Toast */}
+      {/* Toast notifications */}
       <AchievementToast />
+      <WeatherToast />
 
       {/* Header */}
       <View style={styles.header}>
         <View style={styles.headerTop}>
           <Text style={styles.title}>Skybound</Text>
           <AchievementPanel />
+          <ResearchPanel />
           <PrestigePanel />
         </View>
         {currentIsland && (
@@ -378,6 +384,7 @@ export const IslandScreen: React.FC = () => {
       <View style={styles.content}>
         <IslandSelector />
         <ResourceBar />
+        <WeatherPanel />
 
         {/* Selected Building Info Bar */}
         {selectedBuilding && selectedBuildingDef && (

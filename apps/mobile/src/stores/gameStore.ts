@@ -25,7 +25,26 @@ import {
   AchievementProgress,
   ACHIEVEMENTS,
   ACHIEVEMENT_TARGETS,
+  WeatherType,
+  WeatherState,
+  GameEvent,
+  EventType,
+  ResearchId,
+  ResearchState,
+  DEFAULT_RESEARCH_STATE,
 } from '../types';
+import {
+  WEATHER_DEFINITIONS,
+  RANDOM_EVENTS,
+  EVENT_CHECK_CHANCE,
+  pickNextWeather,
+  getWeatherDuration,
+} from '../config/weather';
+import {
+  RESEARCH_DEFINITIONS,
+  canUnlockResearch,
+  OBSERVATORY_BASE_PRODUCTION,
+} from '../config/research';
 import {
   BUILDINGS,
   BASE_STORAGE,
@@ -54,6 +73,10 @@ interface GameStats {
   totalMergesCompleted: number;
   maxBuildingLevel: number;
   totalAirshipDeliveries: number;
+  // V0.5: Weather stats
+  weatherTypesExperienced: WeatherType[];
+  stormsExperienced: number;
+  eventsExperienced: number;
 }
 
 const DEFAULT_STATS: GameStats = {
@@ -68,6 +91,18 @@ const DEFAULT_STATS: GameStats = {
   totalMergesCompleted: 0,
   maxBuildingLevel: 1,
   totalAirshipDeliveries: 0,
+  // V0.5: Weather stats
+  weatherTypesExperienced: ['sunny'],
+  stormsExperienced: 0,
+  eventsExperienced: 0,
+};
+
+// Default weather state
+const DEFAULT_WEATHER_STATE: WeatherState = {
+  current: 'sunny',
+  startTime: Date.now(),
+  endTime: Date.now() + 180000, // 3 minutes
+  nextWeather: 'cloudy',
 };
 
 const DEFAULT_ACHIEVEMENTS: Record<AchievementId, AchievementProgress> = Object.keys(
@@ -97,6 +132,15 @@ interface GameStore {
   // V0.3: Achievement system
   stats: GameStats;
   achievements: Record<AchievementId, AchievementProgress>;
+
+  // V0.5: Weather system
+  weather: WeatherState;
+  activeEvent: GameEvent | null;
+  weatherChangeNotification: WeatherType | null;
+  eventNotification: GameEvent | null;
+
+  // V0.6: Research system
+  research: ResearchState;
 
   // Actions
   initializeGame: () => void;
@@ -145,6 +189,20 @@ interface GameStore {
   getUnlockedAchievements: () => AchievementId[];
   getUnnotifiedAchievements: () => AchievementId[];
   getAchievementProgress: (id: AchievementId) => { current: number; target: number } | null;
+
+  // V0.5: Weather actions
+  getWeatherMultiplier: (buildingType: BuildingType) => number;
+  processWeatherTick: () => void;
+  triggerRandomEvent: () => void;
+  clearWeatherNotification: () => void;
+  clearEventNotification: () => void;
+
+  // V0.6: Research actions
+  unlockResearch: (researchId: ResearchId) => boolean;
+  canAffordResearch: (researchId: ResearchId) => boolean;
+  getResearchBonus: (effectType: string, target?: string) => number;
+  hasResearch: (researchId: ResearchId) => boolean;
+  getAvailableResearch: () => ResearchId[];
 }
 
 // Generate unique ID
@@ -172,6 +230,15 @@ export const useGameStore = create<GameStore>()(
       // V0.3: Achievement system
       stats: { ...DEFAULT_STATS },
       achievements: { ...DEFAULT_ACHIEVEMENTS },
+
+      // V0.5: Weather system
+      weather: { ...DEFAULT_WEATHER_STATE },
+      activeEvent: null,
+      weatherChangeNotification: null,
+      eventNotification: null,
+
+      // V0.6: Research system
+      research: { ...DEFAULT_RESEARCH_STATE },
 
       // Initialize game (called on first launch)
       initializeGame: () => {
@@ -372,11 +439,14 @@ export const useGameStore = create<GameStore>()(
         }));
       },
 
-      // Process a single game tick - V0.4 with prestige bonuses and farming
+      // Process a single game tick - V0.5 with weather effects
       processTick: () => {
         const state = get();
         let resourceDelta: Partial<Resources> = {};
         let citizenDelta = 0;
+
+        // Process weather tick first
+        state.processWeatherTick();
 
         // Get prestige multipliers
         const productionMult = state.getProductionMultiplier();
@@ -400,7 +470,15 @@ export const useGameStore = create<GameStore>()(
           if (!building.isProducing) return;
 
           const levelMult = LEVEL_MULTIPLIERS[building.level] || 1;
-          const totalMult = levelMult * productionMult;
+          // V0.5: Include weather multiplier
+          const weatherMult = state.getWeatherMultiplier(building.type);
+          // V0.6: Include research bonuses
+          const researchMult = state.getResearchBonus('productionBonus', building.type)
+            + state.getResearchBonus('allProductionBonus')
+            + ((['smelter', 'loom', 'condenser'].includes(building.type))
+              ? state.getResearchBonus('processingBonus')
+              : 0);
+          const totalMult = levelMult * productionMult * weatherMult * (1 + researchMult);
           const def = BUILDINGS[building.type];
 
           switch (building.type) {
@@ -425,9 +503,10 @@ export const useGameStore = create<GameStore>()(
                 if (currentWater >= def.inputAmount) {
                   resourceDelta.freshWater = (resourceDelta.freshWater || 0) - def.inputAmount;
                   // V0.4: Apply food boost if this dwelling is fed
+                  // V0.5: Include weather multiplier for citizens
                   const isFed = fedDwellingIds.has(building.id);
                   const foodMultiplier = isFed ? 2.0 : 1.0;
-                  citizenDelta += def.baseProduction * levelMult * citizenMult * foodMultiplier;
+                  citizenDelta += def.baseProduction * levelMult * citizenMult * weatherMult * foodMultiplier;
                 }
               }
               break;
@@ -472,6 +551,18 @@ export const useGameStore = create<GameStore>()(
             case 'farm':
               // V0.4: Farm produces sky berries
               resourceDelta.skyBerries = (resourceDelta.skyBerries || 0) + def.baseProduction * totalMult;
+              break;
+
+            case 'observatory':
+              // V0.6: Observatory produces knowledge points
+              const knowledgeGain = OBSERVATORY_BASE_PRODUCTION * levelMult * productionMult;
+              set(s => ({
+                research: {
+                  ...s.research,
+                  knowledgePoints: s.research.knowledgePoints + knowledgeGain,
+                  totalKnowledgeEarned: s.research.totalKnowledgeEarned + knowledgeGain,
+                },
+              }));
               break;
           }
         });
@@ -588,10 +679,13 @@ export const useGameStore = create<GameStore>()(
         return get().buildings.filter(b => b.islandId === islandId);
       },
 
-      // Calculate resource caps - V0.3 with prestige storage boost
+      // Calculate resource caps - V0.6 with research storage boost
       calculateResourceCaps: () => {
         const state = get();
         const storageMult = state.getStorageMultiplier();
+        // V0.6: Add research storage bonus
+        const researchStorageBonus = state.getResearchBonus('storageBonus');
+        const totalStorageMult = storageMult * (1 + researchStorageBonus);
         let extraStorage = 0;
 
         state.buildings.forEach(building => {
@@ -612,28 +706,41 @@ export const useGameStore = create<GameStore>()(
         };
 
         return {
-          cloudWisps: Math.floor(baseCaps.cloudWisps * storageMult),
-          freshWater: Math.floor(baseCaps.freshWater * storageMult),
-          skyOre: Math.floor(baseCaps.skyOre * storageMult),
-          metalIngots: Math.floor(baseCaps.metalIngots * storageMult),
-          cloudCotton: Math.floor(baseCaps.cloudCotton * storageMult),
-          cloth: Math.floor(baseCaps.cloth * storageMult),
-          skyBerries: Math.floor(baseCaps.skyBerries * storageMult),
+          cloudWisps: Math.floor(baseCaps.cloudWisps * totalStorageMult),
+          freshWater: Math.floor(baseCaps.freshWater * totalStorageMult),
+          skyOre: Math.floor(baseCaps.skyOre * totalStorageMult),
+          metalIngots: Math.floor(baseCaps.metalIngots * totalStorageMult),
+          cloudCotton: Math.floor(baseCaps.cloudCotton * totalStorageMult),
+          cloth: Math.floor(baseCaps.cloth * totalStorageMult),
+          skyBerries: Math.floor(baseCaps.skyBerries * totalStorageMult),
         };
       },
 
       resetGame: () => {
+        const now = Date.now();
         set({
           buildings: [],
           resources: { ...STARTING_RESOURCES },
           resourceCaps: { ...BASE_STORAGE },
           citizens: STARTING_CITIZENS,
-          lastTickTime: Date.now(),
+          lastTickTime: now,
           isInitialized: false,
           islands: [...DEFAULT_ISLANDS],
           currentIslandId: 'homestead',
           airships: [],
           prestige: { ...DEFAULT_PRESTIGE_STATE },
+          // V0.5: Reset weather
+          weather: {
+            current: 'sunny',
+            startTime: now,
+            endTime: now + 180000,
+            nextWeather: 'cloudy',
+          },
+          activeEvent: null,
+          weatherChangeNotification: null,
+          eventNotification: null,
+          // V0.6: Reset research (keeps completed research through reset)
+          // Note: Research persists through normal reset, only cleared on full reset
         });
       },
 
@@ -959,6 +1066,18 @@ export const useGameStore = create<GameStore>()(
             .map(b => b.type)
         );
         check('efficientProduction', activeProductionTypes.size >= 5);
+
+        // V0.5: Weather achievements
+        check('weatherWatcher', stats.weatherTypesExperienced.length >= 5);
+        check('stormSurvivor', stats.stormsExperienced >= 10);
+        check('luckyRainbow', stats.eventsExperienced >= 1);
+
+        // V0.6: Research achievements
+        const researchCount = state.research.completed.length;
+        check('firstResearch', researchCount >= 1);
+        check('researcher', researchCount >= 5);
+        check('scholar', researchCount >= 10);
+        check('masterScholar', researchCount >= 14);
       },
 
       unlockAchievement: (id: AchievementId) => {
@@ -1117,15 +1236,238 @@ export const useGameStore = create<GameStore>()(
             current = activeTypes.size;
             break;
 
+          // V0.5: Weather achievements
+          case 'weatherWatcher':
+            current = stats.weatherTypesExperienced.length;
+            break;
+          case 'stormSurvivor':
+            current = stats.stormsExperienced;
+            break;
+          case 'luckyRainbow':
+            current = stats.eventsExperienced >= 1 ? 1 : 0;
+            break;
+
+          // V0.6: Research achievements
+          case 'firstResearch':
+          case 'researcher':
+          case 'scholar':
+          case 'masterScholar':
+            current = state.research.completed.length;
+            break;
+
           default:
             return null;
         }
 
         return { current: Math.min(current, target), target };
       },
+
+      // V0.5: Weather actions
+      getWeatherMultiplier: (buildingType: BuildingType) => {
+        const state = get();
+        const weatherDef = WEATHER_DEFINITIONS[state.weather.current];
+        let multiplier = 1.0;
+
+        // V0.6: Get research bonuses for weather
+        const penaltyReduction = state.getResearchBonus('weatherPenaltyReduction');
+        const bonusIncrease = state.getResearchBonus('weatherBonusIncrease');
+
+        // Apply weather effects
+        for (const effect of weatherDef.effects) {
+          if (effect.buildingType === buildingType || effect.buildingType === 'all') {
+            let effectMult = effect.multiplier;
+            // Apply research modifiers
+            if (effectMult < 1) {
+              // Penalty - reduce the penalty amount
+              const penalty = 1 - effectMult;
+              effectMult = 1 - (penalty * (1 - penaltyReduction));
+            } else if (effectMult > 1) {
+              // Bonus - increase the bonus amount
+              const bonus = effectMult - 1;
+              effectMult = 1 + (bonus * (1 + bonusIncrease));
+            }
+            multiplier *= effectMult;
+          }
+        }
+
+        // Apply active event if any
+        if (state.activeEvent) {
+          const event = state.activeEvent;
+          if (event.effect.buildingType === buildingType || event.effect.buildingType === 'all') {
+            multiplier *= event.effect.multiplier;
+          }
+        }
+
+        return multiplier;
+      },
+
+      processWeatherTick: () => {
+        const state = get();
+        const now = Date.now();
+
+        // Check if weather should change
+        if (now >= state.weather.endTime) {
+          const nextWeather = state.weather.nextWeather;
+          const duration = getWeatherDuration(nextWeather);
+
+          // Track weather stats
+          const newTypesExperienced = state.stats.weatherTypesExperienced.includes(nextWeather)
+            ? state.stats.weatherTypesExperienced
+            : [...state.stats.weatherTypesExperienced, nextWeather];
+
+          const stormsExperienced = nextWeather === 'stormy'
+            ? state.stats.stormsExperienced + 1
+            : state.stats.stormsExperienced;
+
+          set({
+            weather: {
+              current: nextWeather,
+              startTime: now,
+              endTime: now + duration,
+              nextWeather: pickNextWeather(nextWeather),
+            },
+            weatherChangeNotification: nextWeather,
+            stats: {
+              ...state.stats,
+              weatherTypesExperienced: newTypesExperienced,
+              stormsExperienced,
+            },
+          });
+
+          // Check achievements after weather change
+          get().checkAchievements();
+        }
+
+        // Check for random event (small chance per tick)
+        // V0.6: Apply event magnet research bonus
+        const eventChanceBonus = state.getResearchBonus('eventChanceBonus');
+        const adjustedEventChance = EVENT_CHECK_CHANCE * (1 + eventChanceBonus);
+        if (!state.activeEvent && Math.random() < adjustedEventChance) {
+          state.triggerRandomEvent();
+        }
+
+        // Clear expired event
+        if (state.activeEvent && now >= state.activeEvent.startTime + state.activeEvent.durationMs) {
+          set({ activeEvent: null });
+        }
+      },
+
+      triggerRandomEvent: () => {
+        const state = get();
+        if (state.activeEvent) return; // Already have an active event
+
+        // Roll for each event type
+        const eventTypes: EventType[] = ['wispSwarm', 'rainbow', 'calmSkies'];
+
+        for (const eventType of eventTypes) {
+          const eventDef = RANDOM_EVENTS[eventType];
+          if (Math.random() < eventDef.chance) {
+            const now = Date.now();
+            const event: GameEvent = {
+              type: eventDef.type,
+              name: eventDef.name,
+              icon: eventDef.icon,
+              description: eventDef.description,
+              effect: eventDef.effect,
+              durationMs: eventDef.durationMs,
+              startTime: now,
+            };
+
+            set({
+              activeEvent: event,
+              eventNotification: event,
+              stats: {
+                ...state.stats,
+                eventsExperienced: state.stats.eventsExperienced + 1,
+              },
+            });
+
+            // Check achievements after event (for rainbow achievement)
+            get().checkAchievements();
+            return; // Only trigger one event at a time
+          }
+        }
+      },
+
+      clearWeatherNotification: () => {
+        set({ weatherChangeNotification: null });
+      },
+
+      clearEventNotification: () => {
+        set({ eventNotification: null });
+      },
+
+      // V0.6: Research actions
+      unlockResearch: (researchId: ResearchId) => {
+        const state = get();
+        const research = RESEARCH_DEFINITIONS[researchId];
+
+        if (!research) return false;
+        if (state.research.completed.includes(researchId)) return false;
+        if (!canUnlockResearch(researchId, state.research.completed)) return false;
+        if (state.research.knowledgePoints < research.cost) return false;
+
+        set({
+          research: {
+            ...state.research,
+            knowledgePoints: state.research.knowledgePoints - research.cost,
+            completed: [...state.research.completed, researchId],
+          },
+        });
+
+        // Recalculate storage if storage bonus research was unlocked
+        if (research.effect.type === 'storageBonus') {
+          set({ resourceCaps: get().calculateResourceCaps() });
+        }
+
+        // Check achievements
+        get().checkAchievements();
+
+        return true;
+      },
+
+      canAffordResearch: (researchId: ResearchId) => {
+        const state = get();
+        const research = RESEARCH_DEFINITIONS[researchId];
+        if (!research) return false;
+        return state.research.knowledgePoints >= research.cost;
+      },
+
+      getResearchBonus: (effectType: string, target?: string) => {
+        const state = get();
+        let bonus = 0;
+
+        for (const researchId of state.research.completed) {
+          const research = RESEARCH_DEFINITIONS[researchId];
+          if (research.effect.type === effectType) {
+            if (!target || !research.effect.target || research.effect.target === target) {
+              bonus += research.effect.value;
+            }
+          }
+        }
+
+        return bonus;
+      },
+
+      hasResearch: (researchId: ResearchId) => {
+        return get().research.completed.includes(researchId);
+      },
+
+      getAvailableResearch: () => {
+        const state = get();
+        const available: ResearchId[] = [];
+
+        for (const researchId of Object.keys(RESEARCH_DEFINITIONS) as ResearchId[]) {
+          if (canUnlockResearch(researchId, state.research.completed)) {
+            available.push(researchId);
+          }
+        }
+
+        return available;
+      },
     }),
     {
-      name: 'skybound-game-storage-v4',
+      name: 'skybound-game-storage-v6',
       storage: createJSONStorage(() => AsyncStorage),
       partialize: (state) => ({
         buildings: state.buildings,
@@ -1140,6 +1482,11 @@ export const useGameStore = create<GameStore>()(
         prestige: state.prestige,
         stats: state.stats,
         achievements: state.achievements,
+        // V0.5: Weather state
+        weather: state.weather,
+        activeEvent: state.activeEvent,
+        // V0.6: Research state
+        research: state.research,
       }),
       migrate: (persistedState: any, version: number) => {
         let state = { ...persistedState };
@@ -1221,9 +1568,42 @@ export const useGameStore = create<GameStore>()(
           };
         }
 
+        // V0.4 -> V0.5 migration: Add weather system
+        if (version < 5) {
+          const now = Date.now();
+          state = {
+            ...state,
+            weather: {
+              current: 'sunny' as WeatherType,
+              startTime: now,
+              endTime: now + 180000,
+              nextWeather: 'cloudy' as WeatherType,
+            },
+            activeEvent: null,
+            stats: {
+              ...state.stats,
+              weatherTypesExperienced: ['sunny'] as WeatherType[],
+              stormsExperienced: 0,
+              eventsExperienced: 0,
+            },
+          };
+        }
+
+        // V0.5 -> V0.6 migration: Add research system
+        if (version < 6) {
+          state = {
+            ...state,
+            research: {
+              completed: [] as ResearchId[],
+              knowledgePoints: 0,
+              totalKnowledgeEarned: 0,
+            },
+          };
+        }
+
         return state;
       },
-      version: 4,
+      version: 6,
     }
   )
 );

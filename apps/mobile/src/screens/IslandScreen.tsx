@@ -11,6 +11,7 @@ import {
 import { StatusBar } from 'expo-status-bar';
 import { IslandGrid } from '../components/buildings';
 import { ResourceBar } from '../components/resources';
+import { WeatherPanel, WeatherToast } from '../components/weather';
 import { useGameStore } from '../stores';
 import { useGameLoop } from '../hooks';
 import { colors } from '../theme/colors';
@@ -102,6 +103,7 @@ export const IslandScreen: React.FC = () => {
   return (
     <SafeAreaView style={styles.container}>
       <StatusBar style="dark" />
+      <WeatherToast />
 
       <View style={styles.header}>
         <Text style={styles.title}>Skybound</Text>
@@ -110,6 +112,7 @@ export const IslandScreen: React.FC = () => {
 
       <View style={styles.resourceContainer}>
         <ResourceBar />
+        <WeatherPanel />
       </View>
 
       <View style={styles.gridContainer}>

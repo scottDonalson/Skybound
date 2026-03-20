@@ -8,7 +8,7 @@ export type ResourceType =
   | 'cloth'
   | 'skyBerries';
 
-// Building types for V0.4
+// Building types for V0.6
 export type BuildingType =
   | 'wispCollector'
   | 'condenser'
@@ -20,7 +20,8 @@ export type BuildingType =
   | 'cottonField'
   | 'loom'
   | 'airshipDock'
-  | 'farm';
+  | 'farm'
+  | 'observatory';
 
 // Grid position
 export interface Position {
@@ -109,3 +110,9 @@ export * from './prestige';
 
 // Re-export achievement types
 export * from './achievements';
+
+// Re-export weather types
+export * from './weather';
+
+// Re-export research types
+export * from './research';

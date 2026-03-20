@@ -132,6 +132,19 @@ export const BUILDINGS: Record<BuildingType, BuildingDefinition> = {
       freshWater: 15,
     },
   },
+
+  // === V0.6 New Buildings ===
+  observatory: {
+    type: 'observatory',
+    name: 'Observatory',
+    description: 'Generates knowledge points for research. Unlock new technologies!',
+    baseProduction: 0.1,  // 1 knowledge per 10 seconds
+    baseCost: {
+      cloudWisps: 75,
+      metalIngots: 15,
+      cloth: 10,
+    },
+  },
 };
 
 // Building costs scale with level
