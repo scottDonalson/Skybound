@@ -46,7 +46,7 @@ A milestone is done when its exit test passes, not when its scope list is ticked
 **Progress (2026-12-01)**
 - [x] Root workspace with `packages/sim`, `packages/content`, `tools/balance`
 - [x] Test runner (Vitest) and CI workflow (`.github/workflows/ci.yml`)
-- [x] Skia spike: 9×9 grid, pan and pinch-zoom (`apps/mobile/src/spike/MapSpike.tsx`)
+- [x] Skia spike: 9×9 grid, pan and pinch-zoom (since replaced by the real map, `apps/mobile/src/game/IslandMap.tsx`)
 - [x] Gesture spike: drag a building onto its twin; merge callback fires
 - [x] Save loading awaited before the first tick (`useStoreHydrated`)
 - [x] Upgraded to Expo SDK 58 so the app opens in the current Expo Go
@@ -69,10 +69,21 @@ A milestone is done when its exit test passes, not when its scope list is ticked
 **Exit test**
 - The author plays both islands on their phone over a week and wants to keep going.
 - At least three of decisions D1, D2, D3 and D5 came up unprompted and had no obvious answer.
-- No single bot is fastest on both islands.
+- Neither pure-strategy bot is fastest on both islands, and the bot that mixes strategies beats both. (Reworded during M1: the original "no single bot is fastest on both islands" contradicted the requirement that the mixed bot should win.)
 - The questions in `02-strategy-and-balance.md` section 6 have answers.
 
 **If it fails:** change the rules and repeat M1. Do not proceed to M2 on hope.
+
+**Progress (2026-12-01)**
+- [x] Simulation rules with 42 unit tests, including replay from seed and action log
+- [x] Homestead and Iron Ridge, with content validation
+- [x] Sprawler, Stacker and Balanced bots; all bot pass conditions hold (`npm run balance`)
+- [x] Phone screens: map with drag-merge and move, build menu, blocker panel, Beacon panel, building panel with on/off, welcome-back summary, island-complete screen, playtest menu (skip time, restart)
+- [x] Type-checks and bundles for Android
+- [ ] Run on a phone. None of the M1 screens has been launched on a device yet.
+- [ ] The week of play, and answers to the section 6 questions
+
+**Not done in M1, deliberately:** tutorial prompts, art, sound, Drift Crates, adjacency, promotion. The web build still shows the earlier prototype.
 
 ## M2. Economy depth
 

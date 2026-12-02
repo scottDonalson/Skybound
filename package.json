@@ -9,7 +9,6 @@
   "scripts": {
     "mobile": "npm run start --workspace skybound-mobile",
     "web": "npm run web --workspace skybound-mobile",
-    "spike": "npm run spike --workspace skybound-mobile",
     "test": "vitest run",
     "test:watch": "vitest",
     "typecheck": "npm run typecheck --workspaces --if-present",

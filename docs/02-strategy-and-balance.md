@@ -22,20 +22,22 @@ If a decision cannot pass this test in the prototype, change the rules or remove
 
 ### D1. Merge or keep
 
-**Tension:** merging trades total output for space and workforce.
+**Tension:** merging trades output for space. The alternative way to get space is clearing a blocker, which costs goods and crew time.
 
 | Level | Output | Workforce needed | Tiles |
 |---|---|---|---|
 | 1 | 1.0 | 2 | 1 |
-| 2 | 1.7 | 3 | 1 |
-| 3 | 2.9 | 4 | 1 |
-| 4 | 5.0 | 5 | 1 |
+| 2 | 1.7 | 4 | 1 |
+| 3 | 2.9 | 8 | 1 |
+| 4 | 5.0 | 16 | 1 |
 
-Two level 1 buildings give 2.0 output for 4 workers on 2 tiles. One level 2 gives 1.7 for 3 workers on 1 tile. Each merge costs about 15% of raw output and frees a tile and a worker.
+Two level 1 buildings give 2.0 output for 4 workers on 2 tiles. One level 2 gives 1.7 for the same 4 workers on 1 tile. Each merge costs about 15% of output and frees a tile. Nothing else.
 
-- **Keep** when you have open tiles and spare workforce, and you need the goods now (a blocker or Beacon stage is close).
-- **Merge** when tiles or workforce are the limit, when you need the level 3 recipe, or when a level 4 aura would lift several neighbours.
-- **Killed by:** merged output of 2.0 or more (merging is always right), or no pressure on tiles and workforce (merging is never right). Tile scarcity is the lever: if players never run out of space, shrink the opening area or raise blocker costs.
+- **Keep** when there is room, or when a blocker is cheap enough to clear for room.
+- **Merge** when the island is full and the next blocker is expensive or the crew is busy. Later (M2), also when you need the level 3 recipe or a level 4 aura.
+- **Killed by:** merged output of 2.0 or more (merging is always right), or space so plentiful that it never runs out (merging is never right). Tile scarcity is the lever: if players never run out of space, shrink the opening area or raise blocker costs.
+
+**Changed in M1 after testing with bots.** The first version also had merging save workers (2, 3, 4, 5 per level). Output per worker then rose with every level, and a bot that merged at every opportunity was fastest on both islands: merging was simply correct. With workers preserved, that bot is the slowest on both, and the bot that weighs merging against clearing is the fastest.
 
 Two further rules give merging weight:
 
@@ -141,6 +143,11 @@ Two further rules give merging weight:
 - A session of ten minutes yields at most six crates. If bots that open every crate finish an island more than about 15% faster than bots that open none, crates are too strong.
 - In Expeditions crates work the same way for everyone. Their value there needs separate tuning, because time spent with the app open becomes a competitive advantage.
 
+### Switching buildings off
+
+- Any extractor or processor can be switched off and on. While off it makes nothing, consumes nothing and needs no workers.
+- This is the player's way out when one chain starves another, and a small lever for directing scarce workers.
+
 ### Storage
 
 - Each good has an island cap. Warehouses raise all caps; a Warehouse's level multiplies its contribution.
@@ -168,7 +175,7 @@ These are goals to tune toward.
 
 - Requirements (blocker costs, Beacon stages) grow by a constant factor per island: start with ×3.
 - Player power from tech and relics should grow by about ×2 per island, so each island takes somewhat longer than the last.
-- Within an island, costs grow with distance from the landing area: start with ×1.6 per ring of blockers.
+- Within an island, costs grow with distance from the landing area: ×1.25 per ring of blockers, and clear times ×1.3. (The first guess of ×1.6 put the far blockers of a 7×7 island beyond its storage.)
 
 ---
 
@@ -176,24 +183,45 @@ These are goals to tune toward.
 
 The simulation is a pure function (see `05-technical-architecture.md`), so it can be played by scripts. Build these before tuning by hand.
 
-| Bot | Policy |
-|---|---|
-| **Sprawler** | Never merges unless out of tiles. Clears the cheapest blocker. |
-| **Stacker** | Merges at every opportunity. |
-| **Rusher** | Clears only the Beacon path; delivers as soon as possible. |
-| **Completionist** | Clears everything before delivering. |
-| **Balanced** | Greedy on shortest payback. |
+All bots share the same economy management and the same route-finding toward missing nodes and the Beacon. They differ in the decision under test.
 
-Run every bot on every island and record time to completion.
+| Bot | Policy | Status |
+|---|---|---|
+| **Sprawler** | When out of room, clears the cheapest blocker. Merges only when nothing can be cleared. | Built (M1) |
+| **Stacker** | Merges at every opportunity, full or not. | Built (M1) |
+| **Balanced** | When out of room, clears if a blocker is affordable right now, otherwise merges. | Built (M1) |
+| **Rusher** | Clears only the Beacon path; delivers as soon as possible. | M3 |
+| **Completionist** | Clears everything before delivering. | M3 |
+
+Run every bot on every island and record time to completion: `npm run balance`.
 
 **Pass conditions:**
 
-- No bot is fastest on every island.
+- Neither pure strategy (Sprawler, Stacker) is fastest on every island.
 - Sprawler and Stacker are both beaten by Balanced on most islands. Pure strategies should lose to mixed ones.
 - The gap between the best and worst bot on an island is between about 1.3× and 3×. Smaller means choices do not matter; larger means one mistake is ruinous.
 - For each tech branch, a bot that buys that branch first is fastest on at least one island.
 
 Bots also produce the pacing numbers in section 4 without anyone having to play for three days.
+
+### Results at the end of M1 (2026-12-01)
+
+Bots play without pausing, so these are the floor for an attentive player.
+
+| Island | Sprawler | Stacker | Balanced |
+|---|---|---|---|
+| Homestead | 34m 55s | 1h 19m | 34m 00s |
+| Iron Ridge | 1h 43m | 2h 29m | 1h 30m |
+
+All pass conditions that apply to M1 hold. Two things to watch:
+
+- On Homestead, Sprawler and Balanced are within a minute of each other: blockers there are cheap enough that merging barely matters. That is acceptable for a tutorial island but means D1 only becomes a real decision on Iron Ridge.
+- Homestead takes a bot 34 minutes against a target of 20 to 30. A person will be slower. Shorten it if the first session drags.
+
+### Things the bots found
+
+- **A soft-lock.** Condensers could consume every Wisp while settlers drank the Water as fast as it was made, leaving nothing to build with and no way out. Fixed by letting the player switch a producing building off and on (section 3).
+- **Squatting on nodes.** A bot that put a Dwelling on Fertile Soil could no longer grow Berries. The build menu now warns when a building would cover a node, and buildings can be moved off.
 
 ---
 

@@ -51,12 +51,14 @@ The Airship Dock moves to Era 2.
 
 | # | Island | Grid | Teaches | New this island | Beacon asks for |
 |---|---|---|---|---|---|
-| 1 | Homestead | 7×7 | Build, merge, clear, deliver | Wisps, Water, Berries, Settlers, Cloudbank, Overgrowth | Water, Berries |
-| 2 | Iron Ridge | 7×7 | Choosing between blockers | Ore, Ingots, Ore Veins, Rockfall, Warehouse | Ingots |
+| 1 | Homestead | 7×7 | Build, merge, clear, deliver | Wisps, Water, Berries, Settlers, Cloudbank, Overgrowth, Warehouse | Water, Berries |
+| 2 | Iron Ridge | 7×7 | Choosing between blockers | Ore, Ingots, Ore Veins, Rockfall | Ingots |
 | 3 | Cotton Fields | 7×7 | Promotion | Cotton, Cloth, Artisans, Ruins and relics | Cloth, Berries |
 | 4 | Tinker's Reach | 8×8 | Level 3 recipes | Workshop, Tools, Stormwall | Tools, Ingots |
 | 5 | Drift Market | 8×8 | Trade or build | Trading Post, Observatory; scarce nodes | Mixed |
 | 6 | The Skyspire (capstone) | 9×9 | Everything together | Steel, Sailcloth, five-stage Beacon | Steel, Sailcloth, Tools |
+
+Homestead and Iron Ridge are built and playable (M1). Their layouts and numbers are in `packages/content/src/islands/`, and the shared tables in `packages/content/src/defs.ts` are now the source of truth for every quantity; the figures in this document were the starting guesses.
 
 Design notes:
 

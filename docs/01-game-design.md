@@ -120,7 +120,8 @@ Every building needs Workforce. Understaffed buildings run proportionally slower
 - Two buildings of the same type and level merge into one of the next level, up to level 4.
 - The result sits on the tile you drop onto. Which one you drag matters for layout.
 - Merging cannot be undone.
-- A merged building produces less than the two it replaced, but uses one tile and fewer workers. The exact numbers and why they are shaped that way are in `02-strategy-and-balance.md`.
+- A merged building produces less than the two it replaced and needs the same workers, but uses one tile. Merging buys space and nothing else. The exact numbers and why they are shaped that way are in `02-strategy-and-balance.md`.
+- Producing buildings can be switched off and on.
 - Level 3 unlocks a building's advanced recipe. Level 4 adds an aura that boosts neighbours.
 
 ### Citizens
