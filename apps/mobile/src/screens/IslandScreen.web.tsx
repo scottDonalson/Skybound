@@ -25,6 +25,7 @@ import { QuestPanel } from '../components/quests';
 import { TradingPanel } from '../components/trading';
 import { ExpeditionPanel } from '../components/expeditions';
 import { formatOfflineTime } from '../utils/offlineCalculator';
+import { useStoreHydrated } from '../hooks/useStoreHydrated';
 
 const getBuildingIcon = (type: BuildingType): string => {
   switch (type) {
@@ -165,7 +166,7 @@ export const IslandScreen: React.FC = () => {
   const initializeGame = useGameStore(state => state.initializeGame);
   const processTick = useGameStore(state => state.processTick);
   const canAfford = useGameStore(state => state.canAfford);
-  const lastTickTime = useGameStore(state => state.lastTickTime);
+  const hydrated = useStoreHydrated();
 
   const currentIsland = islands.find(i => i.id === currentIslandId);
   const gridSize = currentIsland?.gridSize || ISLAND_GRID_SIZES[currentIslandId] || 7;
@@ -183,13 +184,17 @@ export const IslandScreen: React.FC = () => {
 
   // Initialize and check for offline progress
   useEffect(() => {
+    // Wait for the saved game to load before touching it
+    if (!hydrated) return;
+
+    const saved = useGameStore.getState();
     const now = Date.now();
-    const elapsed = now - lastTickTime;
+    const elapsed = now - saved.lastTickTime;
 
     // Show offline modal if away for more than 30 seconds
-    if (elapsed > 30000) {
-      const prevResources = { ...resources };
-      const prevCitizens = useGameStore.getState().citizens;
+    if (saved.isInitialized && elapsed > 30000) {
+      const prevResources = { ...saved.resources };
+      const prevCitizens = saved.citizens;
 
       initializeGame();
 
@@ -233,7 +238,7 @@ export const IslandScreen: React.FC = () => {
       processTick();
     }, TICK_INTERVAL_MS);
     return () => clearInterval(interval);
-  }, []);
+  }, [hydrated]);
 
   // Pulse animation for selected building
   useEffect(() => {

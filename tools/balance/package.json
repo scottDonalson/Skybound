@@ -1,0 +1,14 @@
+{
+  "name": "@skybound/balance",
+  "version": "0.0.0",
+  "private": true,
+  "description": "Headless bots and pacing reports.",
+  "scripts": {
+    "start": "tsx src/index.ts",
+    "typecheck": "tsc --noEmit"
+  },
+  "dependencies": {
+    "@skybound/content": "*",
+    "@skybound/sim": "*"
+  }
+}

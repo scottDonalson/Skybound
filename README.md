@@ -2,7 +2,7 @@
 
 A merge-idle strategy game for phones, set on floating islands. Build production chains to feed your citizens, merge buildings to fit a small grid, choose which blockers to break through, and compete in timed Expeditions.
 
-**Status (2026-12-01):** a working web prototype of an earlier design. The design was reworked on this date; the documents below describe where the project is going. No code for the new design exists yet. The next step is milestone M0 in the roadmap.
+**Status (2026-12-01):** a working web prototype of an earlier design, plus the foundations for the reworked design (milestone M0 in the roadmap: workspace, simulation and content packages, tests, CI, and a Skia map spike). M0's exit test still has to be run on a real phone. No game rules for the new design exist yet; they start in M1.
 
 ## Documentation
 
@@ -24,23 +24,35 @@ Older documents, kept for history:
 - [`skybound-game-design-doc.md`](skybound-game-design-doc.md): the original concept (v0.1). Superseded by `docs/01-game-design.md`.
 - [`IMPLEMENTATION_STATUS.md`](IMPLEMENTATION_STATUS.md): what the current prototype contains.
 
-## Running the current prototype
+## Working in the repository
+
+Install once from the repository root (npm workspaces):
 
 ```bash
-cd apps/mobile
 npm install
-npm run web          # development server in a browser
-npx tsc --noEmit     # type-check
-npx expo export --platform web   # production web build into dist/
 ```
 
-The web screen (`src/screens/IslandScreen.web.tsx`) is the up-to-date one. The native screen is far behind and will be rebuilt in M0 and M1.
+| Command | What it does |
+|---|---|
+| `npm run check` | Type-check every workspace and run all unit tests |
+| `npm test` | Unit tests only (Vitest) |
+| `npm run typecheck` | Type-check only |
+| `npm run balance` | Run the headless balance tool |
+| `npm run web` | The current prototype in a browser |
+| `npm run mobile` | Expo development server for a phone |
+| `npm run spike` | The M0 map spike (Skia, pan, zoom, drag-to-merge) on a phone |
+
+The web screen (`apps/mobile/src/screens/IslandScreen.web.tsx`) is the up-to-date prototype. The native screen is far behind and is rebuilt in M1.
 
 ## Repository layout
 
 ```
-apps/mobile/   Expo app (React Native, TypeScript, Zustand)
-docs/          Design, architecture and plan
+apps/mobile/        Expo app (React Native, TypeScript, Zustand)
+  src/spike/        M0 map renderer and gesture spike
+packages/sim/       Pure simulation (M0: seeded random numbers only)
+packages/content/   Game data and schemas (M0: island layout schema, spike island)
+tools/balance/      Headless bots and pacing reports (M0: skeleton)
+docs/               Design, architecture and plan
 ```
 
-The target layout, with a separate simulation package, is in `docs/05-technical-architecture.md`.
+The reasoning behind this layout is in `docs/05-technical-architecture.md`.

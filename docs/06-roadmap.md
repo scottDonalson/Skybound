@@ -43,6 +43,15 @@ A milestone is done when its exit test passes, not when its scope list is ticked
 
 **Not in scope:** any game rules.
 
+**Progress (2026-12-01)**
+- [x] Root workspace with `packages/sim`, `packages/content`, `tools/balance`
+- [x] Test runner (Vitest) and CI workflow (`.github/workflows/ci.yml`)
+- [x] Skia spike: 9×9 grid, pan and pinch-zoom (`apps/mobile/src/spike/MapSpike.tsx`)
+- [x] Gesture spike: drag a building onto its twin; merge callback fires
+- [x] Save loading awaited before the first tick (`useStoreHydrated`)
+- [ ] Native development build on the author's phone
+- [ ] Exit test run on the phone: frame rate with the full grid, and the merge callback
+
 ## M1. Core loop prototype
 
 **Goal:** find out whether the core loop is fun. This is the most important milestone.

@@ -1,0 +1,25 @@
+{
+  "name": "skybound",
+  "private": true,
+  "workspaces": [
+    "apps/*",
+    "packages/*",
+    "tools/*"
+  ],
+  "scripts": {
+    "mobile": "npm run start --workspace skybound-mobile",
+    "web": "npm run web --workspace skybound-mobile",
+    "spike": "npm run spike --workspace skybound-mobile",
+    "test": "vitest run",
+    "test:watch": "vitest",
+    "typecheck": "npm run typecheck --workspaces --if-present",
+    "balance": "npm run start --workspace @skybound/balance",
+    "check": "npm run typecheck && npm test"
+  },
+  "devDependencies": {
+    "cross-env": "^10.1.0",
+    "tsx": "^4.23.15",
+    "typescript": "~5.9.2",
+    "vitest": "^5.1.2"
+  }
+}

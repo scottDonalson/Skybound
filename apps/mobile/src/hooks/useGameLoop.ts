@@ -2,6 +2,7 @@ import { useEffect, useRef } from 'react';
 import { AppState, AppStateStatus } from 'react-native';
 import { useGameStore } from '../stores';
 import { TICK_INTERVAL_MS } from '../config/constants';
+import { useStoreHydrated } from './useStoreHydrated';
 
 export const useGameLoop = () => {
   const processTick = useGameStore(state => state.processTick);
@@ -9,9 +10,13 @@ export const useGameLoop = () => {
   const initializeGame = useGameStore(state => state.initializeGame);
   const intervalRef = useRef<ReturnType<typeof setInterval> | null>(null);
   const appState = useRef(AppState.currentState);
+  const hydrated = useStoreHydrated();
 
   useEffect(() => {
-    // Initialize game on mount
+    // Wait for the saved game to load before touching it
+    if (!hydrated) return;
+
+    // Initialize game once the save is loaded
     initializeGame();
 
     // Start game loop
@@ -35,5 +40,5 @@ export const useGameLoop = () => {
       }
       subscription.remove();
     };
-  }, [processTick, processOfflineProgress, initializeGame]);
+  }, [hydrated, processTick, processOfflineProgress, initializeGame]);
 };
