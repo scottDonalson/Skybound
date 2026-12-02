@@ -329,10 +329,18 @@ export function WorldSheet({ visible, onClose, def, world, view, viewing, act }:
                 ))}
               </View>
               <View style={styles.chips}>
-                {Array.from({ length: def.rules.maxScoutRange }, (_, i) => i + 1).map(r => (
-                  <Chip key={r} label={r === 1 ? 'Near' : r === 2 ? 'Further' : 'Far'} on={range === r} onPress={() => setRange(r)} />
+                {Array.from({ length: view.scoutReach }, (_, i) => i + 1).map(r => (
+                  <Chip
+                    key={r}
+                    label={r === 1 ? 'Near' : r === 2 ? 'Further' : r === 3 ? 'Far' : 'Beyond'}
+                    on={range === r}
+                    onPress={() => setRange(r)}
+                  />
                 ))}
               </View>
+              {view.scoutReach <= def.rules.maxScoutRange ? (
+                <Text style={styles.note}>A Shipyard would let scouts look further than Far.</Text>
+              ) : null}
               <View style={styles.row}>
                 <Button
                   label="Send scout"
@@ -349,7 +357,7 @@ export function WorldSheet({ visible, onClose, def, world, view, viewing, act }:
               {view.sightings.map(s => (
                 <View key={s.islandId} style={styles.sighting}>
                   <Text style={styles.line}>
-                    🏝 {s.name} · {cap(s.sector)}, {s.distance === 1 ? 'near' : s.distance === 2 ? 'further out' : 'far'}
+                    🏝 {s.name} · {cap(s.sector)}, {s.distance === 1 ? 'near' : s.distance === 2 ? 'further out' : s.distance === 3 ? 'far' : 'beyond'}
                   </Text>
                   <Text style={styles.note}>
                     Ground: {s.nodes.map(n => NODE_NAME[n as keyof typeof NODE_NAME] ?? n).join(', ') || 'nothing special'}.

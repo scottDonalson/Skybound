@@ -197,6 +197,7 @@ export function derive(ctx: Ctx, run: Run): View {
     // A tier nobody lives in and nobody could live in has no needs to report.
     if (count > 0 || (capacity[tier] ?? 0) > 0) {
       for (const need of def.needs) {
+        if (count < (need.from ?? 0)) continue;
         const required = (need.perMinute / 60) * count;
         if ((run.goods[need.good] ?? 0) < Math.max(required, 1e-6)) unmet.push(need.good);
       }

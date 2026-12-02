@@ -162,7 +162,7 @@ export function runWorldBot(
     const colonies = Object.keys(world.islands).filter(id => id !== home);
     const joined = (homeRun.parts?.length ?? 1) - 1;
     const unknown = def.sky
-      .filter(s => !(s.island.id in world.islands) && !isJoined(world, s.island.id))
+      .filter(s => !(s.island.id in world.islands) && !isJoined(world, s.island.id) && s.distance <= view.scoutReach)
       .sort((a, b) => a.distance - b.distance);
     const idle = world.ships.filter(s => s.task.kind === 'idle');
 
@@ -178,6 +178,8 @@ export function runWorldBot(
     if (joined >= 2) mark('second join');
     if (joined >= 3) mark('third join');
     if (joined >= 4) mark('fourth join');
+    if (joined >= 5) mark('fifth join');
+    if (colonies.length + joined >= 5) mark('fifth landing');
     if (colonies.length + joined >= 3) mark('third landing');
     if (colonies.length + joined >= 4) mark('fourth landing');
     if ((view.people[1]?.count ?? 0) >= 1) mark(`first ${view.people[1]!.name}`);

@@ -77,10 +77,12 @@ The first player is the owner: someone who plays Gold and Goblins daily and spen
 |---|---|---|---|
 | **Drifters** | New arrivals, getting by | Water, Berries | Collectors, Condensers, gardens, mines, Smelters |
 | **Riggers** | The rope, net and sail makers a sky town runs on | Drifter needs + Sailcloth (it is cold in the open sky) | Looms, Riggeries, Moorings, Crow's Nests, Skydocks |
-| **Windwrights** | They build and fly the ships | Water, Flatbread (in place of Berries), Sailcloth, Lanterns (for the long dark when an island swings behind the Heart) | Shipyards, later chains |
+| **Windwrights** | They build and fly the ships | Rigger needs + Lanterns (for the long dark when an island swings behind the Heart). Once twenty live on an island, Flatbread as well | Shipyards, later chains |
 | **Lampkeepers** (later) | They tend the Keelstones and chart the paths | To be designed | To be designed |
 
-All three are in the game. Windwrights only settle on a home of 140 tiles of land or more, which is three islands: bringing islands home is what makes room for them. A **Shipyard**, which they staff, makes every ship carry more and travel faster.
+All three are in the game. Windwrights only settle on a home of 90 tiles of land or more, which is two islands: bringing islands home is what makes room for them. A **Shipyard**, which they staff, makes every ship carry more and travel faster, and lets scouts look one step further. That is the only way to find **Farhaven**, the largest island in the sky and the long project Windwrights are for.
+
+A need can begin only once a tier has grown: a few Windwrights make do on Berries, twenty expect Flatbread. Until it is supplied the tier hovers at that size.
 
 ### How people work
 

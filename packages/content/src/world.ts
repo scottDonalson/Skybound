@@ -3,6 +3,7 @@ import { defs } from './defs';
 import { homestead } from './islands/homestead';
 import { ironRidge } from './islands/ironRidge';
 import { amberHollow } from './islands/amberHollow';
+import { farhaven } from './islands/farhaven';
 import { mistMeadow } from './islands/mistMeadow';
 import { windrowTerraces } from './islands/windrowTerraces';
 
@@ -53,6 +54,14 @@ export const world: WorldDef = {
       landingKit: { driftwood: 700, water: 300, berries: 250, cloth: 90, tools: 40 },
       sailCost: { driftwood: 500, bread: 250 },
     },
+    {
+      // Beyond ordinary scouting: only found once a Shipyard is working.
+      island: farhaven,
+      sector: 'north',
+      distance: 4,
+      landingKit: { driftwood: 1500, water: 600, berries: 400, tools: 150, lamps: 100, bread: 200 },
+      sailCost: { driftwood: 700, lamps: 140, tools: 140 },
+    },
   ],
   rules: {
     travelSeconds: 450,
@@ -71,13 +80,15 @@ export const world: WorldDef = {
     shipBuildSeconds: 3600,
     shipyardCapacity: [1.5, 2, 2.5, 3],
     shipyardTime: [0.85, 0.7, 0.6, 0.5],
+    shipyardRange: [1, 1, 1, 1],
     // An island is slow: eight hours for each unit of distance.
     sailSeconds: 8 * 60 * 60,
   },
   milestones: [
     { id: 'drifters-10', tier: 0, count: 10, reward: { goods: { driftwood: 150, water: 60 } } },
     { id: 'drifters-30', tier: 0, count: 30, reward: { crews: 1 } },
-    { id: 'drifters-100', tier: 0, count: 100, reward: { goods: { ingots: 60 } } },
+    // Never metal: a reward must not hand over what home cannot make, or there is no reason to leave.
+    { id: 'drifters-100', tier: 0, count: 100, reward: { goods: { driftwood: 300, berries: 100 } } },
     { id: 'riggers-4', tier: 1, count: 4, reward: { goods: { cloth: 60 } } },
     { id: 'riggers-12', tier: 1, count: 12, reward: { crews: 1 } },
     { id: 'riggers-30', tier: 1, count: 30, reward: { goods: { tools: 40 } } },

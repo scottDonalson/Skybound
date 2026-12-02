@@ -30,6 +30,15 @@ export interface Flow {
   perMinute: number;
 }
 
+/**
+ * Something a tier of citizen consumes. With `from`, the need only begins once
+ * that many of the tier live on the island: a small community makes do, a
+ * large one expects more.
+ */
+export interface Need extends Flow {
+  from?: number;
+}
+
 export interface GoodDef {
   id: GoodId;
   name: string;
@@ -68,7 +77,7 @@ export interface TierDef {
   id: string;
   name: string;
   /** What one citizen of this tier consumes. */
-  needs: Flow[];
+  needs: Need[];
   /** Cost to promote a Dwelling into this tier. Empty for the first tier. */
   promotionCost: Goods;
   /**

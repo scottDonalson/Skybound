@@ -96,11 +96,15 @@ The owner dropped the week-of-play requirement on 2026-12-02 and moved on to M3.
 - [x] Windwrights and their chain (Amber to Lanterns, Skygrain to Flatbread); a Shipyard that improves every ship.
 - [x] More sky: Amber Hollow to the south and Windrow Terraces to the far west.
 - [x] Milestone rewards, claimed on the World screen: goods, or another crew.
-- [x] What a bigger home unlocks: Windwrights only settle on a home of three islands or more.
+- [x] What a bigger home unlocks: Windwrights only settle on a home of two islands or more.
+- [x] Needs that begin once a tier has grown: twenty Windwrights expect Flatbread as well.
+- [x] Farhaven, the far island: 9 by 9, found only with a Shipyard.
+- [x] Rewards never pay out metal: a milestone was letting a player who never left home reach level 3.
 - [ ] Whatever replaces the tech tree (to be designed: `01-game-design.md`, section 15).
-- [ ] Windwrights arrive at the very end. They need both new islands, so there is almost nothing left to do once they exist. They need something to build toward.
+- [ ] Windwrights can now arrive after the second join and have Farhaven to work toward, but the bot shows neither: it raises them only at about 88 hours and never reaches Farhaven in a week. Untested by play.
 - [x] The shortage spiral is closed: when workers are short, buildings that make what people live on (and the inputs to it) are staffed first. In the bot's runs populations no longer collapse.
-- [ ] The world bot is not dependable with five islands. Both strategies now land on all four islands by about 22 hours and join three by about 57, within 10% of each other, but neither brings the last island home or raises Windwrights within a week. An earlier version of the bot did both at about 107 hours. Whether the last stretch is too hard or the bot too weak is not known, and pacing past the second join is not tuned.
+- [ ] The world bot is not dependable late on. It now upgrades when building gets too dear, and one strategy joins all four nearer islands at about 85 hours with Windwrights and a Shipyard soon after; the other stalls with three joined and home short of Water and Berries. Pacing past the second join is not tuned.
+- [x] Building prices rise with every purchase of a type, so on a large joined home new buildings soon cost more than storage holds. The Build panel now says so and points at upgrading.
 - What a bigger home unlocks: joining islands should open something beyond more room, such as tiers or buildings that need a home of a certain size (to be designed).
 - Past the content ceiling: the world bot finishes everything in about two days of continuous play, with both islands joined and nothing left to do. The new tier and the new islands are what lift it; the target is weeks.
 - The first-time guide, proven on a new player. A first version shipped in M2.

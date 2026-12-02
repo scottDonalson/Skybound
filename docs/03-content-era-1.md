@@ -79,7 +79,8 @@ Tuned against the world bot (`npm run balance:world`), which plays without a bre
 | **Iron Ridge** | East, near | 5 Ore Veins, 1 Fertile Soil | Metal. A mining camp can feed itself; a town cannot | ×2 | Ingots, Water |
 | **Mist Meadow** | North, further | 5 Mist Meadow, 1 Fertile Soil | Mistcotton, so Sailcloth, so Riggers | ×2.5 | Mistcotton, Sailcloth |
 | **Amber Hollow** | South, further | 5 Amber Groves, 1 Fertile Soil | Amber, so Lanterns, so Windwrights | ×2.5 | Amber, Lanterns, Water |
-| **Windrow Terraces** | West, far | 6 Terraces, 1 Fertile Soil | Skygrain, so Flatbread, so Windwrights | ×3 | Skygrain, Flatbread, Water |
+| **Windrow Terraces** | West, far | 6 Terraces, 1 Fertile Soil | Skygrain, so Flatbread, so more than twenty Windwrights | ×3 | Skygrain, Flatbread, Water |
+| **Farhaven** | North, beyond: needs a Shipyard to find | 9 by 9, some of every ground | Room. The largest island there is | ×4 | Lanterns, Flatbread, Rigging |
 
 Mist Meadow's Keelstone is behind Stormwall, which costs Rigging and Sailcloth: rigging it needs metal from Iron Ridge as well as its own cloth.
 

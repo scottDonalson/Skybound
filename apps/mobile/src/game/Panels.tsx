@@ -220,6 +220,9 @@ function BuildPanel({ ctx, run, view, tile, act, close, x, y }: PanelProps & { x
           const look = BUILDING_LOOK[id] ?? FALLBACK_BUILDING;
           const wrongGround = def.requiresNode !== undefined && def.requiresNode !== node;
           const wastesNode = node !== null && def.requiresNode === undefined;
+          // Each purchase raises the price. Past what storage holds, the way to get more is to upgrade.
+          const beyond = Object.keys(price.cost).filter(good => (price.cost[good] ?? 0) > (view.caps[good] ?? 0));
+          const owned = run.buildings.filter(b => b.type === id).length;
           let detail = '';
           if (def.kind === 'dwelling') detail = `Houses ${ctx.defs.rules.dwellingCapacityByLevel[0]} settlers`;
           else if (def.kind === 'warehouse') detail = `+${ctx.defs.rules.warehouseCapacity} storage for every good`;
@@ -249,6 +252,14 @@ function BuildPanel({ ctx, run, view, tile, act, close, x, y }: PanelProps & { x
                 ) : (
                   <Cost cost={price.cost} goods={run.goods} />
                 )}
+                {beyond.length > 0 && !wrongGround ? (
+                  <Text style={styles.warn}>
+                    Costs more {beyond.map(good => GOOD_ICON[good] ?? good).join(' ')} than you can store.{' '}
+                    {owned >= 2
+                      ? `Drag one ${def.name} onto another of the same level to upgrade them: that costs far less.`
+                      : 'Build a Hold for more storage.'}
+                  </Text>
+                ) : null}
                 {wastesNode && !wrongGround ? (
                   <Text style={styles.warn}>Would cover {NODE_NAME[node!]}. It can be moved later.</Text>
                 ) : null}

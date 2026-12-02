@@ -212,7 +212,10 @@ function stepSecond(ctx: Ctx, frame: Frame, w: Working, foreground: boolean, tal
     const count = w.citizens[tier] ?? 0;
     const heads = Math.floor(count);
     let met = 0;
+    let asked = 0;
     for (const need of needs) {
+      if (heads < (need.from ?? 0)) continue;
+      asked++;
       const have = goods[need.good] ?? 0;
       if (heads === 0) {
         // Nobody here yet: people come if there is something for them.
@@ -225,7 +228,7 @@ function stepSecond(ctx: Ctx, frame: Frame, w: Working, foreground: boolean, tal
       if (tally) tally.consumed[need.good] = (tally.consumed[need.good] ?? 0) + used;
       met += required > 0 ? used / required : 1;
     }
-    const satisfaction = needs.length === 0 ? 1 : met / needs.length;
+    const satisfaction = asked === 0 ? 1 : met / asked;
     w.satisfaction[tier] = satisfaction;
 
     const target = (frame.capacity[tier] ?? 0) * satisfaction;

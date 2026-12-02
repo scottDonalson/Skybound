@@ -218,7 +218,7 @@ function neededBlocker(ctx: Ctx, run: Run, view: View): number | null {
 function mergePair(
   ctx: Ctx,
   run: Run,
-  options: { spare?: number[]; making?: string } = {}
+  options: { spare?: number[]; making?: string; type?: string } = {}
 ): [number, number] | null {
   const { rules } = ctx.defs;
   const sorted = [...run.buildings].sort((a, b) => a.level - b.level || a.id - b.id);
@@ -228,6 +228,7 @@ function mergePair(
     const def = ctx.defs.buildings[a.type];
     if (!def) continue;
     if (options.making !== undefined && def.produces?.good !== options.making) continue;
+    if (options.type !== undefined && a.type !== options.type) continue;
     if (!canAfford(run.goods, upgradeCost(ctx, a))) continue;
     if (options.spare && def.kind !== 'dwelling') {
       const extra = (rules.workforceByLevel[a.level] ?? 0) - 2 * (rules.workforceByLevel[a.level - 1] ?? 0);
@@ -293,13 +294,29 @@ function wantBuild(ctx: Ctx, run: Run, view: View, plan: Plan): Action | null {
     return { type: 'move', id: squatter.id, x: spot % run.gridSize, y: Math.floor(spot / run.gridSize) };
   };
 
+  // Every purchase of a type raises its price, so on a big island another one
+  // can cost more than storage holds. Past that point the way to grow is up.
+  const tooDear = (def: BuildingDef | undefined): boolean => {
+    if (!def) return false;
+    const price = buildingPrice(ctx, run, def);
+    for (const good in price) if ((price[good] ?? 0) > (view.caps[good] ?? 0) * 0.5) return true;
+    return false;
+  };
+  const upgradeOf = (def: BuildingDef | undefined): Action | null => {
+    if (!def || !plan.upgradeFor) return null;
+    const pair = mergePair(ctx, run, { type: def.id, ...(def.kind === 'dwelling' ? {} : { spare }) });
+    return pair ? { type: 'merge', sourceId: pair[0], targetId: pair[1] } : null;
+  };
+  const buildOrUpgrade = (def: BuildingDef | undefined): Action | null =>
+    tryBuild(def) ?? (tooDear(def) ? upgradeOf(def) : null);
+
   /** Get more workers of a tier: house settlers, or promote a Dwelling for higher tiers. */
   const moreWorkers = (tier: number): Action | null => {
     const t = view.tiers[tier];
     if (!t) return null;
     // People are still moving in, or would if their needs were met: nothing to build.
     if (t.count < Math.floor(t.capacity * t.satisfaction)) return null;
-    if (tier === 0) return tryBuild(dwelling);
+    if (tier === 0) return buildOrUpgrade(dwelling);
     if (tier > ctx.island.maxTier) return null;
     if (landCount(run) < (rules.tiers[tier]?.minLand ?? 0)) return null;
 
@@ -362,7 +379,7 @@ function wantBuild(ctx: Ctx, run: Run, view: View, plan: Plan): Action | null {
       const tier = producer.workforceTier ?? 0;
       return moreWorkers(tier) ?? standDown(tier);
     }
-    const built = tryBuild(producer);
+    const built = buildOrUpgrade(producer);
     if (built) return built;
     // Nowhere to put another one: make the ones we have bigger.
     const nowhere = producer.requiresNode ? placeFor(ctx, run, producer) === null : freeGround(ctx, run) === 0;
@@ -458,7 +475,7 @@ function wantBuild(ctx: Ctx, run: Run, view: View, plan: Plan): Action | null {
   if (plan.growPeople) {
     const first = view.tiers[0];
     if (first && first.unmet.length === 0 && first.count >= first.capacity) {
-      const action = tryBuild(dwelling);
+      const action = buildOrUpgrade(dwelling);
       if (action) return action;
     }
     // And raise them, highest tier first, once what that tier needs is in store.

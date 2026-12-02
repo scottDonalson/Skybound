@@ -31,7 +31,7 @@ const defsSchema = z.object({
         z.object({
           id: z.string().min(1),
           name: z.string().min(1),
-          needs: z.array(flowSchema),
+          needs: z.array(flowSchema.extend({ from: z.number().int().positive().optional() })),
           promotionCost: goodsSchema,
           minLand: z.number().int().positive().optional(),
         })
@@ -283,7 +283,9 @@ export function validateWorld(world: WorldDef): string[] {
   for (const sky of world.sky) {
     if (!world.sectors.includes(sky.sector)) issues.push(`world: ${sky.island.id} is in unknown sector "${sky.sector}"`);
     if (!Number.isInteger(sky.distance) || sky.distance < 1) issues.push(`world: ${sky.island.id} needs a distance of 1 or more`);
-    if (sky.distance > world.rules.maxScoutRange) issues.push(`world: ${sky.island.id} is beyond scouting range`);
+    if (sky.distance > world.rules.maxScoutRange + Math.max(0, ...world.rules.shipyardRange)) {
+      issues.push(`world: ${sky.island.id} is beyond scouting range, even with the best Shipyard`);
+    }
     checkGoods(`${sky.island.id} landing kit`, sky.landingKit);
     checkGoods(`${sky.island.id} sail cost`, sky.sailCost);
     // Sails are paid for from the island's own stock, so it must be able to hold the price.

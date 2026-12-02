@@ -71,6 +71,7 @@ export {
   shipCapacity,
   shipyardLevel,
   scoutCost,
+  scoutReach,
   scoutSeconds,
   shipPrice,
   travelSeconds,

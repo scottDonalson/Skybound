@@ -40,8 +40,10 @@ describe('content', () => {
     const everywhere = new Set(islands.flatMap(i => [...nodesOf(i.tiles)]));
     expect([...everywhere].sort()).toEqual(['amberGrove', 'fertileSoil', 'mistMeadow', 'oreVein', 'terrace']);
     // Every special ground but soil is on exactly one island.
+    // Farhaven, the last island, has some of everything.
+    const near = islands.filter(i => i.id !== 'farhaven');
     for (const node of ['amberGrove', 'mistMeadow', 'oreVein', 'terrace']) {
-      expect(islands.filter(i => nodesOf(i.tiles).has(node))).toHaveLength(1);
+      expect(near.filter(i => nodesOf(i.tiles).has(node))).toHaveLength(1);
     }
   });
 

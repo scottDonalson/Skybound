@@ -61,6 +61,8 @@ export interface WorldRules {
    */
   shipyardCapacity: number[];
   shipyardTime: number[];
+  /** How much further a scout can look with the best Shipyard, by its level. */
+  shipyardRange: number[];
 }
 
 export interface MilestoneReward {
@@ -293,6 +295,13 @@ function yardFactor(table: number[], level: number): number {
   return level <= 0 ? 1 : table[Math.min(level, table.length) - 1] ?? 1;
 }
 
+/** How far a scout can be sent: further with a Shipyard. */
+export function scoutReach(def: WorldDef, world: World): number {
+  const level = shipyardLevel(def, world);
+  const bonus = level <= 0 ? 0 : def.rules.shipyardRange[Math.min(level, def.rules.shipyardRange.length) - 1] ?? 0;
+  return def.rules.maxScoutRange + bonus;
+}
+
 /** What one ship carries, with the best Shipyard's improvements. */
 export function shipCapacity(def: WorldDef, world: World): number {
   return Math.floor(def.rules.shipCapacity * yardFactor(def.rules.shipyardCapacity, shipyardLevel(def, world)));
@@ -444,7 +453,7 @@ export function applyWorldAction(def: WorldDef, world: World, action: WorldActio
       if (!ship) return fail('no-such-ship');
       if (ship.task.kind !== 'idle') return fail('ship-busy');
       if (!def.sectors.includes(action.sector)) return fail('bad-sector');
-      if (!Number.isInteger(action.range) || action.range < 1 || action.range > def.rules.maxScoutRange) {
+      if (!Number.isInteger(action.range) || action.range < 1 || action.range > scoutReach(def, world)) {
         return fail('bad-range');
       }
       const home = world.islands[ship.home];
@@ -788,6 +797,8 @@ export interface WorldView {
   milestones: { id: string; tier: number; count: number; reached: boolean; claimed: boolean; reward: MilestoneReward }[];
   /** What one ship carries now. */
   shipCapacity: number;
+  /** How far a scout can be sent now. */
+  scoutReach: number;
   shipPrice: Goods;
   /** Islands with a Skydock, where a ship can be built. */
   docks: string[];
@@ -835,6 +846,7 @@ export function deriveWorld(def: WorldDef, world: World): WorldView {
       reward: m.reward ?? {},
     })),
     shipCapacity: shipCapacity(def, world),
+    scoutReach: scoutReach(def, world),
     shipPrice: shipPrice(def, world),
     docks,
     sightings: world.sighted.map(id => {

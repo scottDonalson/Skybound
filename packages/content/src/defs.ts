@@ -55,19 +55,21 @@ export const defs: GameDefs = {
         promotionCost: { driftwood: 150, berries: 40 },
       },
       {
-        // Shipbuilders and navigators. They eat Flatbread, not Berries, will not
-        // live without lantern light, and only settle on a home made of three
-        // islands or more: this is what joining islands is for.
+        // Shipbuilders and navigators. They will not live without lantern light,
+        // and only settle on a home made of two islands or more: this is what
+        // joining islands is for. A few make do on Berries; a real community of
+        // them expects Flatbread as well.
         id: 'windwrights',
         name: 'Windwrights',
         needs: [
           { good: 'water', perMinute: 2 },
-          { good: 'bread', perMinute: 1 },
+          { good: 'berries', perMinute: 1 },
           { good: 'cloth', perMinute: 1 },
           { good: 'lamps', perMinute: 0.25 },
+          { good: 'bread', perMinute: 1, from: 20 },
         ],
         promotionCost: { driftwood: 400, cloth: 60, tools: 20 },
-        minLand: 140,
+        minLand: 90,
       },
     ],
     arrivalSeconds: 15,

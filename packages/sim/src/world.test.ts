@@ -129,6 +129,7 @@ const def: WorldDef = {
     shipBuildSeconds: 0,
     shipyardCapacity: [2, 3],
     shipyardTime: [0.5, 0.25],
+    shipyardRange: [1, 1],
     sailSeconds: 100,
   },
   milestones: [{ id: 'first', tier: 0, count: 4, reward: { goods: { ore: 500 }, crews: 1 } }],
@@ -605,6 +606,11 @@ describe('a Shipyard', () => {
     world = act(world, onHome({ type: 'build', building: 'yard', x: 2, y: 1 }));
     world = act(world, onHome({ type: 'merge', sourceId: 3, targetId: 2 }));
     expect(deriveWorld(def, world).shipCapacity).toBe(60);
+    // And scouts can be sent one step further than before.
+    expect(deriveWorld(def, world).scoutReach).toBe(4);
+    const ship = world.ships[0]!.id;
+    world = act(stock(act(world, { type: 'recall', shipId: ship }), 'home', { water: 100 }), { type: 'scout', shipId: ship, sector: 'north', range: 4 });
+    expect(errorOf(twoIslands(), { type: 'scout', shipId: 1, sector: 'north', range: 4 })).toBe('bad-range');
   });
 });
 
@@ -622,5 +628,29 @@ describe('too few workers', () => {
     expect(view.output[2]).toBeCloseTo(30);
     expect(view.output[3]).toBeCloseTo(30);
     expect(view.bottleneck).toContain('Food and water come first, so everything else runs at 50%');
+  });
+});
+
+describe('needs that come with numbers', () => {
+  it('begin only once that many of the tier live on the island', () => {
+    const tiers = def.defs.rules.tiers.map((t, i) =>
+      i === 0 ? { ...t, needs: [...t.needs, { good: 'ore', perMinute: 6, from: 6 }] } : t
+    );
+    const picky: WorldDef = { ...def, defs: { ...def.defs, rules: { ...def.defs.rules, tiers } } };
+    let world = stock(createWorld(picky, 1), 'home', { driftwood: 100, water: 100 });
+    const go = (action: WorldAction) => {
+      const result = applyWorldAction(picky, world, action);
+      if (!result.ok) throw new Error(result.error);
+      world = result.world;
+    };
+    go(onHome({ type: 'build', building: 'dwelling', x: 0, y: 0 }));
+    world = advanceWorld(picky, world, 60, { viewing: 'home' });
+    // Four Drifters: nobody asks for ore, and they are content without it.
+    expect(deriveWorld(picky, world).islands.home!.tiers[0]).toMatchObject({ count: 4, unmet: [] });
+    expect(world.islands.home!.satisfaction[0]).toBe(1);
+    go(onHome({ type: 'build', building: 'dwelling', x: 1, y: 0 }));
+    world = stock(advanceWorld(picky, world, 60), 'home', { water: 100 });
+    // Six or more, and they do. (Unwatched, so nobody has left over it yet.)
+    expect(deriveWorld(picky, world).islands.home!.tiers[0]!.unmet).toEqual(['ore']);
   });
 });
