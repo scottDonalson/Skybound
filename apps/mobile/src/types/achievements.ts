@@ -139,7 +139,7 @@ const ACHIEVEMENT_DEFS = {
   masterMerger: {
     id: 'masterMerger',
     name: 'Master Merger',
-    description: 'Merge buildings to create a level 5 building',
+    description: 'Merge buildings to create a level 4 building',
     icon: '⚡',
     category: 'buildings' as AchievementCategory,
     reward: { type: 'essence' as const, amount: 5 },
@@ -486,7 +486,7 @@ export const ACHIEVEMENT_TARGETS: Partial<Record<AchievementId, number>> = {
   architect: 50,
   fullSet: 10, // 10 building types (includes farm)
   merger: 3, // level 3
-  masterMerger: 5, // level 5
+  masterMerger: 4, // max building level
   efficientFeeder: 5, // 5 dwellings fed
   // Citizens
   firstCitizen: 1,
@@ -496,7 +496,7 @@ export const ACHIEVEMENT_TARGETS: Partial<Record<AchievementId, number>> = {
   metropolis: 500,
   // Islands
   islandHopper: 2,
-  archipelago: 4,
+  archipelago: 3, // homestead + 2 unlockable islands
   firstFlight: 1,
   tradeMaster: 10,
   // Prestige

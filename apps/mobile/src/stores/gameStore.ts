@@ -303,6 +303,23 @@ interface GameStore {
   getArtifactBonus: (effectType: string) => number;
 }
 
+// Persistence can be paused so a long offline replay writes the save once, not once per tick
+const jsonStorage = createJSONStorage<any>(() => AsyncStorage)!;
+let persistPaused = false;
+const pausableStorage: typeof jsonStorage = {
+  getItem: name => jsonStorage.getItem(name),
+  setItem: (name, value) => {
+    if (persistPaused) return;
+    return jsonStorage.setItem(name, value);
+  },
+  removeItem: name => jsonStorage.removeItem(name),
+};
+
+// True while processOfflineProgress replays ticks. Clock-driven systems (weather,
+// airships, expeditions, trading) and achievement checks are skipped per tick and
+// run once after the replay instead.
+let replayingOffline = false;
+
 // Generate unique ID
 const generateId = () => `${Date.now()}-${Math.random().toString(36).substr(2, 9)}`;
 
@@ -564,7 +581,9 @@ export const useGameStore = create<GameStore>()(
         let citizenDelta = 0;
 
         // Process weather tick first
-        state.processWeatherTick();
+        if (!replayingOffline) {
+          state.processWeatherTick();
+        }
 
         // Get prestige multipliers
         const productionMult = state.getProductionMultiplier();
@@ -690,32 +709,34 @@ export const useGameStore = create<GameStore>()(
         if (Object.keys(resourceDelta).length > 0) {
           state.updateResources(resourceDelta);
 
-          // Track positive resource gains in stats
+          // Track positive resource gains in stats. Read stats fresh: the weather
+          // tick above may have updated them since `state` was captured.
+          const currentStats = get().stats;
           const statsDelta: Partial<GameStats> = {};
           if (resourceDelta.cloudWisps && resourceDelta.cloudWisps > 0) {
-            statsDelta.totalWispsCollected = state.stats.totalWispsCollected + resourceDelta.cloudWisps;
+            statsDelta.totalWispsCollected = currentStats.totalWispsCollected + resourceDelta.cloudWisps;
           }
           if (resourceDelta.freshWater && resourceDelta.freshWater > 0) {
-            statsDelta.totalWaterCollected = state.stats.totalWaterCollected + resourceDelta.freshWater;
+            statsDelta.totalWaterCollected = currentStats.totalWaterCollected + resourceDelta.freshWater;
           }
           if (resourceDelta.skyOre && resourceDelta.skyOre > 0) {
-            statsDelta.totalOreCollected = state.stats.totalOreCollected + resourceDelta.skyOre;
+            statsDelta.totalOreCollected = currentStats.totalOreCollected + resourceDelta.skyOre;
           }
           if (resourceDelta.metalIngots && resourceDelta.metalIngots > 0) {
-            statsDelta.totalIngotsCollected = state.stats.totalIngotsCollected + resourceDelta.metalIngots;
+            statsDelta.totalIngotsCollected = currentStats.totalIngotsCollected + resourceDelta.metalIngots;
           }
           if (resourceDelta.cloudCotton && resourceDelta.cloudCotton > 0) {
-            statsDelta.totalCottonCollected = state.stats.totalCottonCollected + resourceDelta.cloudCotton;
+            statsDelta.totalCottonCollected = currentStats.totalCottonCollected + resourceDelta.cloudCotton;
           }
           if (resourceDelta.cloth && resourceDelta.cloth > 0) {
-            statsDelta.totalClothCollected = state.stats.totalClothCollected + resourceDelta.cloth;
+            statsDelta.totalClothCollected = currentStats.totalClothCollected + resourceDelta.cloth;
           }
           if (resourceDelta.skyBerries && resourceDelta.skyBerries > 0) {
-            statsDelta.totalBerriesCollected = state.stats.totalBerriesCollected + resourceDelta.skyBerries;
+            statsDelta.totalBerriesCollected = currentStats.totalBerriesCollected + resourceDelta.skyBerries;
           }
 
           if (Object.keys(statsDelta).length > 0) {
-            set({ stats: { ...state.stats, ...statsDelta } });
+            set({ stats: { ...currentStats, ...statsDelta } });
           }
 
           // V0.7: Update quest progress for resource collection
@@ -740,6 +761,8 @@ export const useGameStore = create<GameStore>()(
           // V0.7: Update quest progress for citizens
           state.updateQuestProgress('reachCitizens', citizenDelta);
         }
+
+        if (replayingOffline) return;
 
         state.processAirshipTick();
         // V0.9: Process expedition tick
@@ -773,11 +796,24 @@ export const useGameStore = create<GameStore>()(
         const remainingAirships = state.airships.filter(a => a.arrivalTime > now);
         set({ airships: remainingAirships });
 
-        for (let i = 0; i < Math.min(ticksToProcess, 10000); i++) {
-          state.processTick();
+        // Replay every missed tick (elapsed is already capped at MAX_OFFLINE_MS)
+        persistPaused = true;
+        replayingOffline = true;
+        try {
+          for (let i = 0; i < ticksToProcess; i++) {
+            state.processTick();
+          }
+        } finally {
+          replayingOffline = false;
+          persistPaused = false;
         }
 
+        // Catch the clock-driven systems up once, then save
+        state.processWeatherTick();
+        state.processExpeditionTick();
+        state.processTradingTick();
         set({ lastTickTime: now });
+        get().checkAchievements();
       },
 
       canAfford: (cost: Partial<Resources>) => {
@@ -1140,7 +1176,7 @@ export const useGameStore = create<GameStore>()(
         check('builder', stats.totalBuildingsBuilt >= 10);
         check('architect', stats.totalBuildingsBuilt >= 50);
         check('merger', stats.maxBuildingLevel >= 3);
-        check('masterMerger', stats.maxBuildingLevel >= 5);
+        check('masterMerger', stats.maxBuildingLevel >= MAX_BUILDING_LEVEL);
 
         // V0.4: Check efficientFeeder - farms feeding at least 5 dwellings
         const checkFarms = buildings.filter(b => b.type === 'farm' && b.isProducing);
@@ -1170,7 +1206,7 @@ export const useGameStore = create<GameStore>()(
 
         // Island achievements
         check('islandHopper', islands.length >= 2);
-        check('archipelago', islands.length >= 4); // All islands
+        check('archipelago', islands.length >= DEFAULT_ISLANDS.length + UNLOCKABLE_ISLANDS.length); // All islands
         check('firstFlight', stats.totalAirshipDeliveries >= 1);
         check('tradeMaster', stats.totalAirshipDeliveries >= 10);
 
@@ -1970,43 +2006,43 @@ export const useGameStore = create<GameStore>()(
 
         // Check if current merchant has expired
         if (state.trading.currentMerchant && now >= state.trading.currentMerchant.expiresAt) {
-          set({
+          set(s => ({
             trading: {
-              ...state.trading,
+              ...s.trading,
               currentMerchant: null,
             },
-          });
+          }));
         }
 
         // Check if merchant should spawn
         if (shouldSpawnMerchant(state.trading.lastMerchantTime, state.trading.currentMerchant)) {
           const newMerchant = generateMerchant();
 
-          set({
+          set(s => ({
             trading: {
-              ...state.trading,
+              ...s.trading,
               currentMerchant: newMerchant,
               lastMerchantTime: now,
             },
             merchantNotification: newMerchant,
             stats: {
-              ...state.stats,
-              merchantsVisited: state.stats.merchantsVisited + 1,
+              ...s.stats,
+              merchantsVisited: s.stats.merchantsVisited + 1,
             },
-          });
+          }));
         }
 
         // Check if rates should update
         if (shouldUpdateRates(state.trading.lastRateUpdate)) {
           const newFluctuations = generateRateFluctuations();
 
-          set({
+          set(s => ({
             trading: {
-              ...state.trading,
+              ...s.trading,
               rateFluctuation: newFluctuations,
               lastRateUpdate: now,
             },
-          });
+          }));
         }
       },
 
@@ -2268,7 +2304,7 @@ export const useGameStore = create<GameStore>()(
     }),
     {
       name: 'skybound-game-storage-v9',
-      storage: createJSONStorage(() => AsyncStorage),
+      storage: pausableStorage,
       partialize: (state) => ({
         buildings: state.buildings,
         resources: state.resources,
