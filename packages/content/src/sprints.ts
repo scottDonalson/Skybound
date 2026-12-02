@@ -5,8 +5,9 @@ import { islandFromMaps, type IslandSource } from './islandMap';
  * Sprints: 24-hour runs on an island of their own. Adding one is a matter of
  * adding an entry here: an island, a twist, what the ship wants, and a track.
  *
- * `par` is roughly what the Sprint bot scores playing the whole day without a
- * break (`npm run balance:sprint`). The track is laid out as shares of par, so
+ * The number given to `track` is par: roughly what the Sprint bot scores playing
+ * the whole day without a break (`npm run balance:sprint`). On 2026-12-02 that
+ * was 420,000 for Gale Season, 1,435,000 for Iron Rush and 432,000 for Loom Fair. The track is laid out as shares of par, so
  * someone who plays a few good sessions gets most of the way and only a
  * committed day finishes it.
  */
@@ -92,8 +93,7 @@ export const sprints: SprintTemplate[] = [
     }),
     output: { driftNet: 2 },
     weights: { berries: 6 },
-    // The bot cannot play this one: it never builds a surplus of Berries. A guess.
-    track: track(150000),
+    track: track(400000),
     durationSeconds: DAY,
   },
   {
@@ -124,7 +124,7 @@ export const sprints: SprintTemplate[] = [
     }),
     output: { oreCollector: 2, smelter: 1.5 },
     weights: { ore: 1, ingots: 12, tools: 45 },
-    track: track(800000),
+    track: track(1400000),
     durationSeconds: DAY,
   },
   {
@@ -155,7 +155,7 @@ export const sprints: SprintTemplate[] = [
     }),
     output: { cottonField: 2 },
     weights: { berries: 2, cloth: 16 },
-    track: track(80000),
+    track: track(420000),
     durationSeconds: DAY,
   },
 ];

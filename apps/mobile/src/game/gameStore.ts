@@ -73,7 +73,12 @@ interface Saved {
   /** The Sprint in progress or just finished, if any, and how many have been played. */
   sprint: SprintSave | null;
   sprintsPlayed: number;
+  /** Wall-clock time, in ms, from which the next Sprint can be started. */
+  sprintReadyAt: number;
 }
+
+/** A new Sprint opens this long after the last one was started: two a week. */
+export const SPRINT_EVERY_MS = 3.5 * 24 * 60 * 60 * 1000;
 
 /**
  * A Sprint runs on the device's clock: it ends 24 hours after it starts,
@@ -86,6 +91,12 @@ export interface SprintSave {
   endsWall: number;
   /** Wall-clock time, in ms, the Sprint's island has been advanced up to. */
   simulatedTo: number;
+  /**
+   * The latest wall-clock time seen while this Sprint ran. The deadline is
+   * judged against this, so setting the phone's clock back buys no time.
+   * (Setting it forward only ends the Sprint early. A server is the real fix.)
+   */
+  latestWall: number;
   over: boolean;
 }
 
@@ -121,6 +132,8 @@ interface GameState extends Saved {
   sprintAct: (action: SprintAction) => SprintError | 'sprint-over' | null;
   /** Take every reward reached and put the finished Sprint away. */
   closeSprint: () => void;
+  /** Testing aid: let the next Sprint be started now. */
+  debugSprintReady: () => void;
   /** Testing aid: jump forward as if the app had been closed. */
   debugSkip: (seconds: number) => void;
   /** Testing aid: fill the storage of the island on screen. */
@@ -222,17 +235,28 @@ function stillViewing(world: World, viewing: string): string {
   return world.islands[viewing] ? viewing : worldDef.home.id;
 }
 
-const fresh: Saved = { world: null, lastWall: 0, viewing: worldDef.home.id, guide: true, sprint: null, sprintsPlayed: 0 };
+const fresh: Saved = {
+  world: null,
+  lastWall: 0,
+  viewing: worldDef.home.id,
+  guide: true,
+  sprint: null,
+  sprintsPlayed: 0,
+  sprintReadyAt: 0,
+};
 
 /** Bring a Sprint's island up to `now`, or to the end of the Sprint if that came first. */
-function runSprint(save: SprintSave | null, now: number, foreground: boolean, cap: number): SprintSave | null {
+function runSprint(save: SprintSave | null, wall: number, foreground: boolean, cap: number): SprintSave | null {
   if (!save || save.over) return save;
+  // Time only ever moves forward for a Sprint, whatever the phone's clock says.
+  const now = Math.max(wall, save.latestWall ?? save.simulatedTo);
   const until = Math.min(now, save.endsWall);
-  const seconds = Math.min(cap, Math.floor((until - save.simulatedTo) / 1000));
+  const seconds = Math.min(cap, Math.max(0, Math.floor((until - save.simulatedTo) / 1000)));
   const over = now >= save.endsWall;
-  if (seconds < 1) return over ? { ...save, over: true } : save;
+  if (seconds < 1) return { ...save, latestWall: now, over };
   return {
     ...save,
+    latestWall: now,
     sprint: advanceSprint(worldDef.defs, sprintTemplate(save), save.sprint, seconds, foreground),
     // Time away past the cap is lost, not owed.
     simulatedTo: foreground ? save.simulatedTo + seconds * 1000 : until,
@@ -331,8 +355,8 @@ export const useGame = create<GameState>()(
       setScreen: screen => set({ screen: screen === 'sprint' && !get().sprint ? 'world' : screen }),
 
       startSprint: now => {
-        const { sprint, sprintsPlayed } = get();
-        if (sprint) return;
+        const { sprint, sprintsPlayed, sprintReadyAt } = get();
+        if (sprint || now < (sprintReadyAt ?? 0)) return;
         const template = nextSprint(sprintsPlayed);
         set({
           sprint: {
@@ -340,6 +364,7 @@ export const useGame = create<GameState>()(
             startedWall: now,
             endsWall: now + template.durationSeconds * 1000,
             simulatedTo: now,
+            latestWall: now,
             over: false,
           },
           screen: 'sprint',
@@ -368,8 +393,16 @@ export const useGame = create<GameState>()(
         template.track.forEach((step, index) => {
           if (world && save.sprint.score >= step.score && !save.sprint.claimed.includes(index)) world = payInto(world, step);
         });
-        set({ world, sprint: null, sprintsPlayed: sprintsPlayed + 1, screen: 'world' });
+        set({
+          world,
+          sprint: null,
+          sprintsPlayed: sprintsPlayed + 1,
+          sprintReadyAt: save.startedWall + SPRINT_EVERY_MS,
+          screen: 'world',
+        });
       },
+
+      debugSprintReady: () => set({ sprintReadyAt: 0 }),
 
       debugFill: () => {
         const { world, viewing } = get();
@@ -406,6 +439,7 @@ export const useGame = create<GameState>()(
           summary: null,
           sprint: null,
           sprintsPlayed: 0,
+          sprintReadyAt: 0,
           screen: 'world',
         }),
 
@@ -433,6 +467,7 @@ export const useGame = create<GameState>()(
         guide: state.guide,
         sprint: state.sprint,
         sprintsPlayed: state.sprintsPlayed,
+        sprintReadyAt: state.sprintReadyAt,
       }),
       // Older saves start over, except the one version that only differs in names.
       migrate: (saved, version) => {

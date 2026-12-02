@@ -129,9 +129,10 @@ The owner dropped the week-of-play requirement on 2026-12-02 and moved on to M3.
 - [x] Three templates defined as data in `packages/content/src/sprints.ts`: Gale Season, Iron Rush, Loom Fair. They come round in order.
 - [x] A Sprint bot (`npm run balance:sprint`) that plays each for the full day, used to set each track.
 - [ ] Nothing here has been seen on a phone.
-- [ ] Track lengths are rough. The bot plays Iron Rush and Loom Fair; it cannot play Gale Season (it never builds a surplus of Berries), so that track is a guess.
-- [ ] A Sprint can be started whenever none is running. There is no schedule yet ("one or two a week").
-- [ ] The device clock can be changed by the player. That is acceptable for solo play and is what the server is for in M6.
+- [x] Tracks set from the bot's day-long score on all three (about 420,000, 1,435,000 and 432,000). The top step is roughly what the bot reaches; a person should get most of the way.
+- [x] A schedule: a new Sprint opens three and a half days after the last one was started, so two a week.
+- [x] Winding the phone's clock back buys no time in a Sprint. Winding it forward still opens the next one early; only a server (M6) stops that.
+- [ ] Whether the last hour feels tense, which is the exit test, can only be judged by playing one.
 
 **Exit test:** the owner plays three Sprints and the last hour of each feels tense. A new template can be added by editing data only.
 

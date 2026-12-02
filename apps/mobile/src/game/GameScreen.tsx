@@ -51,6 +51,7 @@ export const GameScreen: React.FC = () => {
   const sprintSave = useGame(s => s.sprint);
   const screen = useGame(s => s.screen);
   const sprintsPlayed = useGame(s => s.sprintsPlayed);
+  const sprintReadyAt = useGame(s => s.sprintReadyAt) ?? 0;
   const lastWall = useGame(s => s.lastWall);
   const [sprintOpen, setSprintOpen] = useState(false);
 
@@ -199,7 +200,11 @@ export const GameScreen: React.FC = () => {
 
   const held = Object.keys(world.islands);
   const upcoming = nextSprint(sprintsPlayed);
-  const sprintLeft = sprintSave ? Math.max(0, Math.floor((sprintSave.endsWall - lastWall) / 1000)) : 0;
+  const sprintLeft = sprintSave
+    ? Math.max(0, Math.floor((sprintSave.endsWall - Math.max(lastWall, sprintSave.latestWall ?? 0)) / 1000))
+    : 0;
+  // Until the next Sprint opens.
+  const sprintWait = Math.max(0, Math.floor((sprintReadyAt - lastWall) / 1000));
   const busyShips = world.ships.filter(s => s.task.kind !== 'idle').length;
 
   return (
@@ -231,7 +236,7 @@ export const GameScreen: React.FC = () => {
           onPress={() => (sprintSave ? useGame.getState().setScreen('sprint') : setSprintOpen(true))}
         >
           <Text style={styles.sprintButtonText}>
-            ⏱ {sprintSave ? (sprintSave.over || sprintLeft <= 0 ? 'Done •' : formatDuration(sprintLeft)) : 'Sprint'}
+            ⏱ {sprintSave ? (sprintSave.over || sprintLeft <= 0 ? 'Done •' : formatDuration(sprintLeft)) : sprintWait > 0 ? 'Sprint' : 'Sprint •'}
           </Text>
         </TouchableOpacity>
         <TouchableOpacity style={styles.peopleButton} onPress={() => setPeopleOpen(true)}>
@@ -336,18 +341,22 @@ export const GameScreen: React.FC = () => {
             <Text style={styles.cardNote}>
               The clock keeps running while the game is closed, and your world carries on as usual alongside it.
             </Text>
-            <TouchableOpacity
-              style={styles.cardButton}
-              onPress={() => {
-                setSprintOpen(false);
-                setSelected(null);
-                useGame.getState().startSprint(Date.now());
-              }}
-            >
-              <Text style={styles.cardButtonText}>Start the clock</Text>
-            </TouchableOpacity>
+            {sprintWait > 0 ? (
+              <Text style={styles.cardLine}>It opens in {formatDuration(Math.ceil(sprintWait / 60) * 60)}. A new Sprint opens twice a week.</Text>
+            ) : (
+              <TouchableOpacity
+                style={styles.cardButton}
+                onPress={() => {
+                  setSprintOpen(false);
+                  setSelected(null);
+                  useGame.getState().startSprint(Date.now());
+                }}
+              >
+                <Text style={styles.cardButtonText}>Start the clock</Text>
+              </TouchableOpacity>
+            )}
             <TouchableOpacity style={[styles.cardButton, styles.cardButtonQuiet]} onPress={() => setSprintOpen(false)}>
-              <Text style={styles.cardButtonText}>Not now</Text>
+              <Text style={styles.cardButtonText}>{sprintWait > 0 ? 'Close' : 'Not now'}</Text>
             </TouchableOpacity>
           </View>
         </View>
@@ -441,6 +450,7 @@ export const GameScreen: React.FC = () => {
               { label: 'Fill this island’s storage', run: () => useGame.getState().debugFill() },
               { label: 'Rig this island’s Keelstone', run: () => useGame.getState().debugRig() },
               ...(world.sailing ? [{ label: 'Bring the sailing island in now', run: () => useGame.getState().debugLandfall() }] : []),
+              ...(sprintWait > 0 ? [{ label: 'Open the next Sprint now', run: () => useGame.getState().debugSprintReady() }] : []),
               { label: guideOn ? 'Hide the guide' : 'Show the guide', run: () => useGame.getState().setGuide(!guideOn) },
             ].map(option => (
               <TouchableOpacity

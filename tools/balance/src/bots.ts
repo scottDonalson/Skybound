@@ -501,7 +501,15 @@ export function decideForTrace(ctx: Ctx, run: Run, view: View, policy: Policy): 
  * `hold` is never spent: the island is played as if it did not have it. `want`
  * is what the island should try to make more of, on top of its own plans.
  */
-export function decideHolding(ctx: Ctx, run: Run, policy: Policy, hold: Goods, want: Goods = {}): Action | null {
+export function decideHolding(
+  ctx: Ctx,
+  run: Run,
+  policy: Policy,
+  hold: Goods,
+  want: Goods = {},
+  /** House and raise people for their own sake. Off for a Sprint, where people are only a means. */
+  growPeople = true
+): Action | null {
   const goods: Record<string, number> = { ...run.goods };
   const wanted: Record<string, number> = { ...want };
   for (const good in hold) {
@@ -511,7 +519,7 @@ export function decideHolding(ctx: Ctx, run: Run, policy: Policy, hold: Goods, w
     if (kept > have) wanted[good] = (wanted[good] ?? 0) + (kept - have);
   }
   const held: Run = { ...run, goods };
-  return decide(ctx, held, derive(ctx, held), policy, wanted, true);
+  return decide(ctx, held, derive(ctx, held), policy, wanted, growPeople);
 }
 
 function decide(ctx: Ctx, run: Run, view: View, policy: Policy, want: Goods = {}, growPeople = false): Action | null {

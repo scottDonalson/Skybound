@@ -24,7 +24,7 @@ export function SprintScreen({ save, template, now }: { save: SprintSave; templa
   const [topDown, setTopDown] = useState(false);
   const [note, setNote] = useState<string | null>(null);
   const shipTile = keelIndex(template.island);
-  const left = Math.max(0, Math.floor((save.endsWall - now) / 1000));
+  const left = Math.max(0, Math.floor((save.endsWall - Math.max(now, save.latestWall ?? 0)) / 1000));
   const over = save.over || left <= 0;
 
   const say = useCallback((text: string) => {

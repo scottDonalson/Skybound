@@ -28,7 +28,8 @@ for (const template of sprints) {
   let sprint: Sprint = createSprint(defs, template, 1);
   const scores: Record<number, number> = {};
   const want: Record<string, number> = {};
-  for (const good in template.weights) want[good] = 200;
+  // Always short of what the ship pays for, so the island keeps building toward it.
+  for (const good in template.weights) want[good] = 100000;
 
   for (let time = 0; time < template.durationSeconds; time += THINK) {
     const closing = template.durationSeconds - time <= 300;
@@ -45,7 +46,7 @@ for (const template of sprints) {
       }
     }
     for (let guard = 0; guard < 20; guard++) {
-      const action = decideHolding(ctx, sprint.run, policy, {}, want);
+      const action = decideHolding(ctx, sprint.run, policy, {}, want, false);
       if (!action) break;
       const result = applySprintAction(defs, template, sprint, { type: 'island', action });
       if (!result.ok) break;
