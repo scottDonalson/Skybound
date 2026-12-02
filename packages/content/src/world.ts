@@ -81,6 +81,15 @@ export const world: WorldDef = {
     shipyardCapacity: [1.5, 2, 2.5, 3],
     shipyardTime: [0.85, 0.7, 0.6, 0.5],
     shipyardRange: [1, 1, 1, 1],
+    // A passing ship every three hours, waiting eight (as long as islands work
+    // unattended), two at most. So someone who opens the game twice a day
+    // always finds two waiting.
+    traderIntervalSeconds: 3 * 60 * 60,
+    traderStaySeconds: 8 * 60 * 60,
+    traderMax: 2,
+    traderMinutes: 40,
+    traderMinimum: 40,
+    traderProfit: 1.5,
     // An island is slow: eight hours for each unit of distance.
     sailSeconds: 8 * 60 * 60,
   },

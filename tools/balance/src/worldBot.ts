@@ -352,6 +352,11 @@ export function runWorldBot(
 
     // --- Rewards, and a Shipyard once there is anyone to work in it -----------
     for (const m of view.milestones) if (m.reached && !m.claimed) act({ type: 'claim', milestoneId: m.id });
+    // Serve a passing ship when home has plenty of what it wants.
+    for (const t of view.traders) {
+      const share = (world.islands[home]!.goods[t.good] ?? 0) / Math.max(1, homeView.caps[t.good] ?? 1);
+      if (t.canGive >= t.amount - t.delivered && share > 0.6 && act({ type: 'supply', traderId: t.id })) mark('first trader served');
+    }
     if (yardDef && (homeView.tiers[yardDef.workforceTier ?? 0]?.count ?? 0) > 0) {
       const now = world.islands[home]!;
       if (!now.buildings.some(b => b.type === yardDef.id)) {

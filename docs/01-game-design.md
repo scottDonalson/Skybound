@@ -175,6 +175,16 @@ Why both ships and joining: ships are how you reach and feed an island you do no
 
 Not designed yet: whether higher tiers of citizen should need a home of a certain size; whether very distant islands can be moved at all.
 
+### Passing ships
+
+Traders drift past home every few hours and wait most of a day. Each asks for a delivery of something you make, sized to how much of it all your islands turn out, and pays half as much again in whatever home is shortest of.
+
+- They only ever pay in goods your islands could make. A trader turns a surplus into a shortage filled; it is never a way round going to find new ground.
+- Deliveries come from home's stock and can be made a part at a time.
+- Two wait at most. One you have no use for can be sent away to make room.
+
+This is the daily reason to come back once the chains are built, and it keeps working however large the world gets, because orders grow with production. There is no reset anywhere in the game: the world and the people in it are kept.
+
 ## 11. Expeditions
 
 A temporary island, the same for everyone, lasting about three days: an island on a faster path passing close before it drifts out of reach. Everyone starts from zero. Players are grouped into brackets and ranked by goods delivered. This is the only race in the game. Full detail is in `04-events-and-monetization.md`.

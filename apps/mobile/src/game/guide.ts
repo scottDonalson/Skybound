@@ -76,7 +76,15 @@ export function suggest(def: WorldDef, world: World, worldView: WorldView, viewi
   const dock = named(ctx, 'dock');
 
   if (worldView.milestones.some(m => m.reached && !m.claimed)) {
-    return { key: 'claim', text: 'Your people have reached a milestone. Open World (top right) and claim what it pays.' };
+    return { key: 'claim', text: 'Your people have reached a milestone. Tap 👥 at the top and claim what it pays.' };
+  }
+
+  const ready = worldView.traders.find(t => t.canGive >= t.amount - t.delivered);
+  if (ready) {
+    return {
+      key: `trader:${ready.id}`,
+      text: `A passing ship wants ${ready.amount} ${goodName(ctx, ready.good)}, and you have it. Open World to deliver: it pays more than that is worth.`,
+    };
   }
 
   // --- On any island: people first -----------------------------------------

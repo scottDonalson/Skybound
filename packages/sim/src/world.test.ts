@@ -130,6 +130,12 @@ const def: WorldDef = {
     shipyardCapacity: [2, 3],
     shipyardTime: [0.5, 0.25],
     shipyardRange: [1, 1],
+    traderIntervalSeconds: 0,
+    traderStaySeconds: 100,
+    traderMax: 2,
+    traderMinutes: 1,
+    traderMinimum: 10,
+    traderProfit: 1.5,
     sailSeconds: 100,
   },
   milestones: [{ id: 'first', tier: 0, count: 4, reward: { goods: { ore: 500 }, crews: 1 } }],
@@ -652,5 +658,84 @@ describe('needs that come with numbers', () => {
     world = stock(advanceWorld(picky, world, 60), 'home', { water: 100 });
     // Six or more, and they do. (Unwatched, so nobody has left over it yet.)
     expect(deriveWorld(picky, world).islands.home!.tiers[0]!.unmet).toEqual(['ore']);
+  });
+});
+
+describe('passing ships', () => {
+  const trading: WorldDef = { ...def, rules: { ...def.rules, traderIntervalSeconds: 50 } };
+  const run = (world: World, action: WorldAction): World => {
+    const result = applyWorldAction(trading, world, action);
+    if (!result.ok) throw new Error(`${action.type} failed: ${result.error}`);
+    return result.world;
+  };
+  /** Home making driftwood (60 a minute) and water (60 a minute), and nothing else. */
+  function making(): World {
+    let world = stock(createWorld(trading, 1), 'home', { driftwood: 100 });
+    world = run(world, onHome({ type: 'build', building: 'collector', x: 0, y: 0 }));
+    return run(world, onHome({ type: 'build', building: 'well', x: 1, y: 0 }));
+  }
+
+  it('turn up on a timer, ask for something you make, and pay in something else you could make', () => {
+    let world = advanceWorld(trading, making(), 49);
+    expect(world.traders).toEqual([]);
+    world = advanceWorld(trading, world, 1);
+    expect(world.traders).toHaveLength(1);
+    const trader = world.traders[0]!;
+    expect(['driftwood', 'water']).toContain(trader.good);
+    // About a minute of production: 60, give or take a quarter.
+    expect(trader.amount).toBeGreaterThanOrEqual(45);
+    expect(trader.amount).toBeLessThanOrEqual(75);
+    const [paid] = Object.keys(trader.pays);
+    expect(['driftwood', 'water']).toContain(paid);
+    expect(paid).not.toBe(trader.good);
+    // Never ore: home has no vein, so a trader is no way round finding one.
+    expect(trader.pays.ore).toBeUndefined();
+    // Worth half as much again as what it takes (driftwood is worth 1, water 2).
+    const worth = (bag: Record<string, number>) => (bag.driftwood ?? 0) + (bag.water ?? 0) * 2;
+    expect(worth(trader.pays as Record<string, number>) / worth({ [trader.good]: trader.amount })).toBeCloseTo(1.5, 1);
+    expect(trader.leavesAt).toBe(150);
+  });
+
+  it('take part deliveries from home and pay when the order is filled', () => {
+    let world = advanceWorld(trading, making(), 50);
+    const trader = world.traders[0]!;
+    const [paid] = Object.keys(trader.pays) as [string];
+    world = stock(world, 'home', { [trader.good]: 20, [paid]: 0 });
+    world = run(world, { type: 'supply', traderId: trader.id });
+    expect(world.traders[0]).toMatchObject({ delivered: 20 });
+    expect(world.islands.home!.goods[trader.good]).toBe(0);
+    expect(errorOf(world, { type: 'supply', traderId: trader.id })).toBe('nothing-to-deliver');
+    world = stock(world, 'home', { [trader.good]: 500, [paid]: 0 });
+    world = run(world, { type: 'supply', traderId: trader.id });
+    expect(world.traders).toEqual([]);
+    expect(world.islands.home!.goods[trader.good]).toBe(500 - (trader.amount - 20));
+    expect(world.islands.home!.goods[paid]).toBe(trader.pays[paid]);
+    expect(world.tradersServed).toBe(1);
+    expect(world.lastDeal).toMatchObject({ pays: trader.pays });
+    expect(errorOf(world, { type: 'supply', traderId: trader.id })).toBe('no-such-trader');
+  });
+
+  it('wait a while, then move on, and no more than two wait at once', () => {
+    let world = advanceWorld(trading, making(), 100);
+    expect(world.traders.map(t => t.id)).toEqual([1, 2]);
+    world = advanceWorld(trading, world, 49);
+    expect(world.traders.map(t => t.id)).toEqual([1, 2]);
+    // The first leaves at 150, which makes room for a third at the same moment.
+    world = advanceWorld(trading, world, 1);
+    expect(world.traders.map(t => t.id)).toEqual([2, 3]);
+    world = run(world, { type: 'dismiss', traderId: 2 });
+    expect(world.traders.map(t => t.id)).toEqual([3]);
+  });
+
+  it('are the same however time is sliced, and a save from before them picks them up', () => {
+    const start = making();
+    const whole = advanceWorld(trading, start, 400);
+    let stepped = start;
+    for (let i = 0; i < 400; i++) stepped = advanceWorld(trading, stepped, 1);
+    expect(stepped).toEqual(whole);
+
+    const { traders: _t, nextTraderAt: _n, nextTraderId: _i, tradersServed: _s, traderRng: _r, lastTraderAt: _a, lastDeal: _d, ...old } = start;
+    const revived = advanceWorld(trading, old as World, 60);
+    expect(revived.traders).toHaveLength(1);
   });
 });

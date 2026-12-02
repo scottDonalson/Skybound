@@ -131,6 +131,7 @@ export const ERROR_TEXT: Record<string, string> = {
   'no-such-milestone': 'No such milestone.',
   'not-reached': 'Not reached yet.',
   'already-claimed': 'Already claimed.',
+  'no-such-trader': 'That ship has moved on.',
   'needs-unmet': 'Meet their needs fully first.',
   'no-trading-post': 'Build a Mooring first.',
   'bad-trade': 'Nothing to trade: too little offered, or no room for what you would get.',

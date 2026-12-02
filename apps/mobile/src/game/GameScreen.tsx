@@ -21,6 +21,7 @@ import { GestureHandlerRootView } from 'react-native-gesture-handler';
 import { buildingAt, ctxOf, deriveWorld, type Action, type WorldAction } from '@skybound/sim';
 import { IslandMap } from './IslandMap';
 import { Hud, Panel } from './Panels';
+import { PeopleSheet } from './PeopleSheet';
 import { WorldSheet } from './WorldSheet';
 import { suggest } from './guide';
 import { flushSave, useGame, worldDef } from './gameStore';
@@ -52,6 +53,7 @@ export const GameScreen: React.FC = () => {
   const [toast, setToast] = useState<string | null>(null);
   const [menuOpen, setMenuOpen] = useState(false);
   const [worldOpen, setWorldOpen] = useState(false);
+  const [peopleOpen, setPeopleOpen] = useState(false);
   const [topDown, setTopDown] = useState(false);
   const toastTimer = useRef<ReturnType<typeof setTimeout> | null>(null);
 
@@ -120,7 +122,17 @@ export const GameScreen: React.FC = () => {
   );
 
   // Announce things that happen while the game is open.
-  const seen = useRef<{ find: number; lit: boolean; islands: number; scoutAt: number; joinAt: number } | null>(null);
+  const seen = useRef<{
+    find: number;
+    lit: boolean;
+    islands: number;
+    scoutAt: number;
+    joinAt: number;
+    traderAt: number;
+    dealAt: number;
+  } | null>(null);
+  const traderAt = world?.lastTraderAt ?? -1;
+  const dealAt = world?.lastDeal?.at ?? -1;
   const joinAt = world?.lastJoin?.at ?? -1;
   const findAt = run?.lastFind?.at ?? -1;
   const lit = run?.keelRiggedAt != null;
@@ -128,8 +140,16 @@ export const GameScreen: React.FC = () => {
   const scoutAt = world?.lastScout?.at ?? -1;
   useEffect(() => {
     const before = seen.current;
-    seen.current = { find: findAt, lit, islands: islandCount, scoutAt, joinAt };
+    seen.current = { find: findAt, lit, islands: islandCount, scoutAt, joinAt, traderAt, dealAt };
     if (!before || !world) return;
+    if (dealAt !== before.dealAt && world.lastDeal) {
+      say(`The trader paid ${formatGoods(world.lastDeal.pays)}.`);
+      return;
+    }
+    if (traderAt !== before.traderAt && traderAt >= 0) {
+      say('A passing ship has hove to off home. Open World to see what it wants.');
+      return;
+    }
     if (joinAt !== before.joinAt && world.lastJoin) {
       say(`${islandName(world.lastJoin.islandId)} has joined ${islandName(worldDef.home.id)}. It is all one island now.`);
     } else if (findAt !== before.find && run?.lastFind) say(`Cleared. Found ${formatGoods(run.lastFind.goods)}.`);
@@ -140,7 +160,7 @@ export const GameScreen: React.FC = () => {
     }
     // Only the values above decide when to speak.
     // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [findAt, lit, islandCount, scoutAt, joinAt]);
+  }, [findAt, lit, islandCount, scoutAt, joinAt, traderAt, dealAt]);
 
   const onDrop = useCallback(
     (buildingId: number, x: number, y: number) => {
@@ -195,10 +215,16 @@ export const GameScreen: React.FC = () => {
             </TouchableOpacity>
           ))}
         </ScrollView>
+        <TouchableOpacity style={styles.peopleButton} onPress={() => setPeopleOpen(true)}>
+          <Text style={styles.peopleButtonText}>
+            👥 {worldView.people.reduce((sum, p) => sum + p.count, 0)}
+            {worldView.milestones.some(m => m.reached && !m.claimed) ? ' •' : ''}
+          </Text>
+        </TouchableOpacity>
         <TouchableOpacity style={styles.worldButton} onPress={() => setWorldOpen(true)}>
           <Text style={styles.worldButtonText}>
             ⛵ World{world.ships.length > 0 ? ` ${busyShips}/${world.ships.length}` : ''}
-            {world.sighted.length > 0 || worldView.milestones.some(m => m.reached && !m.claimed) ? ' •' : ''}
+            {world.sighted.length > 0 || worldView.traders.length > 0 ? ' •' : ''}
           </Text>
         </TouchableOpacity>
       </View>
@@ -253,6 +279,20 @@ export const GameScreen: React.FC = () => {
       </View>
 
       <Panel ctx={ctx} run={run} view={view} tile={selected} act={act} close={() => setSelected(null)} />
+
+      <PeopleSheet
+        visible={peopleOpen}
+        onClose={() => setPeopleOpen(false)}
+        def={worldDef}
+        world={world}
+        view={worldView}
+        act={actWorld}
+        goTo={id => {
+          setPeopleOpen(false);
+          setSelected(null);
+          useGame.getState().view(id);
+        }}
+      />
 
       <WorldSheet
         visible={worldOpen}
@@ -310,6 +350,11 @@ export const GameScreen: React.FC = () => {
                 summary.joined.length === 0 &&
                 !summary.scout ? (
                   <Text style={styles.cardLine}>Nothing new: storage was full or production was stalled.</Text>
+                ) : null}
+                {worldView.traders.length > 0 ? (
+                  <Text style={styles.cardLine}>
+                    ⛵ {worldView.traders.length === 1 ? 'A passing ship is' : `${worldView.traders.length} passing ships are`} waiting to trade.
+                  </Text>
                 ) : null}
                 {view.bottleneck ? <Text style={styles.cardNote}>⚠ {view.bottleneck}</Text> : null}
               </>
@@ -390,6 +435,8 @@ const styles = StyleSheet.create({
   tabText: { color: '#FFFFFF', fontSize: 13, fontWeight: '600' },
   worldButton: { paddingHorizontal: 12, paddingVertical: 7, borderRadius: 8, backgroundColor: '#FFD166', marginLeft: 4 },
   worldButtonText: { color: '#1F2430', fontSize: 13, fontWeight: '800' },
+  peopleButton: { paddingHorizontal: 12, paddingVertical: 7, borderRadius: 8, backgroundColor: '#7BE0A1', marginLeft: 4 },
+  peopleButtonText: { color: '#1F2430', fontSize: 13, fontWeight: '800' },
   map: { flex: 1 },
   guide: {
     flexDirection: 'row',

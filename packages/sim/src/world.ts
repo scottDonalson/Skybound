@@ -11,8 +11,9 @@ import { applyAction } from './actions';
 import { derive, type View } from './derive';
 import { EPSILON, add, canAfford, housingCapacity, powInt, storageCaps, subtract } from './rules';
 import { SIDES, berth, berthHolds, stitch, type Side } from './join';
+import { nextFloat, seedRng } from './rng';
 import { createRun } from './run';
-import { advance } from './step';
+import { advance, previewSecond } from './step';
 import type { Action, ActionError, Ctx, GameDefs, Goods, IslandDef, Run } from './types';
 
 // ---------------------------------------------------------------------------
@@ -63,6 +64,20 @@ export interface WorldRules {
   shipyardTime: number[];
   /** How much further a scout can look with the best Shipyard, by its level. */
   shipyardRange: number[];
+  /**
+   * Passing ships: traders who drift by, ask for a delivery from home and pay
+   * in something else. A new one turns up this often (0 switches them off)...
+   */
+  traderIntervalSeconds: number;
+  /** ...waits this long before moving on... */
+  traderStaySeconds: number;
+  /** ...and no more than this many wait at once. */
+  traderMax: number;
+  /** A trader asks for this many minutes of what all your islands make of one good, and never less than the minimum. */
+  traderMinutes: number;
+  traderMinimum: number;
+  /** What they pay is worth this many times what they take. */
+  traderProfit: number;
 }
 
 export interface MilestoneReward {
@@ -144,6 +159,27 @@ export interface World {
   lastJoin: { islandId: string; at: number } | null;
   /** Milestones whose reward has been claimed. */
   claimed: readonly string[];
+  /** Passing ships waiting now, when the next is due, and how many have been served in all. */
+  traders: readonly Trader[];
+  nextTraderAt: number;
+  nextTraderId: number;
+  tradersServed: number;
+  traderRng: number;
+  /** The most recent arrival and the most recent completed deal, for the interface to announce. */
+  lastTraderAt: number;
+  lastDeal: { pays: Goods; at: number } | null;
+}
+
+/** A passing ship waiting off home for a delivery. */
+export interface Trader {
+  id: number;
+  /** What it wants, how much, and how much of that it has been given. */
+  good: string;
+  amount: number;
+  delivered: number;
+  /** What it pays when the delivery is complete. Landed at home, even past the storage cap. */
+  pays: Goods;
+  leavesAt: number;
 }
 
 export interface Sailing {
@@ -169,7 +205,11 @@ export type WorldAction =
    */
   | { type: 'sail'; islandId: string; side: Side; offset: number }
   /** Take the reward for a milestone your people have reached. */
-  | { type: 'claim'; milestoneId: string };
+  | { type: 'claim'; milestoneId: string }
+  /** Give a passing ship what it asks for, from home's stock. Part deliveries count. */
+  | { type: 'supply'; traderId: number }
+  /** Send a passing ship on its way, to make room for another. */
+  | { type: 'dismiss'; traderId: number };
 
 export type WorldError =
   | ActionError
@@ -190,7 +230,8 @@ export type WorldError =
   | 'bad-berth'
   | 'no-such-milestone'
   | 'not-reached'
-  | 'already-claimed';
+  | 'already-claimed'
+  | 'no-such-trader';
 
 export type WorldResult = { ok: true; world: World } | { ok: false; error: WorldError };
 
@@ -369,6 +410,13 @@ export function createWorld(def: WorldDef, seed: number): World {
     sailing: null,
     lastJoin: null,
     claimed: [],
+    traders: [],
+    nextTraderAt: def.rules.traderIntervalSeconds,
+    nextTraderId: 1,
+    tradersServed: 0,
+    traderRng: seedRng(seed + 7331),
+    lastTraderAt: -1,
+    lastDeal: null,
   };
 }
 
@@ -556,6 +604,34 @@ export function applyWorldAction(def: WorldDef, world: World, action: WorldActio
       };
     }
 
+    case 'supply': {
+      const trader = (world.traders ?? []).find(t => t.id === action.traderId);
+      if (!trader) return fail('no-such-trader');
+      const home = world.islands[def.home.id];
+      if (!home) return fail('no-such-island');
+      const give = Math.min(trader.amount - trader.delivered, Math.floor((home.goods[trader.good] ?? 0) + EPSILON));
+      if (give <= 0) return fail('nothing-to-deliver');
+      let goods = subtract(home.goods, { [trader.good]: give });
+      const done = trader.delivered + give >= trader.amount;
+      if (done) goods = add(goods, trader.pays);
+      return {
+        ok: true,
+        world: {
+          ...withIsland(world, def.home.id, { ...home, goods }),
+          traders: done
+            ? world.traders.filter(t => t.id !== trader.id)
+            : world.traders.map(t => (t.id === trader.id ? { ...t, delivered: t.delivered + give } : t)),
+          tradersServed: (world.tradersServed ?? 0) + (done ? 1 : 0),
+          lastDeal: done ? { pays: trader.pays, at: world.time } : world.lastDeal ?? null,
+        },
+      };
+    }
+
+    case 'dismiss': {
+      if (!(world.traders ?? []).some(t => t.id === action.traderId)) return fail('no-such-trader');
+      return { ok: true, world: { ...world, traders: world.traders.filter(t => t.id !== action.traderId) } };
+    }
+
     case 'sail': {
       const guest = world.islands[action.islandId];
       const host = world.islands[def.home.id];
@@ -732,6 +808,109 @@ function resolveSailing(def: WorldDef, world: World): World {
   return { ...world, islands, ships, sailing: null, lastJoin: { islandId: sailing.islandId, at: world.time } };
 }
 
+// ---------------------------------------------------------------------------
+// Passing ships
+// ---------------------------------------------------------------------------
+
+/** What an island could make with its buildings and the ground it has, cleared or not. */
+function makeableOn(ctx: Ctx, run: Run): Set<string> {
+  const nodes = new Set(run.tiles.filter(t => !t.gap).map(t => t.node));
+  const made = new Set<string>();
+  for (let changed = true; changed; ) {
+    changed = false;
+    for (const id of ctx.island.buildable) {
+      const building = ctx.defs.buildings[id];
+      if (!building?.produces || made.has(building.produces.good)) continue;
+      if (building.requiresNode && !nodes.has(building.requiresNode)) continue;
+      if ((building.consumes ?? []).some(c => !made.has(c.good))) continue;
+      made.add(building.produces.good);
+      changed = true;
+    }
+  }
+  return made;
+}
+
+/**
+ * A trader turns up. It asks for something you make, sized to how much of it
+ * all your islands turn out, and pays more than that is worth in whatever home
+ * is shortest of, out of the things your islands could make. Never something
+ * you have no way of making: a trader is a way to turn a surplus into a
+ * shortage filled, not a way round going to find new ground.
+ */
+function traderArrives(def: WorldDef, world: World): World {
+  const { rules } = def;
+  const next: World = { ...world, nextTraderAt: world.time + rules.traderIntervalSeconds };
+  if (world.traders.length >= rules.traderMax) return next;
+  const home = world.islands[def.home.id];
+  const homeCtx = home ? ctxOf(def, def.home.id, home) : undefined;
+  if (!home || !homeCtx) return next;
+
+  const made: Record<string, number> = {};
+  const possible = new Set<string>();
+  for (const id in world.islands) {
+    const run = world.islands[id]!;
+    const ctx = ctxOf(def, id, run);
+    if (!ctx) continue;
+    const tally = previewSecond(ctx, run);
+    for (const good in tally.produced) made[good] = (made[good] ?? 0) + (tally.produced[good] ?? 0) * 60;
+    for (const good of makeableOn(ctx, run)) possible.add(good);
+  }
+  const value = (good: string) => def.defs.goods.find(g => g.id === good)?.value ?? 0;
+  const wanted = def.defs.goods.filter(g => (made[g.id] ?? 0) > 0 && value(g.id) > 0).map(g => g.id);
+  let rng = world.traderRng;
+  const roll = nextFloat(rng);
+  rng = roll.state;
+  if (wanted.length === 0) return { ...next, traderRng: rng };
+
+  const good = wanted[Math.floor(roll.value * wanted.length)] ?? wanted[0]!;
+  const size = nextFloat(rng);
+  rng = size.state;
+  // Between three quarters and one and a quarter of the usual order.
+  // Never more than home can hold at once, so an order can always be filled in one go.
+  const caps = storageCaps(homeCtx, home.buildings);
+  const ordered = Math.round((made[good] ?? 0) * rules.traderMinutes * (0.75 + size.value * 0.5));
+  const amount = Math.max(1, Math.min(Math.max(rules.traderMinimum, ordered), Math.floor((caps[good] ?? 0) * 0.9)));
+
+  let payGood: string | null = null;
+  let lowest = Infinity;
+  for (const g of def.defs.goods) {
+    if (g.id === good || !possible.has(g.id) || value(g.id) <= 0) continue;
+    const share = (home.goods[g.id] ?? 0) / Math.max(1, caps[g.id] ?? 1);
+    if (share < lowest) {
+      lowest = share;
+      payGood = g.id;
+    }
+  }
+  if (payGood === null) return { ...next, traderRng: rng };
+  const pays = Math.max(1, Math.round((amount * value(good) * rules.traderProfit) / value(payGood)));
+
+  return {
+    ...next,
+    traderRng: rng,
+    nextTraderId: world.nextTraderId + 1,
+    lastTraderAt: world.time,
+    traders: [
+      ...world.traders,
+      { id: world.nextTraderId, good, amount, delivered: 0, pays: { [payGood]: pays }, leavesAt: world.time + rules.traderStaySeconds },
+    ],
+  };
+}
+
+/** Fields added after some saves were made. */
+function withTraders(def: WorldDef, world: World): World {
+  if (world.traders !== undefined && world.nextTraderAt !== undefined) return world;
+  return {
+    ...world,
+    traders: [],
+    nextTraderAt: world.time + def.rules.traderIntervalSeconds,
+    nextTraderId: 1,
+    tradersServed: 0,
+    traderRng: seedRng(world.seed + 7331),
+    lastTraderAt: -1,
+    lastDeal: null,
+  };
+}
+
 export interface AdvanceWorldOptions {
   /**
    * The island on screen, if the app is open. Only that island counts the time
@@ -744,7 +923,8 @@ export interface AdvanceWorldOptions {
 export function advanceWorld(def: WorldDef, world: World, seconds: number, options: AdvanceWorldOptions = {}): World {
   let remaining = Math.floor(seconds);
   if (!(remaining > 0)) return world;
-  let current = world;
+  let current = withTraders(def, world);
+  const trading = def.rules.traderIntervalSeconds > 0;
 
   while (remaining > 0) {
     // Run up to the next moment a ship arrives somewhere.
@@ -752,6 +932,10 @@ export function advanceWorld(def: WorldDef, world: World, seconds: number, optio
     for (const ship of current.ships) {
       const at = eventTime(ship);
       if (at !== null && at > current.time) step = Math.min(step, at - current.time);
+    }
+    if (trading) {
+      if (current.nextTraderAt > current.time) step = Math.min(step, current.nextTraderAt - current.time);
+      for (const t of current.traders) if (t.leavesAt > current.time) step = Math.min(step, t.leavesAt - current.time);
     }
     const landfall = current.sailing?.arrivesAt;
     if (landfall !== undefined && landfall > current.time) step = Math.min(step, landfall - current.time);
@@ -773,6 +957,13 @@ export function advanceWorld(def: WorldDef, world: World, seconds: number, optio
       }
     }
     if (current.sailing && current.sailing.arrivesAt <= current.time) current = resolveSailing(def, current);
+    if (trading) {
+      const now = current.time;
+      if (current.traders.some(t => t.leavesAt <= now)) {
+        current = { ...current, traders: current.traders.filter(t => t.leavesAt > now) };
+      }
+      if (current.nextTraderAt <= now) current = traderArrives(def, current);
+    }
   }
   return current;
 }
@@ -799,6 +990,8 @@ export interface WorldView {
   shipCapacity: number;
   /** How far a scout can be sent now. */
   scoutReach: number;
+  /** Passing ships waiting, and whether home has anything to give each. */
+  traders: (Trader & { canGive: number })[];
   shipPrice: Goods;
   /** Islands with a Skydock, where a ship can be built. */
   docks: string[];
@@ -847,6 +1040,10 @@ export function deriveWorld(def: WorldDef, world: World): WorldView {
     })),
     shipCapacity: shipCapacity(def, world),
     scoutReach: scoutReach(def, world),
+    traders: (world.traders ?? []).map(t => ({
+      ...t,
+      canGive: Math.min(t.amount - t.delivered, Math.floor(world.islands[def.home.id]?.goods[t.good] ?? 0)),
+    })),
     shipPrice: shipPrice(def, world),
     docks,
     sightings: world.sighted.map(id => {

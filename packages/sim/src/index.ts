@@ -80,6 +80,7 @@ export {
   type MilestoneReward,
   type PeopleView,
   type Sailing,
+  type Trader,
   type ScoutReport,
   type Ship,
   type ShipTask,

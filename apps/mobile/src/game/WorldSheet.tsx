@@ -162,27 +162,45 @@ export function WorldSheet({ visible, onClose, def, world, view, viewing, act }:
               {p.count > 0 ? (p.supplied ? '  · everything they need' : '  · going short') : ''}
             </Text>
           ))}
-          <View style={styles.milestones}>
-            {view.milestones.map(m => {
-              const prize = [
-                m.reward.goods ? formatGoods(m.reward.goods) : '',
-                m.reward.crews ? `⛏ +${m.reward.crews} crew at ${nameOf(def.home.id)}` : '',
-              ]
-                .filter(Boolean)
-                .join('  ');
-              return (
-                <View key={m.id} style={styles.milestone}>
-                  <Text style={[styles.note, m.reached && styles.reached]}>
-                    {m.claimed ? '✓' : m.reached ? '★' : '○'} {m.count} {def.defs.rules.tiers[m.tier]?.name}
-                    {prize ? `  ·  ${prize}` : ''}
-                  </Text>
-                  {m.reached && !m.claimed ? (
-                    <Button label="Claim" onPress={() => act({ type: 'claim', milestoneId: m.id })} />
-                  ) : null}
+          <Text style={styles.note}>Needs, homes and milestones are on the People screen (👥, top right of the map).</Text>
+
+          {/* Passing ships */}
+          <Text style={styles.section}>Passing ships</Text>
+          {view.traders.length === 0 ? (
+            <Text style={styles.note}>
+              {def.rules.traderIntervalSeconds > 0
+                ? `Nobody waiting. The next is due in ${formatDuration(Math.max(0, world.nextTraderAt - world.time))}.`
+                : 'Nobody passes this way.'}
+            </Text>
+          ) : (
+            <Text style={styles.note}>
+              Traders passing {nameOf(def.home.id)}. They take what you have plenty of and pay more than it is worth in
+              something you are short of. Deliveries come from {nameOf(def.home.id)}’s stock, a part at a time if you like.
+            </Text>
+          )}
+          {view.traders.map(t => {
+            const name = def.defs.goods.find(g => g.id === t.good)?.name ?? t.good;
+            return (
+              <View key={t.id} style={styles.sighting}>
+                <Text style={styles.line}>
+                  ⛵ Wants {GOOD_ICON[t.good] ?? ''} {t.amount} {name}
+                  {t.delivered > 0 ? ` (${t.delivered} given)` : ''}
+                </Text>
+                <Text style={styles.note}>
+                  Pays {formatGoods(t.pays)} · leaves in {formatDuration(t.leavesAt - world.time)}
+                </Text>
+                <View style={styles.row}>
+                  <Button
+                    label={t.canGive >= t.amount - t.delivered ? 'Deliver and be paid' : t.canGive > 0 ? `Give ${t.canGive} now` : `No ${name} at home`}
+                    disabled={t.canGive <= 0}
+                    onPress={() => act({ type: 'supply', traderId: t.id })}
+                  />
+                  <Text style={styles.cost}> </Text>
+                  <Button quiet label="Send away" onPress={() => act({ type: 'dismiss', traderId: t.id })} />
                 </View>
-              );
-            })}
-          </View>
+              </View>
+            );
+          })}
 
           {/* Ships */}
           <Text style={styles.section}>Ships</Text>

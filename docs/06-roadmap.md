@@ -109,7 +109,9 @@ The owner dropped the week-of-play requirement on 2026-12-02 and moved on to M3.
 - Past the content ceiling: the world bot finishes everything in about two days of continuous play, with both islands joined and nothing left to do. The new tier and the new islands are what lift it; the target is weeks.
 - The first-time guide, proven on a new player. A first version shipped in M2.
 - The world bot taught each new tier and island as it is added, so pacing is tuned as content lands.
-- The People view as a proper screen.
+- [x] The People screen: every tier's numbers, needs and whether each is met on each island, where they live, what they work in, how to raise the next tier, and milestones to claim.
+- [x] Passing ships: traders every three hours who take a surplus and pay more than it is worth in something home is short of. The first of the evergreen loops.
+- [ ] The other evergreen loops: an endless sky of generated islands (needs an answer to how large one home may grow), and timed Expeditions (M4 onward). No prestige reset: decided 2026-12-02.
 - Optional partial information from scouting.
 
 **Exit test:** a new player reaches Riggers without help, and the owner is still finding decisions in week three.
