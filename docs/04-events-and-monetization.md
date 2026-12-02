@@ -23,7 +23,7 @@ Sprints ship first because they need no server.
 
 ### Structure
 
-- A temporary island defined by a template: grid, blocker layout, nodes, and one **modifier** that changes how it plays ("Gale Season: Wisp Collectors ×2, Ore Veins are rare").
+- A temporary island defined by a template: grid, blocker layout, nodes, and one **modifier** that changes how it plays ("Gale Season: Drift Nets ×2, Ore Veins are rare").
 - Everyone starts from zero at the moment they join. The clock is the event's, not the player's: joining late means less time.
 - The objective is an **Expedition Ship** that accepts deliveries without limit. Score is the weighted total delivered.
 - Tech does not apply. Leaders do not apply. The three equipped relics do, with levels capped at the bracket's cap.
@@ -80,7 +80,7 @@ The original design document made five promises: no pay-to-win, no premium curre
 | Expedition Pass | Second reward track for one event | Likely the main earner |
 | Starter pack | One-time bundle: Aether and a rare relic of the buyer's choice | Shown after island 2 |
 | Patron (subscription) | No ads needed for ad rewards, offline cap +4 h, one extra relic loadout slot, cosmetics | Carries over the original Premium idea |
-| Cosmetics | Building skins, airship sails, Beacon styles | No gameplay effect |
+| Cosmetics | Building skins, airship sails, Keelstone styles | No gameplay effect |
 
 ### Rewarded ads
 

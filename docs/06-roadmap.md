@@ -1,8 +1,8 @@
 # Skybound — Roadmap
 
-**Date:** 2026-12-01 · Starting point: commit `1bd2702` on `master`
+**Date:** 2026-12-01 · Re-planned after the owner played the first prototype and the game's goal changed (`01-game-design.md`, version 3).
 
-Ten milestones from the current prototype to a live game. Each has a goal, a scope, an exit test and a size. Sizes are relative (S, M, L, XL); no calendar estimates are given because they depend on hours per week, which are not known.
+Each milestone has a goal, a scope, an exit test and a size. Sizes are relative (S, M, L, XL); no calendar estimates are given because they depend on hours per week.
 
 A milestone is done when its exit test passes, not when its scope list is ticked.
 
@@ -10,137 +10,118 @@ A milestone is done when its exit test passes, not when its scope list is ticked
 
 ## Summary
 
-| # | Milestone | Question it answers | Size |
-|---|---|---|---|
-| M0 | Foundations | Can the new structure run on a phone? | M |
-| M1 | Core loop prototype | Is one island fun? | L |
-| M2 | Economy depth | Do tiers, workforce and layout add decisions? | L |
-| M3 | Meta progression | Does a sequence of islands pull you forward? | L |
-| M4 | Solo events | Is a timed run exciting without a leaderboard? | M |
-| M5 | Production quality | Does it look and feel like a real game? | XL |
-| M6 | Backend and Expeditions | Does competition work and stay fair? | XL |
-| M7 | Monetization | Will anyone pay, and does it stay fair? | M |
-| M8 | Soft launch | Do strangers come back? | L |
-| M9 | Launch and live operations | Can one person keep it running? | Ongoing |
+| # | Milestone | Question it answers | Size | Status |
+|---|---|---|---|---|
+| M0 | Foundations | Can the structure run on a phone? | M | Done |
+| M1 | One island | Do the island rules work at all? | L | Done as a prototype; its findings reshaped the game |
+| M2 | The world | Is raising your people across islands worth doing? | XL | Built, not yet played |
+| M3 | Depth and direction | Does it stay interesting for weeks? | L | |
+| M4 | Solo events | Is a timed run exciting without a leaderboard? | M | |
+| M5 | Production quality | Does it look and feel like a real game? | XL | |
+| M6 | Backend and Expeditions | Does competition work and stay fair? | XL | |
+| M7 | Monetization | Will anyone pay, and does it stay fair? | M | |
+| M8 | Soft launch | Do strangers come back? | L | |
+| M9 | Launch and live operations | Can one person keep it running? | Ongoing | |
 
-**Two gates where the project should stop and reconsider:** after M1 (is it fun) and after M8 (do the numbers work).
+**Two gates where the project should stop and reconsider:** after M2 (is the main game worth playing) and after M8 (do the numbers work).
 
 ---
 
-## M0. Foundations
+## M0. Foundations — done
 
-**Goal:** the new structure exists and runs on a real phone.
+Workspace with `packages/sim`, `packages/content`, `tools/balance`; tests and CI; Skia map with pan, zoom and drag-to-merge; save loading awaited; Expo SDK 58.
 
-**Scope**
-- Root workspace; `packages/sim`, `packages/content`, `tools/balance` created.
-- Test runner and continuous integration (type-check, tests).
-- Native development build installed on the author's phone.
-- Skia spike: a 9×9 grid of placeholder sprites, pan and zoom.
-- Gesture spike: drag a sprite onto another and detect the drop.
-- Save loading awaited before the first simulation step.
+Exit test passed on the owner's Android phone in Expo Go on 2026-12-01: 61 fps with a full 9×9 grid, up to 121 fps on a 120 Hz display.
 
-**Exit test:** a 9×9 grid renders at 60 frames per second on the author's phone, and dragging one tile onto another fires a merge callback.
+## M1. One island — done as a prototype
 
-**Not in scope:** any game rules.
+Built: tiles, blockers with a frontier and hints, a crew, buildings with levels, merging, storage, settlers and workers, a staged Keelstone, pausing, offline time, replay from an action log, two islands, three bots, and phone screens for all of it.
 
-**Progress (2026-12-01)**
-- [x] Root workspace with `packages/sim`, `packages/content`, `tools/balance`
-- [x] Test runner (Vitest) and CI workflow (`.github/workflows/ci.yml`)
-- [x] Skia spike: 9×9 grid, pan and pinch-zoom (since replaced by the real map, `apps/mobile/src/game/IslandMap.tsx`)
-- [x] Gesture spike: drag a building onto its twin; merge callback fires
-- [x] Save loading awaited before the first tick (`useStoreHydrated`)
-- [x] Upgraded to Expo SDK 58 so the app opens in the current Expo Go
-- [x] Exit test run on the author's Android phone in Expo Go (2026-12-01): 61 fps with all 36 buildings on the 9×9 grid and up to 121 fps on the 120 Hz display; pan, zoom, move and 21 merges worked
-- [ ] Native development build: deferred. Expo Go is enough until a native module outside it is needed (purchases, in M7 at the latest)
+**What playing it found (the owner, 2026-12-01):**
 
-**M0 exit test: passed.**
+- Merging lowered production. An upgrade should be an upgrade.
+- Clearing a tile gave nothing back.
+- There was no reason to be doing it. Finishing an island and moving on was a race with no purpose.
 
-## M1. Core loop prototype
+Those three findings are why M2 is what it is. M1's original exit test (a week of wanting to keep playing) was not met and is carried forward to M2, where it belongs.
 
-**Goal:** find out whether the core loop is fun. This is the most important milestone.
+## M2. The world — built, not yet played
 
-**Scope**
-- Simulation: tiles, blockers with frontier and hints, one crew, buildings with the level table, rising prices, merge, free movement, storage caps, Settlers with needs and Workforce, Beacon with stages.
-- `advance` with the per-second reference only. Offline progress works.
-- Content: Homestead and Iron Ridge.
-- App: map, drag-merge, build menu, blocker sheet, Beacon sheet, basic return summary. Placeholder art.
-- The Sprawler, Stacker and Balanced bots.
+**Goal:** find out whether the real game is worth playing: raising Drifters into Riggers across islands you find, take and supply.
+
+**Built (in the `m2` branch, uncommitted):**
+
+- [x] Upgrades that raise output, cost goods and need more workers
+- [x] A find under every blocker, visible before clearing
+- [x] Two tiers of citizen with promotion, and workplaces that need a particular tier
+- [x] Layout bonuses, level 3 recipes, Mooring, Crow's Nest, Drift Crates
+- [x] The world: every held island running at once
+- [x] Skydock and ships; scouting by direction and distance; sightings
+- [x] Landing with a kit; islands kept after their Keelstone is rigged; unrigged Keelstones slow ships
+- [x] Routes, with a return cargo
+- [x] Three islands: home, Iron Ridge (metal), Mist Meadow (cloth)
+- [x] Sky names throughout
+- [x] Phone screens: island tabs, World screen (people, milestones, ships, scouting, landing, routes), finds, promotion, trading, crates
+- [x] Joining: an island whose Keelstone is rigged can be fitted with sails, sailed home and stitched onto the home island's grid at an edge the player picks
+- [x] The map can be looked at straight down as well as from an angle
+- [x] The Beacon replaced by the Keelstone; Wisps replaced by Driftwood; top-level upgrades need Ingots; later ships need Ingots, then Sailcloth, then Rigging
+- [x] 90 unit tests; scripted runs through the whole path and through a join; bundles for Android
+
+**Not done:**
+
+- [ ] Run on a phone. Nothing since the first prototype has been launched on a device.
+- [ ] A bot that plays the world, to check that expanding early and building up first are both viable
+- [ ] Tuning: the upgrade fee looks too low; nothing about ships, kits or the new islands has been tuned
+- [ ] A first-time guide. A new player is told nothing about ships or why they would want one.
+- [ ] Milestones pay nothing
+- [ ] Joining has not been seen on a phone. Sail prices and crossing times are first guesses.
 
 **Exit test**
-- The author plays both islands on their phone over a week and wants to keep going.
-- At least three of decisions D1, D2, D3 and D5 came up unprompted and had no obvious answer.
-- Neither pure-strategy bot is fastest on both islands, and the bot that mixes strategies beats both. (Reworded during M1: the original "no single bot is fastest on both islands" contradicted the requirement that the mixed bot should win.)
-- The questions in `02-strategy-and-balance.md` section 6 have answers.
 
-**If it fails:** change the rules and repeat M1. Do not proceed to M2 on hope.
+- The owner plays for a week on their phone and wants to keep going.
+- They can say why they are playing, and it is about their people.
+- Expanding felt like their decision: they can describe a moment of choosing between going and staying.
+- The world bot shows neither expand-early nor build-up-first is clearly faster.
 
-**Progress (2026-12-01)**
-- [x] Simulation rules with 42 unit tests, including replay from seed and action log
-- [x] Homestead and Iron Ridge, with content validation
-- [x] Sprawler, Stacker and Balanced bots; all bot pass conditions hold (`npm run balance`)
-- [x] Phone screens: map with drag-merge and move, build menu, blocker panel, Beacon panel, building panel with on/off, welcome-back summary, island-complete screen, playtest menu (skip time, restart)
-- [x] Type-checks and bundles for Android
-- [ ] Run on a phone. None of the M1 screens has been launched on a device yet.
-- [ ] The week of play, and answers to the section 6 questions
+**If it fails:** change the rules and repeat. Do not build M3 on hope.
 
-**Not done in M1, deliberately:** tutorial prompts, art, sound, Drift Crates, adjacency, promotion. The web build still shows the earlier prototype.
+## M3. Depth and direction
 
-## M2. Economy depth
-
-**Goal:** the Anno layer.
+**Goal:** enough game to last weeks, and a clear sense of where it is going.
 
 **Scope**
-- Artisans, promotion, tiered Workforce.
-- Adjacency and level 4 auras; level 3 recipes.
-- Nodes, Warehouse, Trading Post, Observatory.
-- Breakpoint `advance` and the equivalence test.
-- Content: Cotton Fields, Tinker's Reach, Drift Market.
-- `derive` drives a bottleneck display ("Looms are short of Cotton").
-- Drift Crates.
+- Windwrights and their chain; a Shipyard for better ships.
+- More sky: south and west, and a far island.
+- Milestone rewards, and whatever replaces the tech tree (to be designed: `01-game-design.md`, section 15).
+- A first-time guide for the first hour.
+- The People view as a proper screen.
+- Optional partial information from scouting.
 
-**Exit test:** each island's bottleneck moves at least twice during a bot run, and the author can say what the hard decision on each island was.
-
-## M3. Meta progression
-
-**Goal:** the Civilization layer.
-
-**Scope**
-- Profile separated from Run. Island map and progression.
-- Knowledge, Tech Tree (four tiers), Renown.
-- Relics: chests, levels, loadout of three.
-- The Skyspire capstone; era change; leader choice.
-- Optional objectives.
-- First-time tutorial on Homestead.
-- Remaining bots and the full balance report.
-
-**Exit test:** Era 1 is completable start to finish; bots confirm pacing targets within a factor of two; each tech branch is best-first on at least one island.
+**Exit test:** a new player reaches Riggers without help, and the owner is still finding decisions in week three.
 
 ## M4. Solo events
 
 **Goal:** prove timed runs before building a server for them.
 
 **Scope**
-- Event Run alongside the main Run. Event templates and modifiers in content.
-- Sprint: a 24-hour island with a milestone track, on the device clock.
-- Three Sprint templates.
-- A local event schedule.
+- A self-contained event island beside the world. The island rules already run on their own, which is what the M1 bots use.
+- Sprint: 24 hours, a milestone track, device clock.
+- Three templates defined as data.
 
-**Exit test:** the author plays three Sprints and the last hour of each feels tense. A new template can be added by editing data only.
+**Exit test:** the owner plays three Sprints and the last hour of each feels tense. A new template can be added by editing data only.
 
 ## M5. Production quality
 
 **Goal:** it looks, sounds and feels finished. The largest milestone, and the one most likely to need outside help.
 
 **Scope**
-- Final art direction and assets: tiles, buildings at four levels, blockers, Beacon, interface.
-- Animation: goods moving, merge, clear, Beacon stages.
-- Sound and music.
-- Polished return summary.
-- Settings, accessibility (text size, colour-blind safe blocker families, reduced motion).
-- Performance to budget. Crash reporting. Analytics.
-- Rebuilt achievements.
+- Art direction and assets for the Unfinished World: tiles, buildings at four levels, blockers, Keelstones, ships, the sky.
+- The Heart visible in the sky.
+- Animation, sound, music.
+- A polished return summary and World screen.
+- Settings and accessibility. Performance to budget. Crash reporting. Analytics.
 
-**Exit test:** five people who have never seen the game finish Homestead without help, and a screen recording could pass as a store preview.
+**Exit test:** five people who have never seen the game reach their second island without help, and a screen recording could pass as a store preview.
 
 ## M6. Backend and Expeditions
 
@@ -149,22 +130,16 @@ A milestone is done when its exit test passes, not when its scope list is ticked
 **Scope**
 - Accounts, cloud save, server time.
 - Event service: schedule, definitions, brackets, submission, verification by replay, leaderboards, rewards.
-- Expedition interface: bracket list, rank, milestone track, results.
-- Three Expedition templates.
-- Abuse handling: flagged accounts, score removal.
+- Expedition screens.
+- Abuse handling.
 
-**Exit test:** a closed test with at least one full bracket of real players completes an Expedition; a deliberately tampered client is rejected; the same account works on two devices.
+World actions are not yet logged the way island actions are. Events are single islands, so replay verification already works for them; the world needs its own log before cloud save can be trusted.
+
+**Exit test:** a closed test with at least one full bracket of real players completes an Expedition; a tampered client is rejected; the same account works on two devices.
 
 ## M7. Monetization
 
 **Goal:** the model chosen in `04-events-and-monetization.md` works end to end.
-
-**Scope**
-- Purchase integration and server validation.
-- Aether, time skips, Expedition crew, Expedition Pass, starter pack, Patron.
-- Rewarded ads.
-- Spending-aware bracketing and any guardrails chosen.
-- Store listing, privacy policy, compliance checklist.
 
 **Exit test:** a real purchase and refund complete correctly on both platforms in the test environment; the compliance checklist is fully ticked; store review passes.
 
@@ -172,37 +147,17 @@ A milestone is done when its exit test passes, not when its scope list is ticked
 
 **Goal:** find out whether strangers stay.
 
-**Scope**
-- Release in a small number of countries.
-- A small paid acquisition test to get a few hundred to a few thousand installs.
-- Weekly Expeditions on the real schedule.
-- Tune first-session flow, pacing and event rewards from data.
-
 **Exit test:** the retention and event targets in `07-launch-and-live-ops.md` are met, or there is a clear, tested path to them.
-
-**If it fails:** the usual causes are the first ten minutes, the day-two reason to return, or events that are not winnable. Fix and re-test; widen release only when the numbers hold.
 
 ## M9. Launch and live operations
 
-**Scope**
-- Worldwide release.
-- Era 2 content.
-- An event cadence one person can sustain: the calendar in `07-launch-and-live-ops.md`.
-- Regular balance reports as content is added.
+Worldwide release; more tiers and sky; an event cadence one person can sustain.
 
 ---
 
 ## Order of risk
 
-The plan is ordered so the cheapest tests of the biggest unknowns come first:
-
-1. Is the loop fun? (M1, before any art or server exists)
-2. Does it sustain a long game? (M2, M3)
+1. Is the main game worth playing? (M2, on a phone, before any art or server)
+2. Does it last? (M3)
 3. Are timed runs exciting? (M4, before a backend exists)
 4. Only then the expensive work: art (M5), server (M6), store (M7).
-
-## What can run in parallel
-
-- Art direction exploration can start during M2.
-- The trademark check on the name (see `08-decisions-and-risks.md`) should happen before M5.
-- Backend choice can be made any time before M6.

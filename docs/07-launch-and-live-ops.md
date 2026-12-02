@@ -14,7 +14,7 @@ Record these from M5 onward. Every event carries app version, content version, i
 
 | Area | Events |
 |---|---|
-| Onboarding | Tutorial step reached, first merge, first clear, first Beacon delivery, Homestead complete |
+| Onboarding | Tutorial step reached, first merge, first clear, first Keelstone delivery, Homestead complete |
 | Sessions | Start, end, length, time since last session, offline time collected |
 | Decisions | Build, merge (with levels), clear started (family, ring, alternatives on the frontier), promote, deliver, trade |
 | Progress | Island complete (time, optional objectives), tech bought, relic gained and equipped, leader chosen |

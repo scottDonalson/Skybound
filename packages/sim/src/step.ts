@@ -1,12 +1,21 @@
 /**
  * Time. `advance` moves a run forward by whole seconds and never reads a clock.
  *
- * This is the per-second reference implementation: simple and obviously
- * correct. A faster version that jumps between state changes replaces it for
- * long absences in M2, and is tested against this one.
+ * It steps one second at a time. That is simple enough to be obviously correct,
+ * and measured fast enough: eight hours of a mid-game island takes about 30 ms
+ * on a desktop (tools/balance/src/perf.ts). The one shortcut is exact: once a
+ * second changes nothing, no later second can, so the rest are skipped.
  */
 
-import { housingCapacity, outputMultiplier, storageCaps, workforceDemand } from './rules';
+import {
+  housingCapacity,
+  outputBonuses,
+  outputMultiplier,
+  storageCaps,
+  workforceDemand,
+  workforceSupply,
+  workforceTier,
+} from './rules';
 import type { Clearing, Ctx, Goods, Run, Tile } from './types';
 
 export type StallReason = 'storage-full' | 'no-input' | 'no-workers' | 'paused';
@@ -19,27 +28,34 @@ export interface Tally {
   stalled: Record<number, StallReason>;
   /** Building id to what it made this second. */
   output: Record<number, number>;
-  staffing: number;
-  workforceSupply: number;
-  workforceDemand: number;
+  /** Per citizen tier. */
+  staffing: number[];
+  workforceSupply: number[];
+  workforceDemand: number[];
 }
 
 interface Producer {
   id: number;
+  tier: number;
   out: string;
+  /** Per second at full staffing, before layout bonuses. */
   outPerSecond: number;
+  /** 1 + layout bonus. Applies to output only. */
+  bonus: number;
   inputs: { good: string; perSecond: number }[];
 }
 
 /** Things that do not change while time passes, computed once per advance. */
 interface Frame {
   caps: Goods;
-  demand: number;
-  capacity: number;
+  demand: number[];
+  capacity: number[];
   producers: Producer[];
 }
 
 function buildFrame(ctx: Ctx, run: Run): Frame {
+  const { rules } = ctx.defs;
+  const bonuses = outputBonuses(ctx, run);
   const producers: Producer[] = [];
   // Extractors first, then processors, each in build order: deterministic, and
   // a processor can use what was extracted in the same second.
@@ -52,11 +68,17 @@ function buildFrame(ctx: Ctx, run: Run): Frame {
         if (tile?.node !== def.requiresNode) continue;
       }
       const mult = outputMultiplier(ctx, b.level);
+      const advanced = b.level >= rules.advancedLevel ? def.advanced : undefined;
       producers.push({
         id: b.id,
+        tier: workforceTier(ctx, b),
         out: def.produces.good,
-        outPerSecond: (def.produces.perMinute / 60) * mult,
-        inputs: (def.consumes ?? []).map(c => ({ good: c.good, perSecond: (c.perMinute / 60) * mult })),
+        outPerSecond: (def.produces.perMinute / 60) * mult * (advanced?.outputFactor ?? 1),
+        bonus: 1 + (bonuses[b.id] ?? 0),
+        inputs: (def.consumes ?? []).map(c => ({
+          good: c.good,
+          perSecond: (c.perMinute / 60) * mult * (advanced?.inputFactor ?? 1),
+        })),
       });
     }
   }
@@ -70,29 +92,37 @@ function buildFrame(ctx: Ctx, run: Run): Frame {
 
 interface Working {
   goods: Record<string, number>;
-  citizens: number;
-  satisfaction: number;
+  citizens: number[];
+  satisfaction: number[];
   crews: (Clearing | null)[];
   tiles: readonly Tile[];
   tilesCopied: boolean;
+  lastFind: Run['lastFind'];
+  time: number;
+  crateTimer: number;
+  crateReady: boolean;
 }
 
 function stepSecond(ctx: Ctx, frame: Frame, w: Working, foreground: boolean, tally: Tally | null): void {
   const { rules } = ctx.defs;
   const { goods } = w;
 
-  // Workforce: the landing party plus every settler who has arrived.
-  const supply = ctx.island.start.baseWorkforce + Math.floor(w.citizens);
-  const staffing = frame.demand <= 0 ? 1 : Math.min(1, supply / frame.demand);
+  // Workforce, tier by tier. A tier never stands in for another.
+  const supply = workforceSupply(ctx, w.citizens);
+  const staffing = supply.map((have, tier) => {
+    const need = frame.demand[tier] ?? 0;
+    return need <= 0 ? 1 : Math.min(1, have / need);
+  });
   if (tally) {
     tally.staffing = staffing;
     tally.workforceSupply = supply;
-    tally.workforceDemand = frame.demand;
+    tally.workforceDemand = frame.demand.slice();
   }
 
   // Production.
   for (const p of frame.producers) {
-    const full = p.outPerSecond * staffing;
+    const staffed = staffing[p.tier] ?? 0;
+    const full = p.outPerSecond * staffed * p.bonus;
     if (full <= 0) {
       if (tally) tally.stalled[p.id] = 'no-workers';
       continue;
@@ -104,7 +134,7 @@ function stepSecond(ctx: Ctx, frame: Frame, w: Working, foreground: boolean, tal
     }
     let ratio = Math.min(1, space / full);
     for (const input of p.inputs) {
-      const needed = input.perSecond * staffing * ratio;
+      const needed = input.perSecond * staffed * ratio;
       if (needed > 0) ratio = Math.min(ratio, (ratio * (goods[input.good] ?? 0)) / needed);
     }
     if (ratio <= 0) {
@@ -112,7 +142,7 @@ function stepSecond(ctx: Ctx, frame: Frame, w: Working, foreground: boolean, tal
       continue;
     }
     for (const input of p.inputs) {
-      const used = input.perSecond * staffing * ratio;
+      const used = input.perSecond * staffed * ratio;
       goods[input.good] = Math.max(0, (goods[input.good] ?? 0) - used);
       if (tally) tally.consumed[input.good] = (tally.consumed[input.good] ?? 0) + used;
     }
@@ -124,31 +154,39 @@ function stepSecond(ctx: Ctx, frame: Frame, w: Working, foreground: boolean, tal
     }
   }
 
-  // Settlers consume, and the population moves toward what the island supports.
-  const heads = Math.floor(w.citizens);
-  let met = 0;
-  for (const need of rules.settlerNeeds) {
-    const have = goods[need.good] ?? 0;
-    if (heads === 0) {
-      // Nobody here yet: people come if there is something for them.
-      met += have > 0 ? 1 : 0;
-      continue;
+  // Citizens consume, lowest tier first, and each tier's population moves
+  // toward what the island supports.
+  for (let tier = 0; tier < rules.tiers.length; tier++) {
+    const needs = rules.tiers[tier]!.needs;
+    const count = w.citizens[tier] ?? 0;
+    const heads = Math.floor(count);
+    let met = 0;
+    for (const need of needs) {
+      const have = goods[need.good] ?? 0;
+      if (heads === 0) {
+        // Nobody here yet: people come if there is something for them.
+        met += have > 0 ? 1 : 0;
+        continue;
+      }
+      const required = (need.perMinute / 60) * heads;
+      const used = Math.min(have, required);
+      goods[need.good] = have - used;
+      if (tally) tally.consumed[need.good] = (tally.consumed[need.good] ?? 0) + used;
+      met += required > 0 ? used / required : 1;
     }
-    const required = (need.perMinute / 60) * heads;
-    const used = Math.min(have, required);
-    goods[need.good] = have - used;
-    if (tally) tally.consumed[need.good] = (tally.consumed[need.good] ?? 0) + used;
-    met += required > 0 ? used / required : 1;
-  }
-  w.satisfaction = rules.settlerNeeds.length === 0 ? 1 : met / rules.settlerNeeds.length;
+    const satisfaction = needs.length === 0 ? 1 : met / needs.length;
+    w.satisfaction[tier] = satisfaction;
 
-  const target = frame.capacity * w.satisfaction;
-  if (w.citizens < target) {
-    w.citizens = Math.min(target, w.citizens + 1 / rules.arrivalSeconds);
-  } else if (w.citizens > target && foreground) {
-    // Settlers only leave while the player is watching. Time away never
-    // shrinks the island.
-    w.citizens = Math.max(target, w.citizens - 1 / rules.departureSeconds);
+    const target = (frame.capacity[tier] ?? 0) * satisfaction;
+    if (count < target) {
+      w.citizens[tier] = Math.min(target, count + 1 / rules.arrivalSeconds);
+    } else if (count > target) {
+      // Citizens only leave over unmet needs while the player is watching: time
+      // away never shrinks the island. People with no roof at all (their Roost
+      // was taken down) leave either way.
+      const stay = foreground ? target : (frame.capacity[tier] ?? 0);
+      if (count > stay) w.citizens[tier] = Math.max(stay, count - 1 / rules.departureSeconds);
+    }
   }
 
   // Crews.
@@ -165,22 +203,75 @@ function stepSecond(ctx: Ctx, frame: Frame, w: Working, foreground: boolean, tal
     }
     const tiles = w.tiles as Tile[];
     const tile = tiles[clearing.tile];
-    if (tile) tiles[clearing.tile] = { ...tile, blocker: null };
+    if (tile) {
+      const { find, ...rest } = tile;
+      tiles[clearing.tile] = { ...rest, blocker: null };
+      if (find) {
+        // A find is never lost to a full store: it can sit above the cap.
+        for (const good in find) goods[good] = (goods[good] ?? 0) + (find[good] ?? 0);
+        w.lastFind = { goods: find, at: w.time + 1 };
+      }
+    }
     w.crews[i] = null;
+  }
+
+  w.time += 1;
+
+  // Drift Crate: only open-app time counts, and only while none is waiting.
+  if (foreground && !w.crateReady) {
+    w.crateTimer += 1;
+    if (w.crateTimer >= rules.crateIntervalSeconds) {
+      w.crateReady = true;
+      w.crateTimer = 0;
+    }
   }
 }
 
 function emptyTally(): Tally {
-  return { produced: {}, consumed: {}, stalled: {}, output: {}, staffing: 1, workforceSupply: 0, workforceDemand: 0 };
+  return { produced: {}, consumed: {}, stalled: {}, output: {}, staffing: [], workforceSupply: [], workforceDemand: [] };
+}
+
+function workingCopy(run: Run): Working {
+  return {
+    goods: { ...run.goods },
+    citizens: run.citizens.slice(),
+    satisfaction: run.satisfaction.slice(),
+    crews: run.crews.slice(),
+    tiles: run.tiles,
+    tilesCopied: false,
+    lastFind: run.lastFind,
+    time: run.time,
+    crateTimer: run.crate.timer,
+    crateReady: run.crate.ready,
+  };
+}
+
+/** A compact fingerprint of everything a second can change. */
+function fingerprint(w: Working, goodIds: string[]): number[] {
+  const out: number[] = [];
+  for (const id of goodIds) out.push(w.goods[id] ?? 0);
+  for (const c of w.citizens) out.push(c);
+  for (const s of w.satisfaction) out.push(s);
+  out.push(w.crateTimer, w.crateReady ? 1 : 0);
+  return out;
+}
+
+function same(a: number[], b: number[]): boolean {
+  if (a.length !== b.length) return false;
+  for (let i = 0; i < a.length; i++) if (a[i] !== b[i]) return false;
+  return true;
 }
 
 export interface AdvanceOptions {
   /**
-   * True when this time passed with the app open. Settlers only leave, and
-   * (from M2) Drift Crates only arrive, in foreground time. Default false.
+   * True when this time passed with the app open. Citizens only leave, and
+   * Drift Crates only arrive, in open-app time. Default false.
    */
   foreground?: boolean;
 }
+
+/** How often, in steps, to check whether the island has stopped changing. */
+const STILL_CHECK_EVERY = 64;
 
 /** Move the run forward by whole seconds. Returns a new run. */
 export function advance(ctx: Ctx, run: Run, seconds: number, options: AdvanceOptions = {}): Run {
@@ -188,25 +279,32 @@ export function advance(ctx: Ctx, run: Run, seconds: number, options: AdvanceOpt
   if (!(whole > 0)) return run;
 
   const frame = buildFrame(ctx, run);
-  const w: Working = {
-    goods: { ...run.goods },
-    citizens: run.citizens,
-    satisfaction: run.satisfaction,
-    crews: run.crews.slice(),
-    tiles: run.tiles,
-    tilesCopied: false,
-  };
+  const w = workingCopy(run);
   const foreground = options.foreground === true;
-  for (let i = 0; i < whole; i++) stepSecond(ctx, frame, w, foreground, null);
+  const goodIds = ctx.defs.goods.map(g => g.id);
+
+  for (let i = 0; i < whole; i++) {
+    const check = i % STILL_CHECK_EVERY === 0 && w.crews.every(c => c === null);
+    const before = check ? fingerprint(w, goodIds) : null;
+    stepSecond(ctx, frame, w, foreground, null);
+    // A second that changed nothing means every later second changes nothing.
+    if (before && same(before, fingerprint(w, goodIds))) break;
+  }
 
   return {
     ...run,
     time: run.time + whole,
+    foregroundTime: run.foregroundTime + (foreground ? whole : 0),
     goods: w.goods,
     citizens: w.citizens,
     satisfaction: w.satisfaction,
     crews: w.crews,
     tiles: w.tiles,
+    lastFind: w.lastFind,
+    crate:
+      w.crateTimer === run.crate.timer && w.crateReady === run.crate.ready
+        ? run.crate
+        : { timer: w.crateTimer, ready: w.crateReady },
   };
 }
 
@@ -214,15 +312,7 @@ export function advance(ctx: Ctx, run: Run, seconds: number, options: AdvanceOpt
 export function previewSecond(ctx: Ctx, run: Run): Tally {
   const frame = buildFrame(ctx, run);
   const tally = emptyTally();
-  const w: Working = {
-    goods: { ...run.goods },
-    citizens: run.citizens,
-    satisfaction: run.satisfaction,
-    crews: run.crews.slice(),
-    tiles: run.tiles,
-    tilesCopied: false,
-  };
-  stepSecond(ctx, frame, w, true, tally);
+  stepSecond(ctx, frame, workingCopy(run), true, tally);
   for (const b of run.buildings) if (b.paused) tally.stalled[b.id] = 'paused';
   return tally;
 }

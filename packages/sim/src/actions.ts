@@ -3,28 +3,36 @@
  * the run, and appended to the run's log with the time it happened.
  */
 
+import { nextFloat } from './rng';
 import {
   EPSILON,
   add,
-  beaconIndex,
+  keelIndex,
   blockerCost,
   blockerSeconds,
   buildingAt,
   buildingPrice,
   canAfford,
+  dwellingCapacity,
+  housingCapacity,
   inGrid,
   isFrontier,
   isOpen,
+  storageCaps,
   subtract,
   tileIndex,
   touchesOpen,
+  tradeRate,
+  upgradeCost,
+  demolishRefund,
 } from './rules';
-import type { Action, ActionError, ActionResult, Ctx, Goods, Run } from './types';
+import { previewSecond } from './step';
+import type { Action, ActionError, ActionResult, Building, Ctx, CrateReward, Goods, Run } from './types';
 
 const fail = (error: ActionError): ActionResult => ({ ok: false, error });
 
 function logged(run: Run, action: Action): Run {
-  return { ...run, log: [...run.log, { t: run.time, action }] };
+  return { ...run, log: [...run.log, { t: run.time, f: run.foregroundTime, action }] };
 }
 
 function build(ctx: Ctx, run: Run, action: Extract<Action, { type: 'build' }>): ActionResult {
@@ -76,13 +84,20 @@ function merge(ctx: Ctx, run: Run, action: Extract<Action, { type: 'merge' }>): 
   const target = run.buildings.find(b => b.id === action.targetId);
   if (!source || !target) return fail('no-such-building');
   if (source.type !== target.type || source.level !== target.level) return fail('different-buildings');
+  // Dwellings of different tiers house different people.
+  if ((source.tier ?? 0) !== (target.tier ?? 0)) return fail('different-buildings');
   if (source.level >= ctx.defs.rules.maxLevel) return fail('max-level');
 
-  // The result stays on the tile that was dropped onto.
+  // Upgrading is paid for: the same goods could have cleared a blocker.
+  const cost = upgradeCost(ctx, source);
+  if (!canAfford(run.goods, cost)) return fail('cannot-afford');
+
+  // The result stays on the tile that was dropped onto, switched on.
   return {
     ok: true,
     run: {
       ...run,
+      goods: subtract(run.goods, cost),
       buildings: run.buildings
         .filter(b => b.id !== source.id)
         .map(b => {
@@ -90,6 +105,25 @@ function merge(ctx: Ctx, run: Run, action: Extract<Action, { type: 'merge' }>): 
           const { paused: _was, ...rest } = b;
           return { ...rest, level: b.level + 1 };
         }),
+    },
+  };
+}
+
+function demolish(ctx: Ctx, run: Run, action: Extract<Action, { type: 'demolish' }>): ActionResult {
+  const building = run.buildings.find(b => b.id === action.id);
+  if (!building) return fail('no-such-building');
+  const { kept } = demolishRefund(ctx, run, building);
+  const goods: Record<string, number> = { ...run.goods };
+  for (const good in kept) goods[good] = (goods[good] ?? 0) + (kept[good] ?? 0);
+  // The next one of this type costs what it did before this one was bought.
+  const bought = run.purchases[building.type] ?? 0;
+  return {
+    ok: true,
+    run: {
+      ...run,
+      goods,
+      buildings: run.buildings.filter(b => b.id !== building.id),
+      purchases: bought > 0 ? { ...run.purchases, [building.type]: bought - 1 } : run.purchases,
     },
   };
 }
@@ -108,6 +142,148 @@ function setPaused(ctx: Ctx, run: Run, action: Extract<Action, { type: 'setPause
         const { paused: _was, ...rest } = b;
         return action.paused ? { ...rest, paused: true } : rest;
       }),
+    },
+  };
+}
+
+/** What it costs to promote this Dwelling: the tier's price, scaled by how many it houses. */
+export function promotionCost(ctx: Ctx, building: Building): Goods {
+  const next = ctx.defs.rules.tiers[(building.tier ?? 0) + 1];
+  if (!next) return {};
+  const base = ctx.defs.rules.dwellingCapacityByLevel[0] ?? 1;
+  const factor = dwellingCapacity(ctx, building) / base;
+  const cost: Record<string, number> = {};
+  for (const good in next.promotionCost) {
+    cost[good] = Math.ceil((next.promotionCost[good] ?? 0) * factor - EPSILON);
+  }
+  return cost;
+}
+
+function promote(ctx: Ctx, run: Run, action: Extract<Action, { type: 'promote' }>): ActionResult {
+  const building = run.buildings.find(b => b.id === action.id);
+  if (!building) return fail('no-such-building');
+  if (ctx.defs.buildings[building.type]?.kind !== 'dwelling') return fail('not-a-dwelling');
+  const tier = building.tier ?? 0;
+  const next = tier + 1;
+  if (next > ctx.island.maxTier || next >= ctx.defs.rules.tiers.length) return fail('max-tier');
+  // Only a household whose needs are met is ready to move up.
+  if ((run.satisfaction[tier] ?? 0) < 0.99) return fail('needs-unmet');
+
+  const cost = promotionCost(ctx, building);
+  if (!canAfford(run.goods, cost)) return fail('cannot-afford');
+
+  // The residents move up with the house: this Dwelling's share of its tier.
+  const tierCapacity = housingCapacity(ctx, run.buildings)[tier] ?? 0;
+  const share = tierCapacity > 0 ? dwellingCapacity(ctx, building) / tierCapacity : 0;
+  const moved = (run.citizens[tier] ?? 0) * share;
+  const citizens = run.citizens.slice();
+  citizens[tier] = (citizens[tier] ?? 0) - moved;
+  citizens[next] = (citizens[next] ?? 0) + moved;
+
+  return {
+    ok: true,
+    run: {
+      ...run,
+      goods: subtract(run.goods, cost),
+      citizens,
+      buildings: run.buildings.map(b => (b.id === building.id ? { ...b, tier: next } : b)),
+    },
+  };
+}
+
+/** What `amount` of one good fetches of another at this island's Trading Post, or null. */
+export function tradeQuote(
+  ctx: Ctx,
+  run: Run,
+  from: string,
+  to: string,
+  amount: number
+): { give: number; receive: number } | null {
+  const rate = tradeRate(ctx, run.buildings);
+  const fromValue = ctx.defs.goods.find(g => g.id === from)?.value ?? 0;
+  const toValue = ctx.defs.goods.find(g => g.id === to)?.value ?? 0;
+  if (rate === null || from === to || fromValue <= 0 || toValue <= 0) return null;
+  const have = Math.floor((run.goods[from] ?? 0) + EPSILON);
+  const offered = Math.min(Math.floor(amount), have);
+  if (offered <= 0) return null;
+
+  const perUnit = (fromValue / toValue) * rate;
+  const space = Math.floor((storageCaps(ctx, run.buildings)[to] ?? 0) - (run.goods[to] ?? 0));
+  const receive = Math.min(Math.floor(offered * perUnit + EPSILON), space);
+  if (receive < 1) return null;
+  // Do not take more than what was needed for the amount actually received.
+  const give = Math.min(offered, Math.ceil(receive / perUnit - EPSILON));
+  return { give, receive };
+}
+
+function trade(ctx: Ctx, run: Run, action: Extract<Action, { type: 'trade' }>): ActionResult {
+  if (tradeRate(ctx, run.buildings) === null) return fail('no-trading-post');
+  const quote = tradeQuote(ctx, run, action.from, action.to, action.amount);
+  if (!quote) return fail('bad-trade');
+  return {
+    ok: true,
+    run: {
+      ...run,
+      goods: add(subtract(run.goods, { [action.from]: quote.give }), { [action.to]: quote.receive }),
+    },
+  };
+}
+
+function openCrate(ctx: Ctx, run: Run): ActionResult {
+  if (!run.crate.ready) return fail('no-crate');
+  const { rules } = ctx.defs;
+  const roll = nextFloat(run.rng);
+  const opened = { rng: roll.state, crate: { timer: 0, ready: false } };
+
+  // Sometimes, when a crew is mid-clear, the crate is a helping hand for them.
+  const crewIndex = run.crews.findIndex(c => c !== null && c.remaining > 1);
+  if (crewIndex >= 0 && roll.value < 0.35) {
+    const clearing = run.crews[crewIndex]!;
+    const seconds = Math.min(rules.crateClearSeconds, clearing.remaining - 1);
+    const reward: CrateReward = { kind: 'crew', seconds };
+    return {
+      ok: true,
+      run: {
+        ...run,
+        ...opened,
+        lastCrate: reward,
+        crews: run.crews.map((c, i) => (i === crewIndex && c ? { ...c, remaining: c.remaining - seconds } : c)),
+      },
+    };
+  }
+
+  // Otherwise: a burst of whichever good the island makes and is shortest of,
+  // worth a few minutes of its own production.
+  const tally = previewSecond(ctx, run);
+  const caps = storageCaps(ctx, run.buildings);
+  const currency = ctx.defs.goods[0]?.id ?? '';
+  let best: string | null = null;
+  let bestFill = Infinity;
+  for (const good of ctx.defs.goods) {
+    const cap = caps[good.id] ?? 0;
+    const have = run.goods[good.id] ?? 0;
+    const makes = (tally.produced[good.id] ?? 0) > 0 || good.id === currency;
+    if (cap <= 0 || !makes || cap - have < 1) continue;
+    const fill = have / cap;
+    if (fill < bestFill) {
+      bestFill = fill;
+      best = good.id;
+    }
+  }
+  if (best === null) {
+    // Everything is full. The crate is opened and wasted, which is the player's call.
+    return { ok: true, run: { ...run, ...opened, lastCrate: { kind: 'goods', good: currency, amount: 0 } } };
+  }
+  const perMinute = (tally.produced[best] ?? 0) * 60;
+  const space = Math.floor((caps[best] ?? 0) - (run.goods[best] ?? 0));
+  const amount = Math.min(space, Math.max(rules.crateMinimum, Math.round(perMinute * rules.crateMinutes)));
+  return {
+    ok: true,
+    run: {
+      ...run,
+      ...opened,
+      lastCrate: { kind: 'goods', good: best, amount },
+      goods: add(run.goods, { [best]: amount }),
     },
   };
 }
@@ -154,18 +330,18 @@ function cancelClear(ctx: Ctx, run: Run, action: Extract<Action, { type: 'cancel
 }
 
 function deliver(ctx: Ctx, run: Run, action: Extract<Action, { type: 'deliver' }>): ActionResult {
-  const { beacon } = ctx.island;
-  const stage = beacon.stages[run.beaconStage];
-  if (!stage) return fail('completed');
-  if (!touchesOpen(ctx.island, run.tiles, beaconIndex(ctx.island))) return fail('beacon-unreachable');
+  const { keel } = ctx.island;
+  const stage = keel.stages[run.keelStage];
+  if (!stage) return fail('keel-rigged');
+  if (!touchesOpen(ctx.island, run.tiles, keelIndex(ctx.island))) return fail('keel-unreachable');
 
   const goods: Record<string, number> = { ...run.goods };
-  const delivered: Record<string, number> = { ...run.beaconDelivered };
+  const delivered: Record<string, number> = { ...run.keelDelivered };
   let gave = false;
   for (const good in stage) {
     if (action.good !== undefined && action.good !== good) continue;
     const remaining = (stage[good] ?? 0) - (delivered[good] ?? 0);
-    // Whole units only, so the Beacon's progress reads cleanly.
+    // Whole units only, so the Keelstone's progress reads cleanly.
     const give = Math.min(Math.floor((goods[good] ?? 0) + EPSILON), remaining);
     if (give <= 0) continue;
     goods[good] = Math.max(0, (goods[good] ?? 0) - give);
@@ -176,25 +352,23 @@ function deliver(ctx: Ctx, run: Run, action: Extract<Action, { type: 'deliver' }
 
   const stageDone = Object.keys(stage).every(good => (delivered[good] ?? 0) + EPSILON >= (stage[good] ?? 0));
   if (!stageDone) {
-    return { ok: true, run: { ...run, goods, beaconDelivered: delivered } };
+    return { ok: true, run: { ...run, goods, keelDelivered: delivered } };
   }
-  const nextStage = run.beaconStage + 1;
+  const nextStage = run.keelStage + 1;
   return {
     ok: true,
     run: {
       ...run,
       goods,
-      beaconStage: nextStage,
-      beaconDelivered: {},
-      completedAt: nextStage >= beacon.stages.length ? run.time : null,
+      keelStage: nextStage,
+      keelDelivered: {},
+      keelRiggedAt: nextStage >= keel.stages.length ? run.time : null,
     },
   };
 }
 
 /** Validate and apply one action. The run is never mutated. */
 export function applyAction(ctx: Ctx, run: Run, action: Action): ActionResult {
-  if (run.completedAt !== null) return fail('completed');
-
   let result: ActionResult;
   switch (action.type) {
     case 'build':
@@ -206,8 +380,20 @@ export function applyAction(ctx: Ctx, run: Run, action: Action): ActionResult {
     case 'merge':
       result = merge(ctx, run, action);
       break;
+    case 'demolish':
+      result = demolish(ctx, run, action);
+      break;
     case 'setPaused':
       result = setPaused(ctx, run, action);
+      break;
+    case 'promote':
+      result = promote(ctx, run, action);
+      break;
+    case 'trade':
+      result = trade(ctx, run, action);
+      break;
+    case 'openCrate':
+      result = openCrate(ctx, run);
       break;
     case 'startClear':
       result = startClear(ctx, run, action);

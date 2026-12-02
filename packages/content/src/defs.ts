@@ -9,77 +9,126 @@ import type { GameDefs } from '@skybound/sim';
 export const defs: GameDefs = {
   rules: {
     maxLevel: 4,
-    // Two level 1 buildings make 2.0 on two tiles with 4 workers. One level 2
-    // makes 1.7 on one tile and still needs 4. Merging costs output and buys
-    // space, nothing else. (With fewer workers per level, the bots showed
-    // merging at every chance was simply the best strategy.)
-    outputByLevel: [1, 1.7, 2.9, 5],
-    workforceByLevel: [2, 4, 8, 16],
-    dwellingCapacityByLevel: [4, 7, 12, 20],
+    // Upgrading (merging two into one of the next level) makes more than the
+    // pair did: 2.3 against 2.0, on one tile. It is paid for in goods
+    // (upgradeCostByLevel) and in people: the upgraded building needs 5 workers
+    // where the pair needed 4. So the choice is what to spend goods and
+    // settlers on, not whether an upgrade is worth having.
+    //
+    // History: first merging was free and saved workers, and the bots showed it
+    // was always right. Then it cost 15% of output, which fixed the numbers and
+    // felt wrong to play: an upgrade that makes less is not an upgrade.
+    outputByLevel: [1, 2.3, 5.3, 12.2],
+    workforceByLevel: [2, 5, 12, 28],
+    dwellingCapacityByLevel: [4, 9, 20, 44],
+    upgradeCostByLevel: [1.5, 4, 10],
+    // Driftwood only goes so far. The top two levels are framed in metal, which
+    // home cannot make: it comes by ship, by trade, or with an island joined on.
+    upgradeFittings: [{}, { ingots: 10 }, { ingots: 40 }],
+    findShare: 0.4,
+    richFindChance: 0.15,
+    richFindFactor: 3,
     priceGrowth: 1.15,
     ringCostGrowth: 1.25,
     ringTimeGrowth: 1.3,
     cancelRefund: 0.5,
-    settlerNeeds: [
-      { good: 'water', perMinute: 2 },
-      { good: 'berries', perMinute: 1 },
+    demolishRefund: 0.5,
+    tiers: [
+      {
+        id: 'drifters',
+        name: 'Drifters',
+        needs: [
+          { good: 'water', perMinute: 2 },
+          { good: 'berries', perMinute: 1 },
+        ],
+        promotionCost: {},
+      },
+      {
+        id: 'riggers',
+        name: 'Riggers',
+        needs: [
+          { good: 'water', perMinute: 2 },
+          { good: 'berries', perMinute: 1 },
+          { good: 'cloth', perMinute: 1 },
+        ],
+        // No Sailcloth here: the first Loom needs Riggers to run it.
+        promotionCost: { driftwood: 150, berries: 40 },
+      },
     ],
     arrivalSeconds: 15,
     departureSeconds: 60,
     warehouseCapacity: 150,
     offlineCapSeconds: 8 * 60 * 60,
+
+    adjacencyBonus: 0.1,
+    adjacencyMax: 0.2,
+    auraBonus: 0.1,
+    advancedLevel: 3,
+    tradeRateByLevel: [0.4, 0.5, 0.6, 0.7],
+
+    crateIntervalSeconds: 90,
+    crateMinutes: 0.3,
+    crateMinimum: 5,
+    crateClearSeconds: 20,
   },
 
+  // The first good is the base building material: Drift Crates fall back to it.
+  // Driftwood is what the unfinished world is full of: timber and wreckage
+  // carried round on the wind, caught with nets.
   goods: [
-    { id: 'wisps', name: 'Wisps' },
-    { id: 'water', name: 'Water' },
-    { id: 'berries', name: 'Berries' },
-    { id: 'ore', name: 'Ore' },
-    { id: 'ingots', name: 'Ingots' },
+    { id: 'driftwood', name: 'Driftwood', value: 1 },
+    { id: 'water', name: 'Water', value: 2 },
+    { id: 'berries', name: 'Berries', value: 3 },
+    { id: 'ore', name: 'Ore', value: 3 },
+    { id: 'ingots', name: 'Ingots', value: 8 },
+    { id: 'cotton', name: 'Mistcotton', value: 3 },
+    { id: 'cloth', name: 'Sailcloth', value: 8 },
+    { id: 'tools', name: 'Rigging', value: 24 },
   ],
 
   buildings: {
-    wispCollector: {
-      id: 'wispCollector',
-      name: 'Wisp Collector',
+    driftNet: {
+      id: 'driftNet',
+      name: 'Drift Net',
       kind: 'extractor',
-      baseCost: { wisps: 20 },
-      produces: { good: 'wisps', perMinute: 90 },
+      baseCost: { driftwood: 20 },
+      produces: { good: 'driftwood', perMinute: 90 },
     },
     condenser: {
       id: 'condenser',
       name: 'Condenser',
       kind: 'processor',
-      baseCost: { wisps: 40 },
-      consumes: [{ good: 'wisps', perMinute: 36 }],
+      baseCost: { driftwood: 40 },
+      consumes: [{ good: 'driftwood', perMinute: 36 }],
       produces: { good: 'water', perMinute: 18 },
+      advanced: { inputFactor: 0.75 },
     },
     skyGarden: {
       id: 'skyGarden',
       name: 'Sky Garden',
       kind: 'extractor',
-      baseCost: { wisps: 60, water: 15 },
+      baseCost: { driftwood: 60, water: 15 },
       requiresNode: 'fertileSoil',
       consumes: [{ good: 'water', perMinute: 6 }],
       produces: { good: 'berries', perMinute: 12 },
     },
     dwelling: {
       id: 'dwelling',
-      name: 'Dwelling',
+      name: 'Roost',
       kind: 'dwelling',
-      baseCost: { wisps: 50, water: 10 },
+      baseCost: { driftwood: 50, water: 10 },
     },
     warehouse: {
       id: 'warehouse',
-      name: 'Warehouse',
+      name: 'Hold',
       kind: 'warehouse',
-      baseCost: { wisps: 80 },
+      baseCost: { driftwood: 80 },
     },
     oreCollector: {
       id: 'oreCollector',
       name: 'Ore Collector',
       kind: 'extractor',
-      baseCost: { wisps: 80 },
+      baseCost: { driftwood: 80 },
       requiresNode: 'oreVein',
       produces: { good: 'ore', perMinute: 18 },
     },
@@ -87,9 +136,60 @@ export const defs: GameDefs = {
       id: 'smelter',
       name: 'Smelter',
       kind: 'processor',
-      baseCost: { wisps: 120, water: 20 },
+      baseCost: { driftwood: 120, water: 20 },
       consumes: [{ good: 'ore', perMinute: 18 }],
       produces: { good: 'ingots', perMinute: 9 },
+      advanced: { inputFactor: 0.75 },
+    },
+    cottonField: {
+      id: 'cottonField',
+      name: 'Cotton Field',
+      kind: 'extractor',
+      baseCost: { driftwood: 70 },
+      requiresNode: 'mistMeadow',
+      produces: { good: 'cotton', perMinute: 12 },
+    },
+    loom: {
+      id: 'loom',
+      name: 'Loom',
+      kind: 'processor',
+      baseCost: { driftwood: 140, water: 30 },
+      workforceTier: 1,
+      consumes: [{ good: 'cotton', perMinute: 12 }],
+      produces: { good: 'cloth', perMinute: 6 },
+      advanced: { inputFactor: 0.75 },
+    },
+    workshop: {
+      id: 'workshop',
+      name: 'Riggery',
+      kind: 'processor',
+      baseCost: { driftwood: 200, ingots: 30 },
+      workforceTier: 1,
+      consumes: [{ good: 'ingots', perMinute: 6 }],
+      produces: { good: 'tools', perMinute: 2 },
+      advanced: { outputFactor: 1.25 },
+    },
+    tradingPost: {
+      id: 'tradingPost',
+      name: 'Mooring',
+      kind: 'tradingPost',
+      baseCost: { driftwood: 200, cloth: 20 },
+      workforceTier: 1,
+    },
+    observatory: {
+      id: 'observatory',
+      name: "Crow's Nest",
+      kind: 'observatory',
+      baseCost: { driftwood: 150, cloth: 15 },
+      workforceTier: 1,
+    },
+    // Staffed by Drifters: it has to be buildable before there are any Riggers,
+    // because Riggers need Sailcloth, and the Mistcotton is on another island.
+    dock: {
+      id: 'dock',
+      name: 'Skydock',
+      kind: 'dock',
+      baseCost: { driftwood: 150, water: 40 },
     },
   },
 
@@ -98,14 +198,14 @@ export const defs: GameDefs = {
       id: 'cloudbank',
       name: 'Cloudbank',
       family: 'cloudbank',
-      baseCost: { wisps: 25 },
+      baseCost: { driftwood: 25 },
       baseSeconds: 10,
     },
     thickCloudbank: {
       id: 'thickCloudbank',
       name: 'Thick Cloudbank',
       family: 'cloudbank',
-      baseCost: { wisps: 40, water: 10 },
+      baseCost: { driftwood: 40, water: 10 },
       baseSeconds: 30,
     },
     overgrowth: {
@@ -121,6 +221,13 @@ export const defs: GameDefs = {
       family: 'rockfall',
       baseCost: { ingots: 8 },
       baseSeconds: 60,
+    },
+    stormwall: {
+      id: 'stormwall',
+      name: 'Stormwall',
+      family: 'stormwall',
+      baseCost: { tools: 3, cloth: 6 },
+      baseSeconds: 90,
     },
   },
 };

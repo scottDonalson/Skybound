@@ -20,6 +20,22 @@ The other documents make recommendations wherever a choice was needed. This one 
 | 8 | Launch scope: Era 1 only, or Eras 1 and 2 | Era 1 complete, Era 2 playable | M5 | `01-game-design.md` §8 |
 | 9 | Soft-launch budget | Fix an amount in advance | M8 | `07-launch-and-live-ops.md` §2 |
 
+**Decided on 2026-12-01, after the owner played the first prototype:**
+
+- The goal of the game is raising your people across islands you keep. Nothing is a race except Expeditions.
+- Upgrading raises output; it costs goods and people.
+- Clearing a blocker gives a find.
+- Other islands are found by scouting and are expensive to reach, never forbidden.
+- Names come from life in the sky (Drifters, Riggers, Windwrights, Roost, Hold, Skydock).
+- Decision 4 above (goods or mergeable units for blockers) is settled in favour of goods, with finds as the reward.
+
+**Newly open:**
+
+| # | Decision | Recommendation | Needed by |
+|---|---|---|---|
+| 10 | What milestones pay, and what replaces the tech tree, relics and leaders | Milestones pay permanent bonuses the player chooses between | M3 |
+| 11 | How much a scout reveals before it is sent | Start with nothing; add hints if searching feels like guessing | M3 |
+
 ## 2. Risks
 
 | # | Risk | Likelihood | Impact | Response |
@@ -38,6 +54,8 @@ The other documents make recommendations wherever a choice was needed. This one 
 | R12 | Client and server simulations disagree | Medium | High for events | Determinism rules and the replay test |
 | R13 | Platform policy changes (purchases, ads, tracking) | Certain over time | Medium | Use maintained services for purchases and ads; re-check before each submission |
 | R14 | Losing interest again, as happened after March 2026 | Real; it happened once | Fatal | Keep M1 small; play the game on the phone every day once it runs |
+| R15 | A persistent multi-island economy is much more to build and tune than a string of levels | Certain | High | Three islands and two tiers until those play well; a world bot before more content |
+| R16 | The first hour explains nothing about ships, and the game's purpose only appears once you have one | High | High | A first-time guide in M3; consider starting with a Skydock already built |
 
 ## 3. Assumptions these documents rely on
 

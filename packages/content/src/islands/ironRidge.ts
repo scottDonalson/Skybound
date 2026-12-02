@@ -1,18 +1,18 @@
 import { islandFromMaps } from '../islandMap';
 
 /**
- * Island 2. Teaches choosing between blockers.
+ * Iron Ridge. One unit east of home.
  *
- * One Ore Vein sits under cheap cloud near the landing area. The rest are
- * behind Rockfall, which costs Ingots, so metal buys more metal. Fertile Soil
- * is behind Overgrowth on the opposite side. The frontier usually offers three
- * families at once, each paid for by a different chain.
+ * The only Ore Veins in reach. One sits under cheap cloud near the landing
+ * area; the rest are behind Rockfall, which costs Ingots, so metal buys more
+ * metal. There is a single tile of Fertile Soil: a mining camp can feed itself,
+ * a mining town has to be supplied by ship.
  */
 export const ironRidge = islandFromMaps({
   id: 'ironRidge',
   name: 'Iron Ridge',
   ground: [
-    'BrrCcco',
+    'KrrCcco',
     'rrCCcoo',
     'rCccccc',
     'rccc..c',
@@ -21,27 +21,43 @@ export const ironRidge = islandFromMaps({
     'occcccc',
   ],
   nodes: [
-    '.vv...f',
-    'v....ff',
+    '.vv....',
+    'v......',
     '.......',
     'v.v....',
     '.......',
     '.......',
     'f......',
   ],
-  beaconStages: [
-    { ingots: 40 },
-    { ingots: 120, water: 100 },
-    { ingots: 300, berries: 100 },
+  keelStages: [
+    { ingots: 60 },
+    { ingots: 200, water: 100 },
   ],
-  buildable: ['wispCollector', 'condenser', 'dwelling', 'skyGarden', 'warehouse', 'oreCollector', 'smelter'],
+  buildable: [
+    'driftNet',
+    'condenser',
+    'dwelling',
+    'skyGarden',
+    'warehouse',
+    'oreCollector',
+    'smelter',
+    'cottonField',
+    'loom',
+    'workshop',
+    'tradingPost',
+    'observatory',
+    'dock',
+  ],
+  maxTier: 1,
   start: {
-    goods: { wisps: 80, water: 20 },
-    buildings: [{ type: 'wispCollector', x: 4, y: 4, level: 1 }],
+    // Stock comes from the landing kit.
+    goods: {},
+    buildings: [],
     crews: 1,
-    baseWorkforce: 4,
+    // The landing party. They need no housing and no supplies.
+    baseWorkforce: 6,
   },
-  baseCaps: { wisps: 400, water: 200, berries: 150, ore: 150, ingots: 100 },
+  baseCaps: { driftwood: 400, water: 200, berries: 150, ore: 200, ingots: 150, cotton: 100, cloth: 100, tools: 60 },
   costScale: 2,
   timeScale: 2,
 });

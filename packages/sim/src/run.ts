@@ -1,6 +1,40 @@
-import { seedRng } from './rng';
-import { beaconIndex, neighbours } from './rules';
-import type { Building, Ctx, Run, Tile } from './types';
+import { nextFloat, seedRng } from './rng';
+import { keelIndex, blockerCost, neighbours } from './rules';
+import type { Building, Ctx, Goods, Run, Tile } from './types';
+
+/**
+ * Decide what every blocker hides. A find is worth a share of what the blocker
+ * costs to clear, paid in a different good from the ones it costs, so clearing
+ * turns what you have plenty of into something else. Seeded, so an island's
+ * finds are the same every time it is rebuilt from its log.
+ */
+function placeFinds(ctx: Ctx, tiles: Tile[], seed: number): number {
+  const { rules, goods } = ctx.defs;
+  const value = (id: string) => goods.find(g => g.id === id)?.value ?? 0;
+  const usable = goods.filter(g => (g.value ?? 0) > 0 && (ctx.island.baseCaps[g.id] ?? 0) > 0);
+  let state = seedRng(seed);
+
+  for (let i = 0; i < tiles.length; i++) {
+    const tile = tiles[i]!;
+    if (tile.blocker === null) continue;
+    const cost = blockerCost(ctx, tile);
+    let worth = 0;
+    for (const good in cost) worth += (cost[good] ?? 0) * value(good);
+    const options = usable.filter(g => !(g.id in cost));
+
+    const pick = nextFloat(state);
+    const rich = nextFloat(pick.state);
+    state = rich.state;
+    if (options.length === 0 || worth <= 0) continue;
+
+    const good = options[Math.floor(pick.value * options.length)] ?? options[0]!;
+    const factor = rich.value < rules.richFindChance ? rules.richFindFactor : 1;
+    const amount = Math.max(1, Math.round((worth * rules.findShare * factor) / (good.value ?? 1)));
+    const find: Goods = { [good.id]: amount };
+    tiles[i] = { ...tile, find };
+  }
+  return state;
+}
 
 /**
  * Distance of every tile from the landing area, walking edge to edge.
@@ -9,12 +43,12 @@ import type { Building, Ctx, Run, Tile } from './types';
 function computeRings(ctx: Ctx): number[] {
   const { island } = ctx;
   const count = island.gridSize * island.gridSize;
-  const beacon = beaconIndex(island);
+  const keel = keelIndex(island);
   const rings = new Array<number>(count).fill(-1);
   const queue: number[] = [];
 
   for (let i = 0; i < count; i++) {
-    if (!island.tiles[i]?.blocker && i !== beacon) {
+    if (!island.tiles[i]?.blocker && i !== keel) {
       rings[i] = 0;
       queue.push(i);
     }
@@ -42,6 +76,8 @@ export function createRun(ctx: Ctx, seed: number): Run {
     ring: rings[i] ?? 0,
   }));
 
+  const rng = placeFinds(ctx, tiles, seed);
+
   const buildings: Building[] = island.start.buildings.map((b, i) => ({
     id: i + 1,
     type: b.type,
@@ -56,19 +92,23 @@ export function createRun(ctx: Ctx, seed: number): Run {
   return {
     islandId: island.id,
     time: 0,
+    foregroundTime: 0,
     gridSize: island.gridSize,
     tiles,
     buildings,
     nextBuildingId: buildings.length + 1,
     purchases: {},
     goods,
-    citizens: 0,
-    satisfaction: 0,
+    citizens: new Array(ctx.defs.rules.tiers.length).fill(0),
+    satisfaction: new Array(ctx.defs.rules.tiers.length).fill(0),
     crews: new Array(island.start.crews).fill(null),
-    beaconStage: 0,
-    beaconDelivered: {},
-    completedAt: null,
-    rng: seedRng(seed),
+    keelStage: 0,
+    keelDelivered: {},
+    keelRiggedAt: null,
+    crate: { timer: 0, ready: false },
+    lastCrate: null,
+    lastFind: null,
+    rng,
     log: [],
   };
 }

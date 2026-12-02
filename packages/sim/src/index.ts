@@ -8,31 +8,81 @@
  * - no Math.pow, Math.exp and the like: use ./rules powInt
  */
 
-export const SIM_VERSION = 2;
+export const SIM_VERSION = 3;
 
 export * from './types';
 export * from './rng';
 export { createRun } from './run';
 export { advance, previewSecond, type AdvanceOptions, type StallReason, type Tally } from './step';
-export { applyAction, shortfall } from './actions';
-export { derive, hintFor, type FrontierEntry, type Hint, type View } from './derive';
+export { applyAction, promotionCost, shortfall, tradeQuote } from './actions';
+export { derive, hintFor, type FrontierEntry, type Hint, type TierView, type View } from './derive';
 export { replay } from './replay';
 export {
-  beaconIndex,
+  keelIndex,
   blockerCost,
   blockerSeconds,
   buildingAt,
   buildingPrice,
   canAfford,
+  demolishRefund,
+  dwellingCapacity,
   housingCapacity,
   inGrid,
   isFrontier,
   isOpen,
   neighbours,
+  outputBonuses,
   outputMultiplier,
+  scoutRange,
   storageCaps,
+  tierCount,
   tileIndex,
   touchesOpen,
+  tradeRate,
+  upgradeCost,
   workforceDemand,
   workforceNeeded,
+  workforceSupply,
+  workforceTier,
 } from './rules';
+export {
+  SIDES,
+  berth,
+  berthHolds,
+  berthOffsets,
+  landBounds,
+  seamLength,
+  stitch,
+  type Bounds,
+  type Side,
+} from './join';
+export {
+  advanceWorld,
+  applyWorldAction,
+  createWorld,
+  ctxOf,
+  deriveWorld,
+  isJoined,
+  islandDef,
+  sailCost,
+  sailSeconds,
+  scoutCost,
+  scoutSeconds,
+  shipPrice,
+  travelSeconds,
+  type AdvanceWorldOptions,
+  type MilestoneDef,
+  type PeopleView,
+  type Sailing,
+  type ScoutReport,
+  type Ship,
+  type ShipTask,
+  type SkyIslandDef,
+  type World,
+  type WorldAction,
+  type WorldDef,
+  type WorldError,
+  type WorldResult,
+  type WorldRules,
+  type WorldView,
+} from './world';

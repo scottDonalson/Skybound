@@ -1,26 +1,38 @@
 /**
- * App-side holder for the game: which island, its run, and wall-clock
- * bookkeeping. All rules live in @skybound/sim; this file only decides when to
- * call them and how to save.
+ * App-side holder for the game: the world, which island is on screen, and
+ * wall-clock bookkeeping. All rules live in @skybound/sim; this file only
+ * decides when to call them and how to save.
  */
 
 import AsyncStorage from '@react-native-async-storage/async-storage';
 import { create } from 'zustand';
 import { persist, type PersistStorage, type StorageValue } from 'zustand/middleware';
-import { ctxFor, defs, getIsland, islands, nextIsland } from '@skybound/content';
+import { world as worldDef } from '@skybound/content';
 import {
-  advance,
-  applyAction,
-  createRun,
+  advanceWorld,
+  applyWorldAction,
+  createWorld,
   type Action,
-  type ActionError,
-  type Ctx,
-  type Run,
+  type ScoutReport,
+  type World,
+  type WorldAction,
+  type WorldError,
 } from '@skybound/sim';
 
+export { worldDef };
+
 /** Bump when the saved shape or the rules change in a way old saves cannot survive. */
-const SAVE_VERSION = 1;
-const SAVE_KEY = 'skybound-m1-save';
+const SAVE_VERSION = 4;
+
+/** Version 3 called things by older names. Everything else about it still holds. */
+const RENAMED_SINCE_3: [RegExp, string][] = [
+  [/"beaconLitAt"/g, '"keelRiggedAt"'],
+  [/"beaconStage"/g, '"keelStage"'],
+  [/"beaconDelivered"/g, '"keelDelivered"'],
+  [/"wispCollector"/g, '"driftNet"'],
+  [/"wisps"/g, '"driftwood"'],
+];
+const SAVE_KEY = 'skybound-world-save';
 
 /** Time away shorter than this is not worth a summary. */
 const SUMMARY_AFTER_SECONDS = 60;
@@ -28,39 +40,43 @@ const SUMMARY_AFTER_SECONDS = 60;
 export interface ReturnSummary {
   seconds: number;
   capped: boolean;
+  /** Goods gained, added up over every island. */
   gained: Record<string, number>;
   clearsFinished: number;
-  settlersArrived: number;
+  citizensArrived: number;
+  /** Islands a landing party reached while away. */
+  landed: string[];
+  /** A scout that came back while away. */
+  scout: ScoutReport | null;
+  /** Islands that finished sailing and joined home while away. */
+  joined: string[];
 }
 
 interface Saved {
-  islandId: string;
-  run: Run | null;
-  seed: number;
-  /** Wall-clock time, in ms, that the run has been advanced up to. */
+  world: World | null;
+  /** Wall-clock time, in ms, that the world has been advanced up to. */
   lastWall: number;
-  completedIslands: string[];
+  /** The island on screen. */
+  viewing: string;
 }
 
 interface GameState extends Saved {
   summary: ReturnSummary | null;
 
-  /** Make sure there is a run to play. Call once the save has loaded. */
-  ensureRun: (now: number) => void;
-  dispatch: (action: Action) => ActionError | null;
+  /** Make sure there is a world to play. Call once the save has loaded. */
+  ensureWorld: (now: number) => void;
+  dispatch: (action: WorldAction) => WorldError | null;
+  /** An action on the island on screen. */
+  onIsland: (action: Action) => WorldError | null;
+  view: (islandId: string) => void;
   /** Advance for time that passed with the app open. */
   tick: (now: number) => void;
   /** Advance for time that passed with the app closed or in the background. */
   resume: (now: number) => void;
   dismissSummary: () => void;
-  goToNextIsland: (now: number) => void;
-  restartIsland: (now: number) => void;
+  restart: (now: number) => void;
   /** Testing aid: jump forward as if the app had been closed. */
   debugSkip: (seconds: number) => void;
-}
-
-export function currentCtx(islandId: string): Ctx {
-  return ctxFor(getIsland(islandId) ?? islands[0]!);
 }
 
 function newSeed(now: number): number {
@@ -68,7 +84,7 @@ function newSeed(now: number): number {
 }
 
 // ---------------------------------------------------------------------------
-// Storage: the run changes every second, so writes are held back and bundled.
+// Storage: the world changes every second, so writes are held back and bundled.
 // ---------------------------------------------------------------------------
 
 let pending: string | null = null;
@@ -115,30 +131,46 @@ const storage: PersistStorage<Saved> = {
 
 // ---------------------------------------------------------------------------
 
-function summarise(before: Run, after: Run, seconds: number, capped: boolean): ReturnSummary {
+function summarise(before: World, after: World, seconds: number, capped: boolean): ReturnSummary {
   const gained: Record<string, number> = {};
-  for (const good in after.goods) {
-    const diff = Math.floor(after.goods[good] ?? 0) - Math.floor(before.goods[good] ?? 0);
-    if (diff > 0) gained[good] = diff;
+  let clearsFinished = 0;
+  let citizensArrived = 0;
+  const landed: string[] = [];
+
+  for (const id in after.islands) {
+    const now = after.islands[id]!;
+    const then = before.islands[id];
+    if (!then) {
+      landed.push(id);
+      continue;
+    }
+    for (const good in now.goods) {
+      const diff = Math.floor(now.goods[good] ?? 0) - Math.floor(then.goods[good] ?? 0);
+      if (diff > 0) gained[good] = (gained[good] ?? 0) + diff;
+    }
+    clearsFinished += Math.max(0, then.crews.filter(c => c !== null).length - now.crews.filter(c => c !== null).length);
+    const heads = (run: typeof now) => run.citizens.reduce((sum, c) => sum + Math.floor(c), 0);
+    citizensArrived += Math.max(0, heads(now) - heads(then));
   }
-  const wasBusy = before.crews.filter(c => c !== null).length;
-  const stillBusy = after.crews.filter(c => c !== null).length;
+
   return {
     seconds,
     capped,
     gained,
-    clearsFinished: Math.max(0, wasBusy - stillBusy),
-    settlersArrived: Math.max(0, Math.floor(after.citizens) - Math.floor(before.citizens)),
+    clearsFinished,
+    citizensArrived,
+    landed,
+    scout: after.lastScout !== before.lastScout ? after.lastScout : null,
+    joined: Object.keys(before.islands).filter(id => !(id in after.islands)),
   };
 }
 
-const fresh: Saved = {
-  islandId: islands[0]!.id,
-  run: null,
-  seed: 1,
-  lastWall: 0,
-  completedIslands: [],
-};
+/** An island that joins home stops being a place to look at: show home. */
+function stillViewing(world: World, viewing: string): string {
+  return world.islands[viewing] ? viewing : worldDef.home.id;
+}
+
+const fresh: Saved = { world: null, lastWall: 0, viewing: worldDef.home.id };
 
 export const useGame = create<GameState>()(
   persist(
@@ -146,34 +178,33 @@ export const useGame = create<GameState>()(
       ...fresh,
       summary: null,
 
-      ensureRun: now => {
+      ensureWorld: now => {
         const state = get();
-        const island = getIsland(state.islandId);
-        if (state.run && island && state.run.islandId === island.id) return;
-        const islandId = island?.id ?? islands[0]!.id;
-        const seed = newSeed(now);
-        set({ islandId, seed, run: createRun(currentCtx(islandId), seed), lastWall: now, summary: null });
+        if (state.world && state.world.islands[worldDef.home.id]) {
+          if (!state.world.islands[state.viewing]) set({ viewing: worldDef.home.id });
+          return;
+        }
+        set({ world: createWorld(worldDef, newSeed(now)), lastWall: now, viewing: worldDef.home.id, summary: null });
       },
 
       dispatch: action => {
-        const { run, islandId } = get();
-        if (!run) return 'completed';
-        const result = applyAction(currentCtx(islandId), run, action);
+        const { world } = get();
+        if (!world) return 'no-such-island';
+        const result = applyWorldAction(worldDef, world, action);
         if (!result.ok) return result.error;
-        const completed = result.run.completedAt !== null && run.completedAt === null;
-        set(state => ({
-          run: result.run,
-          completedIslands:
-            completed && !state.completedIslands.includes(islandId)
-              ? [...state.completedIslands, islandId]
-              : state.completedIslands,
-        }));
+        set({ world: result.world });
         return null;
       },
 
+      onIsland: action => get().dispatch({ type: 'island', islandId: get().viewing, action }),
+
+      view: islandId => {
+        if (get().world?.islands[islandId]) set({ viewing: islandId });
+      },
+
       tick: now => {
-        const { run, islandId, lastWall } = get();
-        if (!run) return;
+        const { world, lastWall, viewing } = get();
+        if (!world) return;
         if (now < lastWall) {
           // The clock went backwards. Never run time in reverse; just resync.
           set({ lastWall: now });
@@ -181,65 +212,57 @@ export const useGame = create<GameState>()(
         }
         const seconds = Math.floor((now - lastWall) / 1000);
         if (seconds < 1) return;
-        set({
-          run: advance(currentCtx(islandId), run, seconds, { foreground: true }),
-          lastWall: lastWall + seconds * 1000,
-        });
+        const after = advanceWorld(worldDef, world, seconds, { viewing });
+        set({ world: after, lastWall: lastWall + seconds * 1000, viewing: stillViewing(after, viewing) });
       },
 
       resume: now => {
-        const { run, islandId, lastWall } = get();
-        if (!run) return;
+        const { world, lastWall } = get();
+        if (!world) return;
         const away = Math.floor((now - lastWall) / 1000);
         if (away < 1) {
           if (now < lastWall) set({ lastWall: now });
           return;
         }
-        const cap = defs.rules.offlineCapSeconds;
+        const cap = worldDef.defs.rules.offlineCapSeconds;
         const seconds = Math.min(away, cap);
-        const after = advance(currentCtx(islandId), run, seconds);
+        const after = advanceWorld(worldDef, world, seconds);
         set({
-          run: after,
+          world: after,
           lastWall: now,
-          summary: seconds >= SUMMARY_AFTER_SECONDS ? summarise(run, after, seconds, away > cap) : get().summary,
+          viewing: stillViewing(after, get().viewing),
+          summary: seconds >= SUMMARY_AFTER_SECONDS ? summarise(world, after, seconds, away > cap) : get().summary,
         });
       },
 
       dismissSummary: () => set({ summary: null }),
 
-      goToNextIsland: now => {
-        const next = nextIsland(get().islandId);
-        if (!next) return;
-        const seed = newSeed(now);
-        set({ islandId: next.id, seed, run: createRun(ctxFor(next), seed), lastWall: now, summary: null });
-      },
-
-      restartIsland: now => {
-        const { islandId } = get();
-        const seed = newSeed(now);
-        set({ seed, run: createRun(currentCtx(islandId), seed), lastWall: now, summary: null });
-      },
+      restart: now =>
+        set({ world: createWorld(worldDef, newSeed(now)), lastWall: now, viewing: worldDef.home.id, summary: null }),
 
       debugSkip: seconds => {
-        const { run, islandId } = get();
-        if (!run) return;
-        const after = advance(currentCtx(islandId), run, seconds);
-        set({ run: after, summary: summarise(run, after, seconds, false) });
+        const { world } = get();
+        if (!world) return;
+        const after = advanceWorld(worldDef, world, seconds);
+        set({ world: after, viewing: stillViewing(after, get().viewing), summary: summarise(world, after, seconds, false) });
       },
     }),
     {
       name: SAVE_KEY,
       version: SAVE_VERSION,
       storage,
-      partialize: state => ({
-        islandId: state.islandId,
-        run: state.run,
-        seed: state.seed,
-        lastWall: state.lastWall,
-        completedIslands: state.completedIslands,
-      }),
-      // A save from an incompatible version starts over. There are no players yet.
-      migrate: () => ({ ...fresh }),
+      partialize: state => ({ world: state.world, lastWall: state.lastWall, viewing: state.viewing }),
+      // Older saves start over, except the one version that only differs in names.
+      migrate: (saved, version) => {
+        if (version !== 3) return { ...fresh };
+        try {
+          let text = JSON.stringify(saved);
+          for (const [from, to] of RENAMED_SINCE_3) text = text.replace(from, to);
+          return JSON.parse(text) as Saved;
+        } catch {
+          return { ...fresh };
+        }
+      },
     }
   )
 );

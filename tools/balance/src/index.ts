@@ -6,9 +6,18 @@
  * floor for an attentive player with the app open the whole time.
  */
 
-import { ctxFor, defs, islands, validateDefs, validateIsland } from '@skybound/content';
+import { ctxFor, defs, validateWorld, world } from '@skybound/content';
+
+// The bots play one island at a time and measure how long its Keelstone takes.
+// That was the whole game in M1. It is now one step in a larger one, so this
+// report only covers home, as a check on the island rules. A bot that scouts,
+// lands and runs routes, measured on time to reach a tier, is still to be built.
+const islands = [world.home];
+const validateDefs = () => validateWorld(world);
+const validateIsland = () => [] as string[];
+void defs;
 import { createRun } from '@skybound/sim';
-import { POLICIES, runBot, type BotResult } from './bots';
+import { NO_CRATES, POLICIES, runBot, type BotResult } from './bots';
 
 const LIMIT_SECONDS = 4 * 24 * 60 * 60;
 
@@ -19,18 +28,20 @@ function clock(seconds: number): string {
   return h > 0 ? `${h}h ${String(m).padStart(2, '0')}m` : `${m}m ${String(s).padStart(2, '0')}s`;
 }
 
-const problems = [...validateDefs(defs), ...islands.flatMap(i => validateIsland(defs, i))];
+const problems = [...validateDefs(), ...islands.flatMap(() => validateIsland())];
 if (problems.length > 0) {
   console.log('Content problems:\n' + problems.map(p => `  - ${p}`).join('\n'));
   process.exit(1);
 }
 
 const results: BotResult[] = [];
+const withoutCrates: BotResult[] = [];
 for (const island of islands) {
   const ctx = ctxFor(island);
   for (const policy of POLICIES) {
     results.push(runBot(ctx, createRun(ctx, 1), policy, LIMIT_SECONDS));
   }
+  withoutCrates.push(runBot(ctx, createRun(ctx, 1), NO_CRATES, LIMIT_SECONDS));
 }
 
 for (const island of islands) {
@@ -44,6 +55,11 @@ for (const island of islands) {
         `${String(r.merges).padStart(7)} ${String(r.buildings).padStart(10)}  ${stages}`
     );
     if (!r.finished) console.log(`             stuck on: ${r.stuckOn}`);
+  }
+  const balanced = results.find(r => r.island === island.id && r.policy === 'Balanced');
+  if (balanced) {
+    console.log(`  Balanced: ${balanced.promotions} promotions, ${balanced.crates} crates opened`);
+    console.log(`  held back by, in order: ${balanced.bottlenecks.join(' > ') || 'nothing for long'}`);
   }
 }
 
@@ -89,6 +105,31 @@ for (const island of islands) {
     name: `${island.name}: best-to-worst gap between 1.3x and 3x`,
     pass: gap >= 1.3 && gap <= 3,
     detail: `${gap.toFixed(2)}x`,
+  });
+}
+
+// The thing holding an island back should change as it is played: one problem
+// from start to finish means one decision, repeated.
+for (const island of islands) {
+  const balanced = results.find(r => r.island === island.id && r.policy === 'Balanced');
+  if (!balanced) continue;
+  checks.push({
+    name: `${island.name}: the bottleneck moves at least twice`,
+    pass: balanced.bottlenecks.length >= 3,
+    detail: `${balanced.bottlenecks.length} distinct`,
+  });
+}
+
+// Drift Crates are a reason to keep the app open, not a way to progress.
+for (const island of islands) {
+  const withCrates = time(island.id, 'Balanced');
+  const without = withoutCrates.find(r => r.island === island.id && r.finished)?.seconds ?? Infinity;
+  if (withCrates === Infinity || without === Infinity) continue;
+  const faster = 1 - withCrates / without;
+  checks.push({
+    name: `${island.name}: opening every crate saves no more than 15%`,
+    pass: faster <= 0.15,
+    detail: `${(faster * 100).toFixed(1)}% faster`,
   });
 }
 

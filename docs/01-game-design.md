@@ -1,197 +1,217 @@
 # Skybound — Game Design
 
-**Version:** 2.0 · **Date:** 2026-12-01 · **Status:** Proposed, not yet validated by a playable prototype
+**Version:** 3.0 · **Date:** 2026-12-01 · **Status:** Direction agreed with the owner after playing the first prototype. Not yet validated by play.
 
-This replaces `skybound-game-design-doc.md` (v0.1, concept phase). That file is kept for history. Where the two disagree, this one wins.
+This replaces version 2.0 of this document, in which each island was a level to finish and leave. That structure is gone. `skybound-game-design-doc.md` (the original concept) is kept for history.
 
 ---
 
 ## 1. The game in one paragraph
 
-Skybound is a merge-idle strategy game for phones. You settle a chain of floating islands. Each island starts buried under blockers; you build production chains to feed your citizens, merge buildings to fit more into a small grid, and decide which blockers to break through on the way to the island's Beacon. Lighting the Beacon completes the island and earns permanent progress. Every few days a timed Expedition puts everyone on the same fresh island to compete on a leaderboard.
+Skybound is an idle strategy game for phones about a people who live in the sky. You start with one island and a handful of Drifters. You build the chains that supply what they need, and as their needs are met they rise: Drifters become Riggers, Riggers become Windwrights, and each rise asks for something harder to make. No island has everything. You send ships into the cloud to find others, fight to get a foothold on them, and run airships between them. Nothing is a race, except the Expeditions: timed events where everyone starts from nothing on the same passing island and is ranked.
 
-## 2. Who it is for
+## 2. Why you are playing
 
-The first player is the author: someone who plays Gold and Goblins daily and spends in its competitive events, and whose other favourite games are Anno 1800 and Civilization. The design takes one thing from each:
+The first prototype had a goal per island (light its Beacon, which the Keelstone has since replaced) and nothing above it. Playing it, the owner asked: why am I doing this? The answer the game is now built on:
+
+**You are raising your people.** The measure of how you are doing is which tiers of citizen you have, how many, and whether they have everything they need. There is no finish line and no winning the game. A tier fully supplied is an achievement; the next tier is the next challenge.
+
+**Winning exists in one place: Expeditions.** There, and only there, you are on a clock and against other people.
+
+## 3. Who it is for
+
+The first player is the owner: someone who plays Gold and Goblins daily and spends in its competitive events, and whose other favourite games are Anno 1800 and Civilization.
 
 | Source | What Skybound takes | Where it shows up |
 |---|---|---|
-| Gold and Goblins | The session loop: merge, clear, push forward, leave. Timed competitive events. | Core loop, Expeditions |
-| Anno 1800 | Production chains that exist to satisfy tiers of citizens. | Economy, citizen needs, promotion |
-| Civilization | A long arc of eras, a tech tree, leaders with a strength and a weakness. | Meta progression |
+| Anno 1800 | The goal itself: tiers of citizens with growing needs, met by chains that span islands | The whole main game |
+| Gold and Goblins | What your hands do each session: merge to upgrade, choose a blocker, collect. Timed competitive events. | Each island; Expeditions |
+| Civilization | Exploring fog, a long arc of discovery, a tech tree | Scouting, later eras |
 
-The original design leaned on Crusader Kings for a dynasty simulation. That is cut down to leaders (section 8). Aging, marriage, children and relationships are out of scope.
+## 4. Pillars
 
-## 3. Pillars
+1. **Every session contains a real decision.** Upgrade or expand. This blocker or that one. Feed the people you have or reach for the next tier. If an option is always right, it is a chore and gets redesigned. `02-strategy-and-balance.md` is the specification for this pillar.
+2. **Nothing is forbidden; things are expensive.** The game does not lock an island, a ship or a tier behind a gate. It prices them. When to pay is the player's decision and should feel like it.
+3. **An upgrade is an upgrade.** Merging two buildings makes something better than the pair. Its cost is in goods and in people, never in getting less.
+4. **Chains have a purpose.** Goods are made because citizens need them, blockers cost them, ships carry them or a Keelstone demands them.
+5. **Time away is progress.** Everything keeps working while the app is closed, and nothing is lost by sleeping.
+6. **It belongs to the sky.** Names, needs and problems come from living on rope, sail and wind around the Heart, not from a generic city-builder.
 
-1. **Every session contains a real decision.** Merge or keep. This blocker or that one. Grow the economy or cash in now. If an option is always right, it is a chore, not a decision, and it gets redesigned. `02-strategy-and-balance.md` is the specification for this pillar.
-2. **Merging is what your hands do.** Drag one building onto its twin. It must feel good with no reward attached.
-3. **Chains have a purpose.** Goods are made because citizens need them, blockers cost them, or the Beacon demands them. Nothing is produced only to make a number bigger.
-4. **Time away is progress.** The island keeps working while the app is closed. Coming back means collecting and choosing, never repairing damage.
-5. **Events are the peak.** The main game teaches the systems; Expeditions are where mastery is tested against other people.
-
-## 4. Glossary
+## 5. Glossary
 
 | Term | Meaning |
 |---|---|
-| **Island** | One level. A grid of tiles with its own buildings, goods and citizens. Starts mostly blocked. |
-| **Run** | One playthrough of an island, from landing to lighting the Beacon. Expeditions are runs too. |
-| **Tile** | A grid square: Open, Blocked, or a Node. |
-| **Node** | A special tile that some extractors require: Ore Vein, Fertile Soil. |
-| **Blocker** | An obstacle covering a tile. Costs goods and crew time to clear. |
-| **Crew** | The team that clears blockers. One crew clears one blocker at a time. |
-| **Building** | Placed on an open tile. Levels 1–4. Two identical buildings of the same level merge into one of the next level. |
-| **Goods** | Anything produced and stored: Wisps, Water, Berries, Ore, Ingots, Cotton, Cloth, Tools. Stored island-wide. |
-| **Wisps** | The base good and the main building currency on an island. |
-| **Citizens** | Residents of Dwellings, in tiers (Settlers, Artisans, Engineers). They consume goods and supply Workforce. |
-| **Workforce** | Staffing capacity supplied by citizens, per tier. Buildings need it to run at full speed. |
-| **Beacon** | The island's goal. A multi-stage project that consumes goods. Lighting it completes the island. |
-| **Knowledge** | Permanent currency earned by completing islands. Spent on the Tech Tree. |
-| **Renown** | Permanent account progress. Gates eras and Expedition tiers. |
-| **Relic** | A permanent collectible with a passive effect. Three can be equipped per run. |
-| **Leader** | Chosen once per era. One strength, one drawback. |
-| **Era** | A set of islands with a shared theme and a capstone. |
-| **Expedition** | A timed competitive event on a temporary island. |
-| **Aether** | Premium currency (see `04-events-and-monetization.md`). |
+| **Island** | A piece of land you hold. A grid of tiles with its own buildings, goods and citizens. You keep every island you land on. |
+| **The sky** | Everything around your islands. Unknown until scouted. |
+| **Tile** | A grid square: open, blocked, or a node. |
+| **Node** | Ground that certain buildings need: Ore Vein, Fertile Soil, Mist Meadow. What an island is good for is mostly which nodes it has. |
+| **Blocker** | An obstacle covering a tile. Costs goods and crew time to clear, and hides a find. |
+| **Find** | Goods under a blocker, visible before you clear it. |
+| **Crew** | The team that clears blockers on an island. One blocker at a time. |
+| **Building** | Placed on an open tile. Levels 1 to 4. |
+| **Upgrade** | Merging two identical buildings into one of the next level. Makes more than the pair; costs goods and needs more workers. |
+| **Goods** | Anything made and stored. Each island has its own stock. |
+| **Driftwood** | The base building material. Timber and wreckage carried round on the wind, caught with Drift Nets. |
+| **Citizens** | The people. They live in Roosts, consume goods and supply workers. |
+| **Tier** | A rank of citizen: Drifters, Riggers, Windwrights. Each needs more than the last. |
+| **Promote** | Raise a Roost and its residents to the next tier. |
+| **Roost** | A dwelling. |
+| **Hold** | A warehouse: raises storage on its island. |
+| **Skydock** | Where ships are built and berthed. |
+| **Ship** | Scouts the sky, carries a landing party, or runs a route. |
+| **Sighting** | An island a scout has found but you have not landed on. |
+| **Landing** | Sending a ship with a kit of goods to take a foothold on a sighted island. |
+| **Route** | A ship carrying a chosen good back and forth between two of your islands. |
+| **Keelstone** | The heavy heart of each island, buried under its blockers. Rigging it makes the island properly yours: it holds steady, ships find it at full speed, and it can be steered home. |
 | **Drift Crate** | A small bonus that arrives about every 90 seconds, only while the app is open, one at a time. |
+| **Expedition** | A timed competitive event on a temporary island. |
+| **The Heart** | The small, heavy thing every island circles. See section 12. |
+| **The Girdle** | The ring of air around the Heart that the islands sit in. |
+| **Aether** | Premium currency (see `04-events-and-monetization.md`). |
 
-## 5. Core loop
+## 6. Your people
 
-### One session (two to ten minutes)
+### Tiers
 
-1. Open the app. See what was produced while away and collect it.
-2. Look at the frontier: which blockers can be reached, what is behind them, what they cost.
-3. Spend: build, merge, promote a Dwelling, start a clear, or deliver to the Beacon.
-4. Rearrange if a merge or a new tile opened a better layout.
-5. Set the island up for the time away (what will fill, what will run dry), and leave.
+| Tier | Who they are | They need | They staff |
+|---|---|---|---|
+| **Drifters** | New arrivals, getting by | Water, Berries | Collectors, Condensers, gardens, mines, Smelters |
+| **Riggers** | The rope, net and sail makers a sky town runs on | Drifter needs + Sailcloth (it is cold in the open sky) | Looms, Riggeries, Moorings, Crow's Nests, Skydocks |
+| **Windwrights** | They build and fly the ships | Rigger needs + Lamp Oil (for the long dark when an island swings behind the Heart) | Shipyards, later chains |
+| **Lampkeepers** (later) | They tend the Keelstones and chart the paths | To be designed | To be designed |
 
-### One island (minutes for the first, days of check-ins later)
+The first build has Drifters and Riggers. Windwrights follow once two tiers play well.
 
-```
-Land with a few open tiles
-  → build the first chain → citizens arrive → workforce grows
-  → clear blockers → find nodes, relic chests, more space
-  → space runs out → merge
-  → new chain becomes necessary → citizens promoted
-  → Beacon stages delivered → island complete
-  → choose tech → next island
-```
+### How people work
 
-### The long arc
+- Citizens live in Roosts. A Roost houses one tier.
+- Citizens arrive while their tier's needs are being met, up to the housing available.
+- Each citizen consumes their tier's needs and supplies one worker of that tier. A tier never stands in for another.
+- **Promotion:** a Roost whose residents have everything they need can be promoted. It costs goods. The residents rise with it: they now need more, staff the advanced workplaces, and no longer count as workers of the tier they left.
+- If needs go unmet, fewer citizens stay and there are fewer workers. Citizens only leave while the app is open.
 
-Islands are grouped into eras. Each era adds goods, a citizen tier and a mechanic, and ends with a larger capstone island. Finishing an era means choosing a new leader. Power grows through tech and relics, which is what makes later islands (with much larger requirements) reachable.
+### What you are told
 
-## 6. Island rules
+A **People** view shows every tier: how many, on which islands, what they need and whether they are getting it. This is the game's scoreboard. Milestones mark the way ("20 Riggers fully supplied") and pay out when reached.
 
-### Grid and tiles
+## 7. An island
 
-- Islands are square grids, 7×7 early and up to 9×9 for capstones.
-- A new island has a small open area (about 5 to 8 tiles). Everything else is blocked.
-- Buildings can be moved to any empty open tile at no cost by dragging. Layout is a puzzle, not a tax.
+Each island runs by the same rules. They are specified in `02-strategy-and-balance.md`.
 
-### Blockers
+- **Tiles and blockers.** An island starts mostly blocked. Only blockers touching open ground can be cleared. Each shows its cost, its clear time, what kind of ground is underneath, and its find. Blocker families cost different goods.
+- **Buildings.** Extractors make raw goods and may need a node. Processors turn goods into other goods. Roosts house citizens. Holds store. Every workplace needs workers of a particular tier.
+- **Upgrading.** Two identical buildings merge into one of the next level. The result makes more than the pair on one tile, costs an upgrade fee in goods, and needs more workers than the pair did.
+- **Layout.** A building beside one that makes its input gets a bonus. A top-level building lifts its neighbours. Buildings move freely.
+- **Switching off.** Any producing building can be switched off and on.
+- **The Keelstone.** Sits behind the deepest blockers and takes deliveries of goods in stages. Rigging it does not finish the island. It makes the island fully yours (section 9).
+- **Drift Crates.** While the app is open, a crate arrives about every 90 seconds. One at a time; never while away.
 
-- Only blockers touching an open tile can be cleared. This is the **frontier**, and it is what makes route planning matter.
-- Each blocker shows its cost and clear time. What is behind it is hinted, not hidden: an icon for a Node, a chest, or part of the path to the Beacon; plain blockers show nothing.
-- Clearing needs a free crew. An island starts with one crew. More come from tech, leaders and relics.
-- Blocker families use different goods, so the economy you build decides what you can clear cheaply:
+What differs between islands is their size, their nodes, and how costly their blockers are. That is what makes one island a mine and another a meadow.
 
-| Family | Typical cost | Notes |
-|---|---|---|
-| Cloudbank | Wisps | Cheap, fast. Early game. |
-| Overgrowth | Water, Berries | Often hides Fertile Soil. |
-| Rockfall | Ingots | Often hides Ore Veins. |
-| Ruin | Mixed goods | Always contains a relic chest. Slow. |
-| Stormwall | Tools, Cloth | Gates the inner island and the Beacon. |
+## 8. The sky: finding islands
 
-### Buildings
+- You begin knowing only your own island. The rest is cloud.
+- A **Skydock** lets you build ships. A ship's price rises with each one you own.
+- **Scouting.** Send a ship in a direction and choose how far. It costs supplies for the crew, more for a longer trip, and takes real time whether or not the app is open. It returns with a **sighting**, or with nothing.
+- A sighting tells you what the island's ground is good for, how far it is, and what landing there will take.
+- Islands are on their own paths around the Heart. What is in reach is a fact about now, which is why Expedition islands pass and are gone.
 
-Four kinds:
+## 9. Taking and holding an island
 
-- **Extractors** make raw goods. Some require a Node (Ore Collector on an Ore Vein, Cotton Field and Sky Garden on Fertile Soil). Wisp Collectors go anywhere.
-- **Processors** turn goods into other goods (Condenser, Smelter, Loom, Workshop).
-- **Dwellings** house citizens.
-- **Utility** buildings do something else: Warehouse (storage caps), Trading Post (convert surplus at a poor rate), Observatory (see what is behind non-frontier blockers).
+Nothing forbids going to a sighted island. Three costs stand in the way:
 
-Every building needs Workforce. Understaffed buildings run proportionally slower.
+1. **Landing.** A ship must carry a landing kit: a stock of goods the home island gives up. The kit becomes the new island's first supplies, along with a small landing party who need no housing.
+2. **The island itself.** It is almost entirely blocked, and its blockers cost more than those at home.
+3. **Distance.** Every trip there takes time, and you have few ships.
 
-### Merging
+Every island has a **Keelstone**: the heavy heart that holds it together, buried somewhere under its blockers. Until it is dug out and rigged, the island wanders, and every trip to or from it takes twice as long because ships have to find it again each time. Rigging it is the step from foothold to holding, and it is what lets the island be steered (see Bringing an island home). Home's Keelstone is what other islands are made fast to, so it has to be rigged before anything can join.
 
-- Two buildings of the same type and level merge into one of the next level, up to level 4.
-- The result sits on the tile you drop onto. Which one you drag matters for layout.
-- Merging cannot be undone.
-- A merged building produces less than the two it replaced and needs the same workers, but uses one tile. Merging buys space and nothing else. The exact numbers and why they are shaped that way are in `02-strategy-and-balance.md`.
-- Producing buildings can be switched off and on.
-- Level 3 unlocks a building's advanced recipe. Level 4 adds an aura that boosts neighbours.
+### The decision this creates
 
-### Citizens
+A ship is buildable early, priced in basic goods, so it can be afforded early only by starving everything else.
 
-- A Dwelling houses citizens of one tier. Citizens move in while the tier's needs are being met.
-- Each tier consumes a fixed set of goods per head and supplies Workforce of that tier.
-- **Promotion:** a Dwelling whose needs are fully met can be promoted to the next tier. The new tier needs more goods and supplies the Workforce that advanced buildings require. Promotion is a choice with a cost: the lower-tier Workforce it used to supply is gone.
-- If needs go unmet, citizens stop arriving and Workforce drops in proportion. Citizens only leave while the app is open; time away never shrinks the population.
+- **Expand early:** a thin home, but new resources sooner.
+- **Build up first:** a comfortable home, and expansion from strength, but your people wait longer for what home cannot provide.
 
-### The Beacon
+Neither should be clearly right. This is checked with bots once the world layer exists.
 
-- Sits behind the deepest blockers.
-- Has stages, each asking for a delivery of goods. Later stages ask for the island's most advanced goods.
-- Delivering is a decision: goods given to the Beacon are not available for buildings or blockers.
-- Lighting the final stage completes the island. Optional objectives (clear every blocker, finish under a time, reach a population) add rewards for players who stay longer.
+## 10. Routes
 
-## 7. Idle rules
+- A **route** assigns a ship to carry one chosen good from one of your islands to another, and optionally a different good on the way back.
+- A ship carries a fixed load. It loads what is there, travels, unloads what fits, and repeats.
+- Routes run while the app is closed.
+- Ships are scarce on purpose. Which good each ship carries is a standing decision, revisited every time the economy shifts.
 
-- Production runs while the app is closed, up to an offline cap (8 hours to start; extendable by tech).
-- Storage caps stop accumulation, so what you set up before leaving matters.
-- Crews keep clearing while away. A finished clear waits for you; it does not start the next one.
-- Returning shows a summary: goods gained, clears finished, what stalled and why.
+### What things are built from
 
-### Drift Crates: a reward for staying
+People need food and water; buildings need materials. Nothing is paid for in a magic currency.
 
-Idle progress rewards leaving. Drift Crates reward the opposite, and are taken directly from the cannon in Gold and Goblins.
+- **Driftwood** builds the basics and clears the first blockers. Every island can net it.
+- **Ingots** frame anything big: upgrades to levels 3 and 4, Rockfall, a second ship, an island's sails. Ore is only on Iron Ridge.
+- **Sailcloth** and **Rigging** fit out later ships and clear Stormwall. Mistcotton is only on Mist Meadow.
 
-- While the app is open, a crate drifts in on a balloon about every 90 seconds and lands on the island.
-- Only one crate can be waiting. The timer for the next one does not start until the current crate is opened.
-- The timer does not run while the app is closed. Crates are never part of offline progress.
-- Opening a crate is a tap. It gives a small, immediately useful reward scaled to the island: a burst of the good you are shortest of, a few minutes off the current clear, or a short production boost. Rarely, a little Aether.
-- Crates must stay small next to real decisions. They are a reason to keep the app open while planning, not a way to progress.
+So a supply chain is not only how you keep people content. It is how you build at all past the first stage, which is the reason to go looking for the island that has what home lacks.
 
-## 8. Meta progression
+### Bringing an island home
 
-### Eras
+The world never finished forming. The player finishes it, one island at a time.
 
-| Era | Theme | Adds |
-|---|---|---|
-| 1. Survival | One clan, first islands | Core chains, Settlers and Artisans, blockers, relics |
-| 2. Expansion | A network of islands | Airship supply routes from completed islands, Engineers, timber and lantern chains |
-| 3. Foundation | A civilisation forming | Grand projects, a third crew type |
-| 4. Ascendancy | Thriving nation | Luxury goods |
-| 5. Dominion | Sky empire | Aether technology |
+- An island whose Keelstone is rigged can be **fitted with sails** and sailed home. The sails are paid for from that island's own stock, so they have to be made there or shipped there.
+- The crossing is slow, and the island keeps working on the way. One island sails at a time.
+- On arrival it is **joined** to the home island for good: one piece of land, one store, one workforce. Buildings on either side of the join are neighbours like any others.
+- The player chooses which edge of home it joins and where along that edge. This is permanent and decides what ends up next to what.
+- What the newcomer brings: its land and ground, its buildings and blockers, its stock and people, its storage, its landing party, and the right to build whatever could be built there.
+- Ships that served it now serve home. A route between the two ends, with its cargo landed.
 
-Launch scope is Era 1 complete and Era 2 playable. Eras 3 to 5 are post-launch content.
+Why both ships and joining: ships are how you reach and feed an island you do not yet hold firmly. Joining is the reward for holding it. There is always a farther island that still needs ships, so the logistics never go away while home keeps growing.
 
-### Tech Tree
+**The decision this creates:** keep paying for a route with scarce ships, or pay once for sails and free the ship. And which island first.
 
-Knowledge buys permanent upgrades in three branches. There is never enough Knowledge to take everything at the current tier, so the order is a choice.
+Not designed yet: whether higher tiers of citizen should need a home of a certain size; whether very distant islands can be moved at all.
 
-- **Industry:** production, storage, cheaper buildings.
-- **Society:** citizen needs, workforce, promotion.
-- **Exploration:** crews, clear speed, blocker costs, offline cap.
+## 11. Expeditions
 
-### Relics
+A temporary island, the same for everyone, lasting about three days: an island on a faster path passing close before it drifts out of reach. Everyone starts from zero. Players are grouped into brackets and ranked by goods delivered. This is the only race in the game. Full detail is in `04-events-and-monetization.md`.
 
-Found in Ruin chests and earned in Expeditions. Each has one passive effect and levels up from duplicates. Three are equipped per run, chosen before landing. Relics are the only permanent power that applies inside Expeditions.
+## 12. Theme and presentation
 
-### Leaders
+### The setting: the Unfinished World
 
-At the start of each era, pick one of three offered leaders. Each has one strength and one drawback that last the whole era. The choice should change how you play, not just add a percentage.
+*From the owner's idea, 2026-12-01. Replaces the original "the surface world is gone, left vague".*
 
-## 9. Expeditions
+There is no planet. There is the **Heart**: something small, dark and immensely heavy. Around it, where a world should have formed, the land never came together. It circles the Heart in thousands of pieces, from pebbles to islands a day's walk across, and it never will come together, because this close to the Heart its pull tears apart anything that tries to grow large.
 
-A temporary island, the same for everyone, lasting about three days. Everyone starts from zero. Players are grouped into brackets and ranked by goods delivered to the Expedition's objective. Full detail is in `04-events-and-monetization.md`.
+The pieces share one thing: the **Girdle**, a great ring of air that the Heart holds along the same path. It is thickest in the middle, where the islands are, and thins to nothing above and below. Cloud, rain and storm all happen inside it. Everything alive lives inside it.
 
-## 10. Theme and presentation
+The Skyward Clans do not think of their islands as floating. To them the islands are simply the world, and the idea of ground that goes on in every direction is a children's story.
 
-Unchanged from the original concept: the surface world is gone and the Skyward Clans live on floating islands. Warm and hopeful, not grim. Wooden platforms, brass, rope bridges, airships with sails, drifting cloud.
+**What is real in this, and what is licence.** A body that orbits close to something dense cannot hold itself together or merge with its neighbours: that is the Roche limit, and it is why Saturn has rings where a moon might have been. A ring of gas held along an orbit is also real, though the real ones are thin. Larry Niven's *The Integral Trees* worked out a breathable one in detail. The licence taken here: a ring of air this thick would need something to keep replenishing it, and a small island would have almost no gravity of its own. The game treats islands as having ordinary ground underfoot and does not explain it. The aim is a world that feels reasoned, not one that would pass review.
+
+**What the setting gives the game.** None of this changes a rule; it explains rules that already exist.
+
+| In the game | In the world |
+|---|---|
+| Islands are separate and small | They are pieces of a world that could not form |
+| Blockers: cloud, overgrowth, rock, storm | Weather and debris of the Girdle, settled on unclaimed land |
+| Driftwood, the basic material | The world never came together, so the air between islands is full of what should have been land: timber and wreckage, caught with nets |
+| The Keelstone | The heavy heart of an island, buried under its blockers. Rigged, it holds the island steady and lets it be steered. Unrigged, the island wanders and every trip there takes twice as long |
+| Scouting | Islands are on different paths, so what is near you has to be found, and changes |
+| Expeditions last about three days | An island on a faster path passes close, and then it is gone. Everyone who wants it has the same few days |
+| Ships and routes | No island has everything and nothing stays where it was, so supply needs ships |
+| Tiers of citizen | Drifters cling on; Riggers make the rope and sail a sky town runs on; Windwrights build and fly the ships |
+| Eras (later) | How far in toward the Heart the clans dare to settle |
+| The late game | What the Heart is, and what it would take to finish the world |
+
+**Things to keep true to it.**
+
+- Nobody says "floating islands" or "the surface". There is no surface.
+- Distance is measured in time: an island is "four days out and closing".
+- The Heart is seen, not explained, until late. It should be visible low in the sky from the first island.
+- Down is toward the Heart. Storms come up from below.
+
+### Tone and look
+
+Warm and hopeful, not grim. Wooden platforms, brass, rope bridges, airships with sails, drifting cloud. The Unfinished World is beautiful and nobody in it thinks of it as broken.
 
 Presentation rules that follow from the pillars:
 
@@ -200,10 +220,37 @@ Presentation rules that follow from the pillars:
 - Goods should be seen moving. Short animations from producer to consumer are enough.
 - The return summary is the most-seen screen in the game and deserves the most polish.
 
-## 11. What is out of scope
+## 13. Names
 
-- Dynasty simulation: aging, marriage, children, relationships, council seats.
+Display names follow pillar 6. Code keeps its original identifiers.
+
+| Generic | In Skybound | Why |
+|---|---|---|
+| Settlers | **Drifters** | Just arrived, just surviving |
+| Artisans | **Riggers** | The rope, net and sail makers a sky town runs on |
+| Engineers | **Windwrights** | They build and fly the ships |
+| Dwelling | **Roost** | Where sky people live |
+| Warehouse | **Hold** | A ship's word for storage |
+| Observatory | **Crow's Nest** | Where you look out from |
+| Trading Post | **Mooring** | Where visiting ships tie up |
+| Workshop | **Riggery** | Where rigging is made |
+| Cloth | **Sailcloth** | What cloth is for up here |
+| Tools | **Rigging** | Rope, blocks and tackle |
+| Cotton | **Mistcotton** | Grows only in Mist Meadow |
+
+## 14. What is out of scope
+
+- Finishing an island and leaving it. Islands are kept.
+- A final victory or an ending. One may be added later if the game earns it.
+- Dynasty simulation: aging, marriage, children, relationships.
 - Merging goods or citizens. Only buildings merge.
-- Narrative choice events.
-- Real-time multiplayer, clans, chat. (Clans are a possible post-launch feature.)
-- Daily and weekly quests, fluctuating trade rates and timed citizen expeditions as they exist in the current code. See `05-technical-architecture.md` for what happens to each.
+- Real-time multiplayer, clans, chat.
+
+## 15. What is not designed yet
+
+These were designed for the old structure and need rethinking before they are built:
+
+- **Tech tree, relics and leaders.** They assumed a reward for completing each island. They need a new source (milestones are the likely one) and a new purpose.
+- **Eras.** Likely to become how far in toward the Heart you have settled, with each era adding a tier.
+- **Windwrights and Lampkeepers:** their needs and chains.
+- **How Expedition rewards feed the main game.**

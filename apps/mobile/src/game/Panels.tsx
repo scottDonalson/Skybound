@@ -3,15 +3,19 @@
  * top and the panel at the bottom that changes with what is selected.
  */
 
-import React from 'react';
-import { ScrollView, StyleSheet, Text, TouchableOpacity, View as RNView } from 'react-native';
+import React, { useState } from 'react';
+import { Alert, ScrollView, StyleSheet, Text, TouchableOpacity, View as RNView } from 'react-native';
 import {
-  beaconIndex,
+  keelIndex,
   blockerCost,
   blockerSeconds,
-  hintFor,
+  demolishRefund,
+  dwellingCapacity,
   outputMultiplier,
+  promotionCost,
   shortfall,
+  tradeQuote,
+  upgradeCost,
   workforceNeeded,
   type Action,
   type Ctx,
@@ -119,12 +123,20 @@ export function Hud({ ctx, run, view, onMenu }: { ctx: Ctx; run: Run; view: View
         })}
       </RNView>
 
+      {view.tiers
+        .filter(t => t.capacity > 0 || t.count > 0 || t.demand > 0 || t.tier === 0)
+        .map(t => (
+          <Text key={t.tier} style={styles.hudLine}>
+            👥 {t.name}: {t.count} here, room for {t.capacity} ·{' '}
+            <Text style={t.supply < t.demand ? styles.short : undefined}>
+              🛠 {t.supply} workers, {t.demand} needed
+            </Text>
+          </Text>
+        ))}
       <Text style={styles.hudLine}>
-        👥 {view.population.count}/{view.population.capacity} settlers · 🛠 {view.workforce.supply}/
-        {view.workforce.demand} workers ·{' '}
         {busy.length > 0
-          ? `⛏ clearing, ${formatDuration(Math.min(...busy.map(c => c!.remaining)))} left`
-          : '⛏ crew idle'}
+          ? `⛏ Clearing, ${formatDuration(Math.min(...busy.map(c => c!.remaining)))} left`
+          : '⛏ Crew idle'}
       </Text>
       {view.bottleneck && <Text style={styles.bottleneck}>⚠ {view.bottleneck}</Text>}
     </RNView>
@@ -148,16 +160,19 @@ export function Panel(props: PanelProps) {
   const { ctx, run, view, tile } = props;
 
   if (tile === null) {
-    const beaconNote = view.beacon.reachable
-      ? 'The Beacon is within reach. Tap it to deliver.'
-      : 'Clear a path to the golden Beacon to finish the island.';
+    const keelNote =
+      run.keelRiggedAt !== null
+        ? 'This island’s Keelstone is rigged. Open World for your people, ships and what the scouts have found.'
+        : view.keel.reachable
+          ? 'The Keelstone is within reach. Tap it to deliver.'
+          : 'Somewhere under the blockers is this island’s Keelstone, the heavy heart that holds it together. Rig it and the island holds steady.';
     return (
       <RNView style={styles.panel}>
         <Text style={styles.body}>
           Tap empty ground to build, a blocker to clear it, or a building for details. Drag a building onto its twin
           to merge.
         </Text>
-        <Text style={styles.note}>{beaconNote}</Text>
+        <Text style={styles.note}>{keelNote}</Text>
       </RNView>
     );
   }
@@ -165,7 +180,8 @@ export function Panel(props: PanelProps) {
   const x = tile % run.gridSize;
   const y = Math.floor(tile / run.gridSize);
 
-  if (tile === beaconIndex(ctx.island)) return <BeaconPanel {...props} />;
+  if (run.tiles[tile]?.gap) return null;
+  if (tile === keelIndex(ctx.island)) return <KeelPanel {...props} />;
   if (run.tiles[tile]?.blocker) return <BlockerPanel {...props} x={x} y={y} />;
   const building = run.buildings.find(b => b.x === x && b.y === y);
   if (building) return <BuildingPanel {...props} buildingId={building.id} />;
@@ -206,11 +222,15 @@ function BuildPanel({ ctx, run, view, tile, act, close, x, y }: PanelProps & { x
           let detail = '';
           if (def.kind === 'dwelling') detail = `Houses ${ctx.defs.rules.dwellingCapacityByLevel[0]} settlers`;
           else if (def.kind === 'warehouse') detail = `+${ctx.defs.rules.warehouseCapacity} storage for every good`;
+          else if (def.kind === 'tradingPost') detail = 'Swap one good for another, at a loss';
+          else if (def.kind === 'dock') detail = 'Lets you build ships, from the World screen';
+          else if (def.kind === 'observatory') detail = 'Shows what lies under blockers further in';
           else if (def.produces) {
             const inputs = (def.consumes ?? []).map(c => `${GOOD_ICON[c.good] ?? c.good} ${c.perMinute}`).join(' ');
             detail = `${inputs ? `${inputs} → ` : ''}${GOOD_ICON[def.produces.good] ?? def.produces.good} ${def.produces.perMinute}/min`;
           }
-          const workers = def.kind === 'dwelling' ? '' : ` · 🛠 ${ctx.defs.rules.workforceByLevel[0]}`;
+          const tierName = ctx.defs.rules.tiers[def.workforceTier ?? 0]?.name.toLowerCase() ?? 'workers';
+          const workers = def.kind === 'dwelling' ? '' : ` · 🛠 ${ctx.defs.rules.workforceByLevel[0]} ${tierName}`;
           return (
             <RNView key={id} style={styles.row}>
               <RNView style={[styles.chip, { backgroundColor: look.colours.top }]}>
@@ -261,9 +281,17 @@ function BuildingPanel({ ctx, run, view, act, close, buildingId }: PanelProps & 
   const stalled = view.stalled[building.id];
   const producing = def.kind === 'extractor' || def.kind === 'processor';
 
+  const tier = building.tier ?? 0;
+  const tierDef = rules.tiers[tier];
   const lines: string[] = [];
   if (def.kind === 'dwelling') {
-    lines.push(`Houses ${rules.dwellingCapacityByLevel[building.level - 1]} settlers.`);
+    lines.push(`Houses ${dwellingCapacity(ctx, building)} ${tierDef?.name.toLowerCase() ?? 'citizens'}.`);
+  } else if (def.kind === 'dock') {
+    lines.push('Ships are built here. Open World to build, scout, land and set routes.');
+  } else if (def.kind === 'tradingPost') {
+    lines.push(`Trades keep ${Math.round((view.tradeRate ?? 0) * 100)}% of their value.`);
+  } else if (def.kind === 'observatory') {
+    lines.push(`Shows what blockers hide ${building.level} ${building.level === 1 ? 'tile' : 'tiles'} past the edge.`);
   } else if (def.kind === 'warehouse') {
     lines.push(`+${Math.round(rules.warehouseCapacity * outputMultiplier(ctx, building.level))} storage for every good.`);
   } else if (def.produces) {
@@ -273,24 +301,65 @@ function BuildingPanel({ ctx, run, view, act, close, buildingId }: PanelProps & 
       `Making ${GOOD_ICON[def.produces.good] ?? def.produces.good} ${Math.round(now * 10) / 10}/min of a possible ${Math.round(full * 10) / 10}.`
     );
   }
-  if (def.kind !== 'dwelling') lines.push(`Needs ${workforceNeeded(ctx, { ...building, paused: false })} workers.`);
+  if (def.kind !== 'dwelling') {
+    const who = rules.tiers[def.workforceTier ?? 0]?.name.toLowerCase() ?? 'workers';
+    lines.push(`Needs ${workforceNeeded(ctx, { ...building, paused: false })} ${who}.`);
+  }
+  const bonus = view.bonuses[building.id] ?? 0;
+  if (bonus > 0) lines.push(`+${Math.round(bonus * 100)}% from its neighbours.`);
+  else if (def.consumes && def.consumes.length > 0) {
+    lines.push(`Place it beside whatever makes its ${def.consumes.map(c => GOOD_ICON[c.good] ?? c.good).join(' ')} for +${Math.round(rules.adjacencyBonus * 100)}%.`);
+  }
+  if (def.advanced) {
+    const what =
+      def.advanced.inputFactor !== undefined
+        ? `uses ${Math.round((1 - def.advanced.inputFactor) * 100)}% less`
+        : `makes ${Math.round(((def.advanced.outputFactor ?? 1) - 1) * 100)}% more`;
+    lines.push(
+      building.level >= rules.advancedLevel
+        ? `Advanced recipe: ${what}.`
+        : `At level ${rules.advancedLevel} it ${what}.`
+    );
+  }
+  if (building.level >= rules.maxLevel && def.produces) {
+    lines.push(`Top level: producing neighbours get +${Math.round(rules.auraBonus * 100)}%.`);
+  }
+
+  // Promotion: only for Dwellings, only where the island allows a higher tier.
+  const nextTier = rules.tiers[tier + 1];
+  const canRise = def.kind === 'dwelling' && nextTier !== undefined && tier + 1 <= ctx.island.maxTier;
+  const riseCost = canRise ? promotionCost(ctx, building) : {};
+  const tierView = view.tiers[tier];
+  const needsMet = (tierView?.satisfaction ?? 0) >= 0.99;
+  const riseShort = Object.keys(shortfall(run.goods, riseCost)).length > 0;
+  const extraNeeds = nextTier
+    ? nextTier.needs.filter(n => !tierDef?.needs.some(o => o.good === n.good)).map(n => GOOD_ICON[n.good] ?? n.good)
+    : [];
 
   let mergeNote: string;
   if (maxed) mergeNote = 'Highest level.';
   else {
     const now = rules.outputByLevel[building.level - 1] ?? 1;
     const next = rules.outputByLevel[building.level] ?? now;
-    const loss = Math.round((1 - next / (2 * now)) * 100);
-    mergeNote =
-      def.kind === 'dwelling'
-        ? `Merging two gives one tile back and houses ${rules.dwellingCapacityByLevel[building.level]} where the pair housed ${2 * (rules.dwellingCapacityByLevel[building.level - 1] ?? 0)}.`
-        : `Merging two gives one tile back and costs about ${loss}% of their output.`;
-    mergeNote += twins.length > 0 ? ' Drag this onto its twin.' : ' No twin on the island yet.';
+    const gain = Math.round((next / (2 * now) - 1) * 100);
+    const pairWorkers = 2 * (rules.workforceByLevel[building.level - 1] ?? 0);
+    const nextWorkers = rules.workforceByLevel[building.level] ?? pairWorkers;
+    if (def.kind === 'dwelling') {
+      mergeNote = `Upgrade: two of these become one that houses ${rules.dwellingCapacityByLevel[building.level]} where the pair housed ${2 * (rules.dwellingCapacityByLevel[building.level - 1] ?? 0)}, on one tile.`;
+    } else if (def.produces) {
+      mergeNote = `Upgrade: two of these become one that makes ${gain}% more than the pair, on one tile. It needs ${nextWorkers} workers where the pair needs ${pairWorkers}.`;
+    } else {
+      mergeNote = `Upgrade: two of these become one stronger one, on one tile. It needs ${nextWorkers} workers where the pair needs ${pairWorkers}.`;
+    }
+    mergeNote += twins.length > 0 ? ' Drag this onto its twin. It costs:' : ' No twin on the island yet. It will cost:';
   }
 
   return (
-    <RNView style={styles.panel}>
-      <Header title={`${def.name} · level ${building.level}`} close={close} />
+    <ScrollView style={styles.panel} contentContainerStyle={styles.panelScroll}>
+      <Header
+        title={`${def.kind === 'dwelling' && tier > 0 ? `${tierDef?.name} ` : ''}${def.name} · level ${building.level}`}
+        close={close}
+      />
       {lines.map(line => (
         <Text key={line} style={styles.body}>
           {line}
@@ -298,16 +367,65 @@ function BuildingPanel({ ctx, run, view, act, close, buildingId }: PanelProps & 
       ))}
       {stalled ? <Text style={styles.warn}>{STALL_TEXT[stalled]}</Text> : null}
       <Text style={styles.note}>{mergeNote}</Text>
-      {producing ? (
-        <RNView style={styles.actions}>
+      {!maxed ? <Cost cost={upgradeCost(ctx, building)} goods={run.goods} /> : null}
+      {canRise && nextTier ? (
+        <RNView style={styles.promote}>
+          <Text style={styles.rowTitle}>Promote to {nextTier.name}</Text>
+          <Text style={styles.note}>
+            {nextTier.name} staff the advanced workplaces
+            {extraNeeds.length > 0 ? ` and also need ${extraNeeds.join(' ')}` : ''}. They stop counting as{' '}
+            {tierDef?.name.toLowerCase()}: you lose about {dwellingCapacity(ctx, building)} of those workers.
+          </Text>
+          <Cost cost={riseCost} goods={run.goods} />
+          {!needsMet ? (
+            <Text style={styles.warn}>{tierDef?.name} must have everything they need first.</Text>
+          ) : null}
+          <RNView style={styles.actions}>
+            <Button
+              label="Promote"
+              disabled={!needsMet || riseShort}
+              onPress={() => act({ type: 'promote', id: building.id })}
+            />
+          </RNView>
+        </RNView>
+      ) : null}
+      {def.kind === 'tradingPost' ? <TradeDesk ctx={ctx} run={run} act={act} /> : null}
+      <RNView style={styles.actions}>
+        {producing ? (
           <Button
             kind="quiet"
             label={building.paused ? 'Switch on' : 'Switch off'}
             onPress={() => act({ type: 'setPaused', id: building.id, paused: !building.paused })}
           />
-        </RNView>
-      ) : null}
-    </RNView>
+        ) : null}
+        <Button
+          kind="quiet"
+          label="Take down"
+          onPress={() => {
+            const { refund, kept } = demolishRefund(ctx, run, building);
+            const lost = Object.keys(refund).some(good => (kept[good] ?? 0) < (refund[good] ?? 0));
+            const back = Object.values(kept).some(amount => amount > 0) ? formatGoods(kept) : 'nothing';
+            Alert.alert(
+              `Take down this ${def.name}?`,
+              `It is gone for good${building.level > 1 ? ', upgrades and all' : ''}. You get back ${back}` +
+                (lost ? `, not the full ${formatGoods(refund)}: there is no room to store the rest.` : '.') +
+                (def.kind === 'dwelling' ? ' The people living here will leave.' : ''),
+              [
+                { text: 'Keep it', style: 'cancel' },
+                {
+                  text: 'Take down',
+                  style: 'destructive',
+                  onPress: () => {
+                    act({ type: 'demolish', id: building.id });
+                    close();
+                  },
+                },
+              ]
+            );
+          }}
+        />
+      </RNView>
+    </ScrollView>
   );
 }
 
@@ -321,12 +439,13 @@ function BlockerPanel({ ctx, run, view, tile, act, close, x, y }: PanelProps & {
   const entry = view.frontier.find(f => f.tile === tile);
   const crewIndex = run.crews.findIndex(c => c?.tile === tile);
   const clearing = crewIndex >= 0 ? run.crews[crewIndex] : null;
-  const hint = entry ? hintFor(ctx, run, tile) : null;
+  const seen = tile in view.hints;
+  const hint = seen ? view.hints[tile] ?? null : null;
   const look = BLOCKER_LOOK[def.id] ?? FALLBACK_BLOCKER;
 
   let hintText = 'Nothing special shows from here.';
-  if (!entry) hintText = 'Too far in to see what it hides.';
-  else if (hint === 'beacon') hintText = 'This opens the way to the Beacon.';
+  if (!seen) hintText = 'Too far in to see what it hides. A Crow’s Nest would show it.';
+  else if (hint === 'keel') hintText = 'This opens the way to the Keelstone.';
   else if (hint) hintText = `There is ${NODE_NAME[hint]} underneath.`;
 
   let action: React.ReactNode;
@@ -372,29 +491,85 @@ function BlockerPanel({ ctx, run, view, tile, act, close, x, y }: PanelProps & {
       </RNView>
       <Cost cost={cost} goods={run.goods} />
       <Text style={styles.note}>{hintText}</Text>
+      {seen && state.find ? <Text style={styles.body}>Holds a find: {formatGoods(state.find)}</Text> : null}
       {action}
     </RNView>
   );
 }
 
-function BeaconPanel({ ctx, run, view, act, close }: PanelProps) {
-  const { beacon } = view;
-  const required = beacon.required;
+/** Swap goods at the Trading Post. */
+function TradeDesk({ ctx, run, act }: { ctx: Ctx; run: Run; act: (action: Action) => void }) {
+  const tradable = ctx.defs.goods.filter(g => (g.value ?? 0) > 0 && (ctx.island.baseCaps[g.id] ?? 0) > 0);
+  const [from, setFrom] = useState(tradable[0]?.id ?? '');
+  const [to, setTo] = useState(tradable[1]?.id ?? '');
+  const have = Math.floor(run.goods[from] ?? 0);
+  const amounts = [10, 50, have].filter((n, i, all) => n > 0 && n <= have && all.indexOf(n) === i);
+
+  const pick = (label: string, value: string, set: (id: string) => void) => (
+    <RNView style={styles.tradeRow}>
+      <Text style={styles.tradeLabel}>{label}</Text>
+      {tradable.map(g => (
+        <TouchableOpacity
+          key={g.id}
+          onPress={() => set(g.id)}
+          style={[styles.tradeChip, g.id === value && styles.tradeChipOn]}
+        >
+          <Text style={styles.tradeChipText}>{GOOD_ICON[g.id] ?? g.name}</Text>
+        </TouchableOpacity>
+      ))}
+    </RNView>
+  );
+
+  return (
+    <RNView style={styles.promote}>
+      <Text style={styles.rowTitle}>Trade</Text>
+      {pick('Give', from, setFrom)}
+      {pick('Get', to, setTo)}
+      <RNView style={styles.actions}>
+        {amounts.length === 0 || from === to ? (
+          <Text style={styles.note}>Pick two different goods, one of which you have.</Text>
+        ) : (
+          amounts.map(amount => {
+            const quote = tradeQuote(ctx, run, from, to, amount);
+            return (
+              <RNView key={amount} style={styles.tradeButton}>
+                <Button
+                  kind="quiet"
+                  disabled={!quote}
+                  label={
+                    quote
+                      ? `${GOOD_ICON[from] ?? from} ${quote.give} → ${GOOD_ICON[to] ?? to} ${quote.receive}`
+                      : `${amount}: no deal`
+                  }
+                  onPress={() => act({ type: 'trade', from, to, amount })}
+                />
+              </RNView>
+            );
+          })
+        )}
+      </RNView>
+    </RNView>
+  );
+}
+
+function KeelPanel({ ctx, run, view, act, close }: PanelProps) {
+  const { keel } = view;
+  const required = keel.required;
   return (
     <RNView style={styles.panel}>
       <Header
-        title="The Beacon"
+        title="The Keelstone"
         subtitle={
           required
-            ? `Stage ${beacon.stage + 1} of ${beacon.totalStages}. Lighting the last stage completes the island.`
-            : 'Lit.'
+            ? `Stage ${keel.stage + 1} of ${keel.totalStages}. Until it is rigged this island wanders, and every ship to or from here takes twice as long.`
+            : 'Rigged. The island holds steady and ships find it at full speed.'
         }
         close={close}
       />
-      {!beacon.reachable ? <Text style={styles.warn}>Clear a path to the Beacon before delivering.</Text> : null}
+      {!keel.reachable ? <Text style={styles.warn}>Clear a path to the Keelstone before delivering.</Text> : null}
       {required
         ? Object.entries(required).map(([good, amount]) => {
-            const delivered = beacon.delivered[good] ?? 0;
+            const delivered = keel.delivered[good] ?? 0;
             const have = Math.floor(run.goods[good] ?? 0);
             const remaining = amount - delivered;
             const give = Math.min(have, remaining);
@@ -409,14 +584,16 @@ function BeaconPanel({ ctx, run, view, act, close }: PanelProps) {
                 </RNView>
                 <Button
                   label={remaining <= 0 ? 'Done' : give > 0 ? `Deliver ${give}` : 'Deliver'}
-                  disabled={!beacon.reachable || give <= 0}
+                  disabled={!keel.reachable || give <= 0}
                   onPress={() => act({ type: 'deliver', good })}
                 />
               </RNView>
             );
           })
         : null}
-      <Text style={styles.note}>Goods given to the Beacon are gone: weigh it against building and clearing.</Text>
+      {required ? (
+        <Text style={styles.note}>Goods given to the Keelstone are gone: weigh it against building and clearing.</Text>
+      ) : null}
     </RNView>
   );
 }
@@ -437,7 +614,8 @@ const styles = StyleSheet.create({
   hudLine: { color: '#C8D5E2', fontSize: 12, marginTop: 4 },
   bottleneck: { color: '#FFD166', fontSize: 12, marginTop: 3 },
 
-  panel: { backgroundColor: '#152232', paddingHorizontal: 14, paddingTop: 10, paddingBottom: 18, maxHeight: 330 },
+  panel: { backgroundColor: '#152232', paddingHorizontal: 14, paddingTop: 10, paddingBottom: 18, maxHeight: 360 },
+  panelScroll: { paddingBottom: 14 },
   header: { flexDirection: 'row', alignItems: 'center', marginBottom: 6 },
   headerText: { flex: 1 },
   panelTitle: { color: '#FFFFFF', fontSize: 16, fontWeight: '700' },
@@ -453,7 +631,14 @@ const styles = StyleSheet.create({
   rowTitle: { color: '#FFFFFF', fontSize: 14, fontWeight: '600' },
   chip: { width: 28, height: 28, borderRadius: 6, marginRight: 10, alignItems: 'center', justifyContent: 'center' },
   chipText: { color: '#1F2430', fontWeight: '800' },
-  actions: { flexDirection: 'row', marginTop: 8 },
+  actions: { flexDirection: 'row', flexWrap: 'wrap', marginTop: 8 },
+  promote: { marginTop: 10, paddingTop: 8, borderTopWidth: StyleSheet.hairlineWidth, borderTopColor: '#2B3B4E' },
+  tradeRow: { flexDirection: 'row', alignItems: 'center', flexWrap: 'wrap', marginTop: 6 },
+  tradeLabel: { color: '#9FB2C6', fontSize: 12, width: 34 },
+  tradeChip: { paddingHorizontal: 8, paddingVertical: 5, borderRadius: 8, backgroundColor: '#22344A', marginRight: 6, marginBottom: 4 },
+  tradeChipOn: { backgroundColor: '#3A86FF' },
+  tradeChipText: { fontSize: 16 },
+  tradeButton: { marginRight: 8, marginBottom: 6 },
   button: { backgroundColor: '#3A86FF', paddingHorizontal: 14, paddingVertical: 9, borderRadius: 8 },
   buttonQuiet: { backgroundColor: '#3B4B5E' },
   buttonDanger: { backgroundColor: '#B23A48' },

@@ -12,8 +12,15 @@
 export type GoodId = string;
 export type Goods = Readonly<Record<GoodId, number>>;
 
-export type NodeKind = 'oreVein' | 'fertileSoil';
-export type BuildingKind = 'extractor' | 'processor' | 'dwelling' | 'warehouse';
+export type NodeKind = 'oreVein' | 'fertileSoil' | 'mistMeadow';
+export type BuildingKind =
+  | 'extractor'
+  | 'processor'
+  | 'dwelling'
+  | 'warehouse'
+  | 'tradingPost'
+  | 'observatory'
+  | 'dock';
 export type BlockerFamily = 'cloudbank' | 'overgrowth' | 'rockfall' | 'ruin' | 'stormwall';
 
 export interface Flow {
@@ -24,6 +31,8 @@ export interface Flow {
 export interface GoodDef {
   id: GoodId;
   name: string;
+  /** Worth of one unit when trading. Goods without a value cannot be traded. */
+  value?: number;
 }
 
 export interface BuildingDef {
@@ -38,6 +47,10 @@ export interface BuildingDef {
   produces?: Flow;
   /** Inputs at level 1 with full staffing. Scaled with output. */
   consumes?: Flow[];
+  /** Which tier of citizen works here. 0 (settlers) when omitted. */
+  workforceTier?: number;
+  /** The advanced recipe, in effect from rules.advancedLevel upward. */
+  advanced?: { inputFactor?: number; outputFactor?: number };
 }
 
 export interface BlockerDef {
@@ -47,6 +60,15 @@ export interface BlockerDef {
   /** Cost in the first ring of the first island. */
   baseCost: Goods;
   baseSeconds: number;
+}
+
+export interface TierDef {
+  id: string;
+  name: string;
+  /** What one citizen of this tier consumes. */
+  needs: Flow[];
+  /** Cost to promote a Dwelling into this tier. Empty for the first tier. */
+  promotionCost: Goods;
 }
 
 export interface RulesDef {
@@ -62,14 +84,49 @@ export interface RulesDef {
   ringTimeGrowth: number;
   /** Share of a blocker's cost returned when a clear is cancelled. */
   cancelRefund: number;
-  /** What one settler consumes. */
-  settlerNeeds: Flow[];
-  /** Seconds for one settler to arrive, or to leave when needs are unmet. */
+  /** Share of a building's level 1 base cost returned when it is taken down. Upgrades return nothing. */
+  demolishRefund: number;
+  /**
+   * Upgrading (merging two buildings into one of the next level) charges the
+   * building's base cost times this. Index 0 is the upgrade to level 2.
+   */
+  upgradeCostByLevel: number[];
+  /**
+   * Goods an upgrade needs on top of that, whatever the building. Index 0 is
+   * the upgrade to level 2. This is how later materials gate later levels.
+   */
+  upgradeFittings: Goods[];
+  /** Every blocker hides a find worth this share of what it costs to clear. */
+  findShare: number;
+  /** Chance that a find is a rich one, and how much bigger a rich one is. */
+  richFindChance: number;
+  richFindFactor: number;
+  /** Citizen tiers, lowest first. */
+  tiers: TierDef[];
+  /** Seconds for one citizen to arrive, or to leave when needs are unmet. */
   arrivalSeconds: number;
   departureSeconds: number;
   /** Added to every storage cap by a level 1 warehouse; scaled by outputByLevel. */
   warehouseCapacity: number;
   offlineCapSeconds: number;
+
+  /** Output bonus for each neighbour that makes one of a building's inputs, and its ceiling. */
+  adjacencyBonus: number;
+  adjacencyMax: number;
+  /** Output bonus a top-level building gives each producing neighbour. */
+  auraBonus: number;
+  /** Level from which a building's advanced recipe applies. */
+  advancedLevel: number;
+  /** Share of value kept when trading, by the level of the best Trading Post. */
+  tradeRateByLevel: number[];
+
+  /** Drift Crates: seconds of open-app time between crates, and what one is worth. */
+  crateIntervalSeconds: number;
+  /** A goods crate holds this many minutes of the island's current production of one good. */
+  crateMinutes: number;
+  crateMinimum: number;
+  /** A crew crate takes this many seconds off a clear in progress. */
+  crateClearSeconds: number;
 }
 
 export interface GameDefs {
@@ -90,14 +147,16 @@ export interface IslandDef {
   gridSize: number;
   /** Row-major, gridSize * gridSize. */
   tiles: IslandTileDef[];
-  beacon: { x: number; y: number; stages: Goods[] };
+  keel: { x: number; y: number; stages: Goods[] };
   /** Building ids that can be built here. */
   buildable: string[];
+  /** Highest citizen tier Dwellings can be promoted to here. 0 means settlers only. */
+  maxTier: number;
   start: {
     goods: Goods;
     buildings: { type: string; x: number; y: number; level: number }[];
     crews: number;
-    /** The landing party: workforce that needs no housing or supplies. */
+    /** The landing party: settler workforce that needs no housing or supplies. */
     baseWorkforce: number;
   };
   baseCaps: Goods;
@@ -121,6 +180,20 @@ export interface Tile {
   node: NodeKind | null;
   /** Steps from the landing area. 0 for tiles open at the start. */
   ring: number;
+  /** What clearing this blocker turns up. Gone once collected. */
+  find?: Goods;
+  /** Open sky inside the grid of a joined island: no land here, nothing can stand on it. */
+  gap?: true;
+  /** Set on land that came from a joined island: its own scales, in place of the host's. */
+  costScale?: number;
+  timeScale?: number;
+}
+
+/** One of the islands a joined island is made of, and where its own grid sits in the shared one. */
+export interface IslandPart {
+  islandId: string;
+  x: number;
+  y: number;
 }
 
 export interface Building {
@@ -131,6 +204,8 @@ export interface Building {
   y: number;
   /** Switched off by the player: makes nothing, uses nothing, needs no workers. */
   paused?: boolean;
+  /** Dwellings only: the citizen tier living here. 0 when omitted. */
+  tier?: number;
 }
 
 export interface Clearing {
@@ -140,10 +215,16 @@ export interface Clearing {
   paid: Goods;
 }
 
+export type CrateReward =
+  | { kind: 'goods'; good: GoodId; amount: number }
+  | { kind: 'crew'; seconds: number };
+
 export interface Run {
   islandId: string;
   /** Whole seconds of simulated time since landing. */
   time: number;
+  /** How many of those seconds passed with the app open. */
+  foregroundTime: number;
   gridSize: number;
   tiles: readonly Tile[];
   buildings: readonly Building[];
@@ -151,17 +232,30 @@ export interface Run {
   /** How many of each building type have been bought on this island. */
   purchases: Readonly<Record<string, number>>;
   goods: Goods;
-  /** Settlers. The fractional part is one on the way. */
-  citizens: number;
-  /** 0 to 1: how fully settler needs were met in the last second. */
-  satisfaction: number;
+  /** Citizens per tier. The fractional part is one on the way. */
+  citizens: readonly number[];
+  /** Per tier, 0 to 1: how fully needs were met in the last second. */
+  satisfaction: readonly number[];
   /** One entry per crew; null when idle. */
   crews: readonly (Clearing | null)[];
-  beaconStage: number;
-  beaconDelivered: Goods;
-  completedAt: number | null;
+  keelStage: number;
+  keelDelivered: Goods;
+  /** When this island's Keelstone was fully rigged, or null. Rigging it does not end anything: the island is kept. */
+  keelRiggedAt: number | null;
+  /** Drift Crate: open-app seconds counted toward the next one, and whether one is waiting. */
+  crate: { timer: number; ready: boolean };
+  /** What the last opened crate held, for the interface to announce. */
+  lastCrate: CrateReward | null;
+  /** The most recent find from a cleared blocker, and when, for the interface to announce. */
+  lastFind: { goods: Goods; at: number } | null;
   rng: number;
+  /**
+   * The actions taken here since landing. Tile coordinates in it are only good
+   * up to the first join, which moves every tile.
+   */
   log: readonly LoggedAction[];
+  /** Set once another island has been joined to this one: every island it is made of, itself first. */
+  parts?: readonly IslandPart[];
 }
 
 // ---------------------------------------------------------------------------
@@ -174,18 +268,30 @@ export type Action =
   | { type: 'merge'; sourceId: number; targetId: number }
   /** Switch a producing building off or on. The way out when one chain starves another. */
   | { type: 'setPaused'; id: number; paused: boolean }
+  /**
+   * Take a building down for good. Part of its base cost comes back, as far as
+   * there is room to store it; the rest is lost.
+   */
+  | { type: 'demolish'; id: number }
+  /** Raise a Dwelling and its residents to the next citizen tier. */
+  | { type: 'promote'; id: number }
+  /** Swap goods at a Trading Post, at a loss. `amount` is how much of `from` to give. */
+  | { type: 'trade'; from: GoodId; to: GoodId; amount: number }
+  | { type: 'openCrate' }
   | { type: 'startClear'; x: number; y: number }
   | { type: 'cancelClear'; crew: number }
-  /** Deliver to the Beacon's current stage. Omit `good` to deliver everything it will take. */
+  /** Deliver to the Keelstone's current stage. Omit `good` to deliver everything it will take. */
   | { type: 'deliver'; good?: GoodId };
 
 export interface LoggedAction {
   t: number;
+  /** Foreground seconds at the time, so a replay can reproduce Drift Crate timing. */
+  f: number;
   action: Action;
 }
 
 export type ActionError =
-  | 'completed'
+  | 'keel-rigged'
   | 'not-buildable-here'
   | 'outside-grid'
   | 'tile-not-open'
@@ -197,12 +303,18 @@ export type ActionError =
   | 'different-buildings'
   | 'max-level'
   | 'cannot-pause'
+  | 'not-a-dwelling'
+  | 'max-tier'
+  | 'needs-unmet'
+  | 'no-trading-post'
+  | 'bad-trade'
+  | 'no-crate'
   | 'no-blocker'
   | 'not-frontier'
   | 'already-clearing'
   | 'no-free-crew'
   | 'crew-idle'
-  | 'beacon-unreachable'
+  | 'keel-unreachable'
   | 'nothing-to-deliver';
 
 export type ActionResult = { ok: true; run: Run } | { ok: false; error: ActionError };

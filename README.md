@@ -1,8 +1,8 @@
 # Skybound
 
-A merge-idle strategy game for phones, set on floating islands. Build production chains to feed your citizens, merge buildings to fit a small grid, choose which blockers to break through, and compete in timed Expeditions.
+An idle strategy game for phones about a people who live in the sky. Raise Drifters into Riggers by supplying what they need, across islands you find by scouting, take with a landing party and connect with airships. Nothing is a race except the timed Expeditions.
 
-**Status (2026-12-01):** a working web prototype of an earlier design, plus the foundations for the reworked design (milestone M0 in the roadmap: workspace, simulation and content packages, tests, CI, and a Skia map spike). M0's exit test passed on the author's phone. M1 (the core loop: two playable islands) is built and passes its automated checks, but has not yet been run on a phone or playtested.
+**Status (2026-12-01):** a working web prototype of an earlier design, plus the foundations for the reworked design (milestone M0 in the roadmap: workspace, simulation and content packages, tests, CI, and a Skia map spike). M0 and M1 are done. Playing M1 changed the game's goal (see `docs/01-game-design.md`, section 2). M2, the multi-island world, is built and passes its automated checks but has not yet been run on a phone.
 
 ## Documentation
 
@@ -12,7 +12,7 @@ Read in this order.
 |---|---|
 | [`docs/01-game-design.md`](docs/01-game-design.md) | What the game is: pillars, rules, glossary, scope |
 | [`docs/02-strategy-and-balance.md`](docs/02-strategy-and-balance.md) | The decisions players make, the numbers behind them, how to test balance |
-| [`docs/03-content-era-1.md`](docs/03-content-era-1.md) | Goods, buildings, islands, blockers, tech, relics and leaders for Era 1 |
+| [`docs/03-content-era-1.md`](docs/03-content-era-1.md) | The goods, buildings, islands and blockers in the game now |
 | [`docs/04-events-and-monetization.md`](docs/04-events-and-monetization.md) | Sprints, Expeditions, what is sold, fairness and compliance |
 | [`docs/05-technical-architecture.md`](docs/05-technical-architecture.md) | Target code structure, simulation design, backend, what happens to existing code |
 | [`docs/06-roadmap.md`](docs/06-roadmap.md) | Ten milestones from here to a live game, each with an exit test |
@@ -37,7 +37,7 @@ npm install
 | `npm run check` | Type-check every workspace and run all unit tests |
 | `npm test` | Unit tests only (Vitest) |
 | `npm run typecheck` | Type-check only |
-| `npm run balance` | Bots play every island and the results are checked against the balance rules |
+| `npm run balance` | Bots play the home island on its own. A bot for the whole world is still to be built |
 | `npm run web` | The earlier prototype in a browser (the reworked game is phone only for now) |
 | `npm run mobile` | The game on a phone through Expo Go (port 8082) |
 
@@ -50,8 +50,8 @@ On a phone the app is the reworked game: `apps/mobile/src/game/`. In a browser i
 ```
 apps/mobile/        Expo app (React Native, TypeScript, Zustand)
   src/game/         The reworked game: map, panels, save and game loop
-packages/sim/       Pure simulation: rules, time, actions, derived view, replay
-packages/content/   Game data: shared tables, islands as text maps, validation
+packages/sim/       Pure simulation: island rules, and the world of islands and ships above them
+packages/content/   Game data: shared tables, islands as text maps, the sky, validation
 tools/balance/      Bots, the balance report, and a timeline tracer
 docs/               Design, architecture and plan
 ```

@@ -9,6 +9,7 @@ Describes the target architecture and how to get there from the code as it stand
 ## 1. Where the code is today
 
 - One Expo app in `apps/mobile` (Expo SDK 58, React Native 0.88, React 19.3, TypeScript 6, Zustand). Upgraded from SDK 54 on 2026-12-01.
+- The game itself is in `apps/mobile/src/game/`, driven by `packages/sim` and `packages/content`. The rest of this section describes the earlier prototype, which the web build still shows.
 - All game state and logic in `src/stores/gameStore.ts` (about 2,500 lines), persisted to AsyncStorage.
 - Content defined as data in `src/config/`.
 - Two screens: `IslandScreen.web.tsx` (current) and `IslandScreen.tsx` (native, far behind).
@@ -42,12 +43,22 @@ Use npm workspaces from the repository root. `apps/mobile` currently has its own
 
 ## 4. The simulation (`packages/sim`)
 
+**Updated 2026-12-01.** The simulation now has two layers. What follows in this section describes the **island** layer, which is unchanged in shape. Above it sits the **world** layer:
+
+- `World`: every island you hold (each a `Run`), ships, sightings, and world time.
+- `WorldDef`: the shared tables, the home island, the islands in the sky with their sector, distance and landing kit, and ship rules.
+- `applyWorldAction(def, world, action)`: an island action wrapped with its island id, or a world action (build a ship, scout, land, set or recall a route).
+- `advanceWorld(def, world, seconds, { viewing })`: runs every island forward together, stopping at each moment a ship arrives to move cargo or resolve a scout or landing. Only the island on screen counts the time as open-app time.
+- `deriveWorld(def, world)`: each island's view, the people totals across islands, milestones, sightings and prices.
+
+Two things the world layer does not have yet: an action log (so a world cannot be rebuilt from seed and log the way an island can), and a per-island profile for tech or relics, which are being redesigned.
+
 ### State
 
 Two separate objects:
 
 - **Profile:** permanent. Knowledge, Renown, tech, relics and their levels, era, leader, Aether, completed islands, settings.
-- **Run:** one island in progress. Island id, seed, tiles, blockers, buildings, goods and caps, citizens by Dwelling, crews, Beacon progress, elapsed seconds, action log.
+- **Run:** one island in progress. Island id, seed, tiles, blockers, buildings, goods and caps, citizens by Dwelling, crews, Keelstone progress, elapsed seconds, action log.
 
 A player has one Profile, one main Run, and at most one event Run.
 

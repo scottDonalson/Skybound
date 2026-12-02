@@ -1,234 +1,216 @@
 # Skybound — Strategy and Balance
 
-**Date:** 2026-12-01 · Companion to `01-game-design.md`
+**Date:** 2026-12-01 · Companion to `01-game-design.md` (version 3)
 
-This document specifies the decisions the game asks of the player, the rules that keep those decisions real, and how to test that they are. All numbers are **starting values for tuning**. None has been playtested.
+This document specifies the decisions the game asks of the player, the rules behind them, and how to test that the decisions are real. Every number lives in `packages/content/src/` and is a **starting value**. Section 6 says plainly what has and has not been tested.
 
 ---
 
 ## 1. The test for a decision
 
-A choice is strategic only if the right answer depends on the situation. For every decision below, this document states:
+A choice is strategic only if the right answer depends on the situation. For every decision below this document states:
 
 - **The tension:** what you gain and what you give up.
 - **When each option is right:** at least two situations with different answers.
 - **What would kill it:** the balance mistake that makes one option always correct.
 
-If a decision cannot pass this test in the prototype, change the rules or remove the choice.
+If a decision cannot pass this test in play, change the rules or remove the choice.
 
 ---
 
 ## 2. The decisions
 
-### D1. Merge or keep
+### D1. Upgrade, build, or clear
 
-**Tension:** merging trades output for space. The alternative way to get space is clearing a blocker, which costs goods and crew time.
+**Tension:** three ways to get more out of an island, each paid in a different mix of goods, people, space and crew time.
 
-| Level | Output | Workforce needed | Tiles |
+| | Costs | Gives |
+|---|---|---|
+| **Build** another | Goods (rising with each one bought), 2 workers, a free tile | +1.0 output |
+| **Upgrade** two into one | A fee in goods, 1 more worker than the pair | +0.3 output and a tile back |
+| **Clear** a blocker | Goods, crew time | A tile, the ground under it, and a find |
+
+Level table:
+
+| Level | Output | Workers | Upgrade fee (× the building's base cost) |
 |---|---|---|---|
-| 1 | 1.0 | 2 | 1 |
-| 2 | 1.7 | 4 | 1 |
-| 3 | 2.9 | 8 | 1 |
-| 4 | 5.0 | 16 | 1 |
+| 1 | 1.0 | 2 | — |
+| 2 | 2.3 | 5 | 1.5 |
+| 3 | 5.3 | 12 | 4 |
+| 4 | 12.2 | 28 | 10 |
 
-Two level 1 buildings give 2.0 output for 4 workers on 2 tiles. One level 2 gives 1.7 for the same 4 workers on 1 tile. Each merge costs about 15% of output and frees a tile. Nothing else.
+Two level 1 buildings make 2.0 with 4 workers. One level 2 makes 2.3 with 5. An upgrade is always better than the pair it replaces; what it costs is the fee and the extra worker.
 
-- **Keep** when there is room, or when a blocker is cheap enough to clear for room.
-- **Merge** when the island is full and the next blocker is expensive or the crew is busy. Later (M2), also when you need the level 3 recipe or a level 4 aura.
-- **Killed by:** merged output of 2.0 or more (merging is always right), or space so plentiful that it never runs out (merging is never right). Tile scarcity is the lever: if players never run out of space, shrink the opening area or raise blocker costs.
+- **Build** while there are free tiles and workers to spare.
+- **Upgrade** when tiles are short, when the ground a building needs is short (there are only so many Ore Veins), or when blockers further out have become expensive.
+- **Clear** when the frontier is cheap, when the find is worth having, or when what you need is under it.
+- **Killed by:** an upgrade fee so low that upgrading on sight is best (the bots still show signs of this: section 6), or workers so plentiful that the extra one never matters.
 
-**Changed in M1 after testing with bots.** The first version also had merging save workers (2, 3, 4, 5 per level). Output per worker then rose with every level, and a bot that merged at every opportunity was fastest on both islands: merging was simply correct. With workers preserved, that bot is the slowest on both, and the bot that weighs merging against clearing is the fastest.
-
-Two further rules give merging weight:
-
-- **Rising prices.** Each additional building of a type bought on an island costs 15% more than the last. A level 4 building is eight purchases. Levelling one chain competes with everything else you could buy.
-- **No undo.** A merge is permanent for that run.
+**How this rule got here.** First, merging was free and the merged building needed fewer workers; a bot that merged at every chance won everywhere. Then merging cost 15% of output, which fixed the numbers. The owner played it and said the obvious: an upgrade that makes less is not an upgrade. The cost moved from the result to the price.
 
 ### D2. Which blocker
 
-**Tension:** every clear spends goods and ties up a crew; each blocker leads somewhere different.
+**Tension:** every clear spends goods and ties up the crew; each blocker costs something different, hides different ground and holds a different find.
 
-- **The cheap one** when you need space now.
-- **The one with a Node hint** when a chain is starved of raw goods.
-- **The Ruin** when you can afford a slow clear and want the relic.
-- **The one on the Beacon path** when the island's economy is already sufficient.
-- **Killed by:** blockers that all cost the same good (then cheapest always wins), or hints that reveal nothing (then it is a guess, not a choice). Families must draw on different chains, and the frontier must usually offer at least three options from at least two families.
+- **The cheap one** for space now.
+- **The one over a node** when a chain is starved.
+- **The one with the best find** when its goods are what you are short of.
+- **The one on the way to the Keelstone** when the island is ready to be held.
+- **Killed by:** blockers that all cost the same good, hints that reveal nothing, or finds too small to weigh.
 
-### D3. Which chain to grow
+A find is worth about 40% of the blocker's cost, paid in a good the blocker does not cost, so clearing also converts what you have into what you lack. About one find in seven is three times the size.
 
-**Tension:** wisps and tiles spent on one chain are not spent on another.
+### D3. Expand or build up
 
-- Grow **food and water** when citizens are short and workforce is the limit.
-- Grow **the chain a blocker family needs** when the frontier is expensive in that good.
-- Grow **the Beacon's goods** when the path is open.
-- **Killed by:** one good being the bottleneck for the whole island at all times. Each island should shift its bottleneck at least twice.
+**Tension:** a ship, the supplies to scout and a landing kit all come out of the home island, which goes without while it pays for them.
 
-### D4. Promote a Dwelling or not
+- **Expand early:** a thin home, but Ore or Mistcotton sooner, and with them the next tier.
+- **Build up first:** a comfortable home, more to spend when you do go, but your people wait longer for what home cannot make.
+- **Killed by:** a ship so cheap it is bought without noticing, or so dear that nobody could go early. The first ship, scouting and a Skydock cost only goods home can make; content validation enforces that.
 
-**Tension:** promoted citizens supply the workforce advanced buildings need, consume more goods, and no longer supply the lower tier's workforce.
+### D4. Where to look
 
-- **Promote** when advanced buildings are idle for lack of staff and the extra needs are already covered.
-- **Hold** when basic buildings would lose staff or the new needs would not be met (workforce drops in proportion to unmet needs).
-- **Killed by:** higher tiers also counting as lower-tier workforce. They must not.
+**Tension:** a scout searches one direction to a chosen distance. Further costs more supplies and more time, and may still find nothing.
 
-### D5. Invest or cash in
+- **Near** is cheap and quick and finds what is close.
+- **Far** in one go costs more but finds what a near search would miss.
+- **Killed by:** every direction holding something at every distance (then it is not a search), or nothing to distinguish directions at all. Later: partial information ("smoke to the north") so the choice is informed.
 
-**Tension:** goods delivered to the Beacon end the island sooner; goods reinvested make later deliveries faster.
+### D5. Which island to take, and when to rig its Keelstone
 
-- **Invest** early, while payback is short.
-- **Cash in** once remaining requirements are smaller than what further investment would return in the time left.
-- This is the main decision of an Expedition, where the clock is fixed.
-- **Killed by:** Beacon stages that are trivially small (never a trade-off) or building payback so slow that investing never beats delivering.
+**Tension:** a sighting shows what the island's ground is good for and what the landing kit costs. Landing gets a foothold; rigging the Keelstone halves every trip there, and costs goods the island could have used.
 
-### D6. Leave or stay
+- **Killed by:** only one island ever in sight, or a Keelstone so cheap or so dear that the choice makes itself.
 
-**Tension:** optional objectives pay extra Knowledge and relic chests; moving on unlocks new content sooner.
+### D6. What each ship carries
 
-- **Killed by:** optional rewards so large that skipping is never right, or so small they are ignored.
+**Tension:** ships are few. Each carries one good one way, and optionally another back.
 
-### D7. Which tech
+- Food out to the mining island, metal home. Or cloth to where the Riggers live. Or a ship held back to scout.
+- **Killed by:** enough ships for every job.
 
-**Tension:** Knowledge is permanent and scarce. Three branches, and a tier cannot be fully bought before the next opens.
+### D7. Promote a Roost or not
 
-- **Killed by:** one branch being better on every island. Check with the bots (section 5) that each branch-first order wins on some islands.
+**Tension:** promoted citizens staff the advanced workplaces and need more; they stop counting as workers of the tier they left.
 
-### D8. Leader and relic loadout
+- **Promote** when advanced workplaces stand idle and the new need is already supplied.
+- **Hold** when the workplaces they staffed would empty, or the new need cannot be met.
+- **Killed by:** higher tiers also counting as lower-tier workers. They do not.
 
-**Tension:** leaders pair a strength with a drawback for a whole era; relics are three slots from a growing collection, chosen per run.
+### D8. What to set up before leaving
 
-- **Killed by:** drawbacks that do not bite, or a relic that belongs in every loadout.
+**Tension:** storage caps, a single crew per island and ships that wait when there is nothing to load mean things can stall while you are away.
 
-### D9. What to set up before leaving
-
-**Tension:** storage caps and a single crew mean the island can stall while you are away.
-
-- Start the long clear before a long absence, the short ones while playing.
-- Build Warehouse capacity for the good that will overflow, or let it overflow and spend the wisps elsewhere.
-- **Killed by:** offline caps so generous nothing ever fills, or so tight the player feels punished for sleeping.
+- **Killed by:** caps so generous nothing fills, or so tight that sleeping is punished.
 
 ---
 
 ## 3. Supporting rules
 
-### Adjacency
+### Workers
 
-- A processor next to (not diagonal from) a building that makes its input gets +10% output per such neighbour, up to +20%.
-- A level 4 building gives +10% output to every adjacent building in the same chain.
-- Buildings move freely, so adjacency is a layout puzzle that gets harder as the grid fills.
-
-### Workforce
-
-- Each tier of citizen supplies one unit of that tier's Workforce per head.
-- Buildings declare which tier they need. Staffing is automatic and proportional when short; there is no per-building assignment.
-- Workforce supplied is scaled by how well the tier's needs are met.
+- Each citizen supplies one worker of their own tier. A landing party supplies a few Drifter workers who need no housing or supplies.
+- Buildings declare which tier staffs them. Staffing is automatic; when short, every workplace of that tier slows in proportion.
 
 ### Citizen needs (per head, per minute)
 
-| Tier | Needs | Dwelling capacity by level |
+| Tier | Needs | Roost capacity by level |
 |---|---|---|
-| Settler | 1 Water, 0.5 Berries | 4 / 7 / 12 / 20 |
-| Artisan | Settler needs + 0.5 Cloth | 4 / 7 / 12 / 20 |
-| Engineer (Era 2) | Artisan needs + 0.25 Tools | 4 / 7 / 12 / 20 |
+| Drifters | 2 Water, 1 Berries | 4 / 9 / 20 / 44 |
+| Riggers | Drifter needs + 1 Sailcloth | 4 / 9 / 20 / 44 |
 
-### Crews and clearing
+- A tier's population moves toward (housing) × (share of needs met).
+- Promotion costs goods, scaled by how many the Roost houses, and needs the lower tier fully supplied.
 
-- One crew per island to start. One blocker per crew at a time.
-- Clear times scale with distance from the landing area: seconds at the edge, hours near the Beacon on late islands.
-- The goods are paid when the clear starts. Cancelling refunds half.
+### Layout
+
+- A building beside one that makes any of its inputs: +10% output each, up to +20%.
+- A level 4 building: +10% to every producing neighbour.
+- From level 3 a building's advanced recipe applies (uses less, or makes more).
+- Buildings move freely.
+
+### Clearing
+
+- One crew per island. One blocker at a time.
+- Cost grows ×1.25 and time ×1.3 per ring out from the landing area, and by an island-wide multiplier.
+- Goods are paid when the clear starts. Cancelling refunds half.
+- The find is collected when the clear finishes, and is never lost to a full store.
+
+### Storage, and switching off
+
+- Each good has a cap per island. Holds raise every cap.
+- Production of a good at its cap stops, and stops consuming its inputs.
+- Any extractor or processor can be switched off: it then makes nothing, uses nothing and needs no workers.
+
+### Ships
+
+| Rule | Value |
+|---|---|
+| First ship | 250 Driftwood, 60 Water, 40 Berries; each further ship ×1.6 |
+| Load | 40 |
+| Travel | 45 seconds per unit of distance, one way |
+| Unrigged Keelstone at either end | Trip takes twice as long |
+| Scout supplies | 30 Water, 20 Berries per unit of range; out and back |
+| Nothing to load | The ship waits and tries again every 30 seconds |
+
+- A returning ship unloads only what fits at the far end and carries the rest back. What comes home is never thrown away.
+- Recalling a ship puts its cargo back where it was loaded.
 
 ### Drift Crates
 
-- The timer counts only time with the app in the foreground and pauses while a crate is waiting.
-- Reward size is tied to current production so crates stay relevant on late islands without outgrowing them.
-- A session of ten minutes yields at most six crates. If bots that open every crate finish an island more than about 15% faster than bots that open none, crates are too strong.
-- In Expeditions crates work the same way for everyone. Their value there needs separate tuning, because time spent with the app open becomes a competitive advantage.
-
-### Switching buildings off
-
-- Any extractor or processor can be switched off and on. While off it makes nothing, consumes nothing and needs no workers.
-- This is the player's way out when one chain starves another, and a small lever for directing scarce workers.
-
-### Storage
-
-- Each good has an island cap. Warehouses raise all caps; a Warehouse's level multiplies its contribution.
-- Production of a good at its cap stops, and so does consumption of its inputs.
+- About every 90 seconds of open-app time, on the island on screen. One at a time.
+- Worth about 20 seconds of that island's production of whatever it is shortest of, or 20 seconds off a clear in progress.
+- The first values (2.5 minutes of production) made crates worth more than playing. They were cut by about eight times.
 
 ---
 
 ## 4. Pacing targets
 
-These are goals to tune toward.
+Goals to tune toward. None is measured yet for the multi-island game.
 
 | Thing | Target |
 |---|---|
-| First island | 20 to 30 minutes of continuous play |
-| Islands 2 to 5 of Era 1 | Half a day to two days of check-ins each |
-| Era capstone | Three to five days |
-| A session | Two to ten minutes, with at least one D1 to D5 decision |
-| Sessions per day for an engaged player | Four to six |
-| Offline cap | 8 hours base |
-| Drift Crate interval | 90 seconds of open-app time, one waiting at a time |
-| Drift Crate value | About 2 to 3 minutes of the island's current production |
-| Expedition | About 72 hours; a committed free player finishes roughly 70% of the milestone track |
-
-### Growth curve
-
-- Requirements (blocker costs, Beacon stages) grow by a constant factor per island: start with ×3.
-- Player power from tech and relics should grow by about ×2 per island, so each island takes somewhat longer than the last.
-- Within an island, costs grow with distance from the landing area: ×1.25 per ring of blockers, and clear times ×1.3. (The first guess of ×1.6 put the far blockers of a 7×7 island beyond its storage.)
+| First ship, for a player who goes for it | Within the first session or two |
+| First Riggers | Within the first few days of check-ins |
+| A session | Two to ten minutes, with at least one real decision |
+| Offline cap | 8 hours |
+| Expedition | About 72 hours |
 
 ---
 
-## 5. How to test balance: bots
+## 5. How balance is tested
 
-The simulation is a pure function (see `05-technical-architecture.md`), so it can be played by scripts. Build these before tuning by hand.
+The simulation is a pure function (`05-technical-architecture.md`), so scripts can play it.
 
-All bots share the same economy management and the same route-finding toward missing nodes and the Beacon. They differ in the decision under test.
+**What exists:** three bots that play **one island on its own** and are timed to its Keelstone. They differ in when they upgrade: never unless forced (Sprawler), whenever affordable (Stacker), or weighed against clearing (Balanced). `npm run balance`.
 
-| Bot | Policy | Status |
-|---|---|---|
-| **Sprawler** | When out of room, clears the cheapest blocker. Merges only when nothing can be cleared. | Built (M1) |
-| **Stacker** | Merges at every opportunity, full or not. | Built (M1) |
-| **Balanced** | When out of room, clears if a blocker is affordable right now, otherwise merges. | Built (M1) |
-| **Rusher** | Clears only the Beacon path; delivers as soon as possible. | M3 |
-| **Completionist** | Clears everything before delivering. | M3 |
+**What that measured, and no longer does.** In the first prototype an island's Keelstone was the whole game, so time-to-Keelstone was the right measure. It is now one step. The bots know nothing of ships, scouting or other islands, and only home can be played alone, so the report covers home only.
 
-Run every bot on every island and record time to completion: `npm run balance`.
-
-**Pass conditions:**
-
-- Neither pure strategy (Sprawler, Stacker) is fastest on every island.
-- Sprawler and Stacker are both beaten by Balanced on most islands. Pure strategies should lose to mixed ones.
-- The gap between the best and worst bot on an island is between about 1.3× and 3×. Smaller means choices do not matter; larger means one mistake is ruinous.
-- For each tech branch, a bot that buys that branch first is fastest on at least one island.
-
-Bots also produce the pacing numbers in section 4 without anyone having to play for three days.
-
-### Results at the end of M1 (2026-12-01)
-
-Bots play without pausing, so these are the floor for an attentive player.
-
-| Island | Sprawler | Stacker | Balanced |
-|---|---|---|---|
-| Homestead | 34m 55s | 1h 19m | 34m 00s |
-| Iron Ridge | 1h 43m | 2h 29m | 1h 30m |
-
-All pass conditions that apply to M1 hold. Two things to watch:
-
-- On Homestead, Sprawler and Balanced are within a minute of each other: blockers there are cheap enough that merging barely matters. That is acceptable for a tutorial island but means D1 only becomes a real decision on Iron Ridge.
-- Homestead takes a bot 34 minutes against a target of 20 to 30. A person will be slower. Shorten it if the first session drags.
-
-### Things the bots found
-
-- **A soft-lock.** Condensers could consume every Wisp while settlers drank the Water as fast as it was made, leaving nothing to build with and no way out. Fixed by letting the player switch a producing building off and on (section 3).
-- **Squatting on nodes.** A bot that put a Dwelling on Fertile Soil could no longer grow Berries. The build menu now warns when a building would cover a node, and buildings can be moved off.
+**What is needed:** a bot that plays the world, measured on time to reach a tier (for example, 12 Riggers fully supplied), in at least two flavours: expand early and build up first. The pass condition for D3 is that neither is clearly faster.
 
 ---
 
-## 6. Questions the prototype must answer
+## 6. What has and has not been tested
 
-1. **Is paying goods to clear blockers satisfying enough, or do blockers need units?** Gold and Goblins has you assign merged workers to rocks. This design uses a crew and a goods cost to avoid a second merge system. If clearing feels like pressing a buy button, test mergeable crews.
-2. **Is a 15% output loss on merge the right size?** Try 10% and 25%.
-3. **Does free building movement remove too much tension?** The alternative is a small wisp cost to move.
-4. **Is the frontier hint system readable on a phone screen?**
-5. **Does promotion feel like a decision or a trap?** First-time players should be warned about the workforce change.
+**Tested by unit tests (85):** every rule in sections 2 and 3 does what it says, including ships, scouting, landing, routes and offline time.
+
+**Tested end to end without a phone:** one scripted run through the real content: Skydock, ship, a scout that finds nothing, a scout that finds Iron Ridge, a landing, building there, a supply route, eight hours away.
+
+**Tested by bots, with reservations:**
+
+- Home alone takes a bot about 19 to 21 minutes to rig its Keelstone.
+- On the earlier five-island set, the bot that upgraded whenever it could afford to was fastest on three of five islands. That suggests the upgrade fee is too low. It was not retuned, because the measure changed underneath it.
+- The bots were unreliable on the larger islands: small changes to their logic moved results by hours. Their numbers should not be leaned on until they are rebuilt for the world.
+
+**Not tested at all:**
+
+- Whether expand-early and build-up-first are both viable (D3).
+- Any pacing in section 4.
+- Whether Iron Ridge and Mist Meadow can be worked from a landing kit by a real player.
+- Anything on a phone since the upgrade and world changes.
+
+**Found by play, 2026-12-01 (the owner, first prototype):**
+
+- Merging reduced output, which felt backwards. Changed (D1).
+- Clearing a tile gave nothing. Finds added (D2).
+- No reason to be doing any of it. The goal became raising your people across islands you keep (`01-game-design.md`, section 2).

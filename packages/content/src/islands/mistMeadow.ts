@@ -1,0 +1,61 @@
+import { islandFromMaps } from '../islandMap';
+
+/**
+ * Mist Meadow. Two units north of home.
+ *
+ * The only place Mistcotton grows, and so the source of all Sailcloth. It has
+ * one tile of Fertile Soil: enough to feed a landing party, not a town. Its
+ * Keelstone is behind Stormwall, which costs Rigging and Sailcloth, so rigging it
+ * needs metal from Iron Ridge as well as its own cloth.
+ */
+export const mistMeadow = islandFromMaps({
+  id: 'mistMeadow',
+  name: 'Mist Meadow',
+  ground: [
+    'CCCsKsC',
+    'CccssCC',
+    'cccCccc',
+    'occcccc',
+    'cc...co',
+    'cc...cc',
+    'ccc.ccc',
+  ],
+  nodes: [
+    '.......',
+    '..m....',
+    '.......',
+    'm.....m',
+    '......f',
+    'm......',
+    '......m',
+  ],
+  keelStages: [
+    { cotton: 150 },
+    { cloth: 120, water: 150 },
+  ],
+  buildable: [
+    'driftNet',
+    'condenser',
+    'dwelling',
+    'skyGarden',
+    'warehouse',
+    'oreCollector',
+    'smelter',
+    'cottonField',
+    'loom',
+    'workshop',
+    'tradingPost',
+    'observatory',
+    'dock',
+  ],
+  maxTier: 1,
+  start: {
+    goods: {},
+    buildings: [],
+    crews: 1,
+    baseWorkforce: 6,
+  },
+  baseCaps: { driftwood: 500, water: 250, berries: 200, ore: 100, ingots: 100, cotton: 250, cloth: 150, tools: 60 },
+  costScale: 2.5,
+  timeScale: 3,
+});

@@ -4,7 +4,7 @@
  */
 
 import {
-  beaconIndex,
+  keelIndex,
   blockerCost,
   blockerSeconds,
   buildingPrice,
@@ -13,13 +13,16 @@ import {
   isFrontier,
   isOpen,
   neighbours,
+  outputBonuses,
+  scoutRange,
   storageCaps,
   touchesOpen,
+  tradeRate,
 } from './rules';
 import { previewSecond, type StallReason } from './step';
 import type { BlockerFamily, Ctx, Goods, NodeKind, Run } from './types';
 
-export type Hint = NodeKind | 'beacon' | null;
+export type Hint = NodeKind | 'keel' | null;
 
 export interface FrontierEntry {
   tile: number;
@@ -32,18 +35,40 @@ export interface FrontierEntry {
   affordable: boolean;
   /** What clearing it leads to, when that is known. */
   hint: Hint;
+  /** Goods it hides. */
+  find: Goods;
   beingCleared: boolean;
+}
+
+export interface TierView {
+  tier: number;
+  name: string;
+  /** Citizens living here, and room for them. */
+  count: number;
+  capacity: number;
+  satisfaction: number;
+  /** Goods this tier needs and is not getting. */
+  unmet: string[];
+  /** Workers this tier supplies and how many its workplaces want. */
+  supply: number;
+  demand: number;
+  staffing: number;
 }
 
 export interface View {
   caps: Goods;
   /** Per minute, as things stand this second. */
   rates: Record<string, { produced: number; consumed: number; net: number }>;
-  workforce: { supply: number; demand: number; staffing: number };
-  population: { count: number; capacity: number; satisfaction: number; unmet: string[] };
+  /** One entry per citizen tier, lowest first. */
+  tiers: TierView[];
   prices: Record<string, { cost: Goods; affordable: boolean }>;
   frontier: FrontierEntry[];
-  beacon: {
+  /**
+   * What is known to lie under blockers, by tile. Always covers the frontier;
+   * an Observatory extends it further in.
+   */
+  hints: Record<number, Hint>;
+  keel: {
     reachable: boolean;
     stage: number;
     totalStages: number;
@@ -55,16 +80,23 @@ export interface View {
   stalled: Record<number, StallReason>;
   /** Building id to its current output per minute. */
   output: Record<number, number>;
+  /** Building id to its layout bonus, as a fraction of output. */
+  bonuses: Record<number, number>;
+  /** Share of value kept when trading here, or null without a Trading Post. */
+  tradeRate: number | null;
+  crate: { ready: boolean; secondsUntilNext: number };
   emptyOpenTiles: number;
   /** One plain sentence about the biggest thing holding the island back, if any. */
   bottleneck: string | null;
+  /** A short stable code for the same thing, so tools can count how often it changes. */
+  bottleneckKey: string | null;
 }
 
 export function hintFor(ctx: Ctx, run: Run, index: number): Hint {
   const tile = run.tiles[index];
   if (!tile) return null;
   if (tile.node) return tile.node;
-  if (neighbours(run.gridSize, index).includes(beaconIndex(ctx.island))) return 'beacon';
+  if (neighbours(run.gridSize, index).includes(keelIndex(ctx.island))) return 'keel';
   return null;
 }
 
@@ -72,46 +104,71 @@ function goodName(ctx: Ctx, id: string): string {
   return ctx.defs.goods.find(g => g.id === id)?.name ?? id;
 }
 
-function findBottleneck(ctx: Ctx, run: Run, view: Omit<View, 'bottleneck'>): string | null {
-  if (run.completedAt !== null) return null;
+type Partial = Omit<View, 'bottleneck' | 'bottleneckKey'>;
 
-  if (view.workforce.demand > 0 && view.workforce.staffing < 0.999) {
-    const pct = Math.round(view.workforce.staffing * 100);
-    if (view.population.count >= view.population.capacity && view.population.unmet.length === 0) {
-      return `Buildings are ${pct}% staffed. Housing is full: build or merge Dwellings.`;
+function findBottleneck(ctx: Ctx, run: Run, view: Partial): { text: string; key: string } | null {
+  for (const t of view.tiers) {
+    if (t.demand <= 0 || t.staffing >= 0.999) continue;
+    const pct = Math.round(t.staffing * 100);
+    const where = t.tier === 0 ? 'Your buildings' : `Workplaces for ${t.name}`;
+    // Say the link out loud: citizens are the workers, so a shortage of one is a shortage of the other.
+    const lead = `${where} need ${t.demand} workers and have ${t.supply}, so they run at ${pct}%.`;
+    const link = `Each of your ${t.name} is one worker`;
+    if (t.unmet.length > 0) {
+      const names = t.unmet.map(g => goodName(ctx, g)).join(' and ');
+      return { text: `${lead} ${link}, and fewer stay while they are short of ${names}.`, key: `need:${t.unmet[0]}` };
     }
-    if (view.population.unmet.length > 0) {
-      const names = view.population.unmet.map(g => goodName(ctx, g)).join(' and ');
-      return `Buildings are ${pct}% staffed. Settlers are short of ${names}.`;
+    if (t.count >= t.capacity) {
+      const fix = t.tier === 0 ? 'build or upgrade Roosts to house more' : 'promote another Roost';
+      return { text: `${lead} ${link}, and their Roosts are full: ${fix}.`, key: `housing:${t.tier}` };
     }
-    return `Buildings are ${pct}% staffed. More settlers are on the way.`;
+    return { text: `${lead} ${link}, and more are on the way.`, key: `arriving:${t.tier}` };
   }
 
-  const counts: Record<string, number> = {};
-  for (const id in view.stalled) {
-    const reason = view.stalled[id as unknown as number];
-    if (reason) counts[reason] = (counts[reason] ?? 0) + 1;
+  for (const b of run.buildings) {
+    if (view.stalled[b.id] !== 'no-input') continue;
+    const def = ctx.defs.buildings[b.type];
+    const input = def?.consumes?.find(c => (run.goods[c.good] ?? 0) < 1);
+    if (def && input) return { text: `${def.name} is short of ${goodName(ctx, input.good)}.`, key: `input:${input.good}` };
   }
-  if ((counts['no-input'] ?? 0) > 0) {
-    for (const b of run.buildings) {
-      if (view.stalled[b.id] !== 'no-input') continue;
-      const def = ctx.defs.buildings[b.type];
-      const input = def?.consumes?.find(c => (run.goods[c.good] ?? 0) < 1);
-      if (def && input) return `${def.name} is short of ${goodName(ctx, input.good)}.`;
+
+  for (const t of view.tiers) {
+    if (t.unmet.length > 0 && t.capacity > 0) {
+      const names = t.unmet.map(g => goodName(ctx, g)).join(' and ');
+      return { text: `${t.name} are short of ${names}, so fewer will stay.`, key: `need:${t.unmet[0]}` };
     }
   }
-  if (view.population.unmet.length > 0 && view.population.capacity > 0) {
-    const names = view.population.unmet.map(g => goodName(ctx, g)).join(' and ');
-    return `Settlers are short of ${names}, so fewer will stay.`;
-  }
-  if ((counts['storage-full'] ?? 0) > 0) {
-    for (const b of run.buildings) {
-      if (view.stalled[b.id] !== 'storage-full') continue;
-      const def = ctx.defs.buildings[b.type];
-      if (def?.produces) return `${goodName(ctx, def.produces.good)} storage is full.`;
+
+  for (const b of run.buildings) {
+    if (view.stalled[b.id] !== 'storage-full') continue;
+    const def = ctx.defs.buildings[b.type];
+    if (def?.produces) {
+      return { text: `${goodName(ctx, def.produces.good)} storage is full.`, key: `full:${def.produces.good}` };
     }
   }
   return null;
+}
+
+/** For every blocker, how many steps it is from open ground. Frontier blockers are 1. */
+function depthFromOpen(ctx: Ctx, run: Run): number[] {
+  const depth = new Array<number>(run.tiles.length).fill(-1);
+  const queue: number[] = [];
+  for (let i = 0; i < run.tiles.length; i++) {
+    if (isOpen(ctx.island, run.tiles, i)) {
+      depth[i] = 0;
+      queue.push(i);
+    }
+  }
+  for (let head = 0; head < queue.length; head++) {
+    const current = queue[head]!;
+    for (const n of neighbours(run.gridSize, current)) {
+      if (depth[n] === -1) {
+        depth[n] = depth[current]! + 1;
+        queue.push(n);
+      }
+    }
+  }
+  return depth;
 }
 
 export function derive(ctx: Ctx, run: Run): View {
@@ -126,12 +183,29 @@ export function derive(ctx: Ctx, run: Run): View {
     rates[good.id] = { produced, consumed, net: produced - consumed };
   }
 
-  const heads = Math.floor(run.citizens);
-  const unmet: string[] = [];
-  for (const need of defs.rules.settlerNeeds) {
-    const required = (need.perMinute / 60) * heads;
-    if ((run.goods[need.good] ?? 0) < Math.max(required, 1e-6)) unmet.push(need.good);
-  }
+  const capacity = housingCapacity(ctx, run.buildings);
+  const tiers: TierView[] = defs.rules.tiers.map((def, tier) => {
+    const count = Math.floor(run.citizens[tier] ?? 0);
+    const unmet: string[] = [];
+    // A tier nobody lives in and nobody could live in has no needs to report.
+    if (count > 0 || (capacity[tier] ?? 0) > 0) {
+      for (const need of def.needs) {
+        const required = (need.perMinute / 60) * count;
+        if ((run.goods[need.good] ?? 0) < Math.max(required, 1e-6)) unmet.push(need.good);
+      }
+    }
+    return {
+      tier,
+      name: def.name,
+      count,
+      capacity: capacity[tier] ?? 0,
+      satisfaction: run.satisfaction[tier] ?? 0,
+      unmet,
+      supply: tally.workforceSupply[tier] ?? 0,
+      demand: tally.workforceDemand[tier] ?? 0,
+      staffing: tally.staffing[tier] ?? 1,
+    };
+  });
 
   const prices: View['prices'] = {};
   for (const id of island.buildable) {
@@ -142,6 +216,9 @@ export function derive(ctx: Ctx, run: Run): View {
   }
 
   const frontier: FrontierEntry[] = [];
+  const hints: Record<number, Hint> = {};
+  const depth = depthFromOpen(ctx, run);
+  const sight = 1 + scoutRange(ctx, run.buildings);
   let emptyOpenTiles = 0;
   const occupied = new Set(run.buildings.map(b => b.y * run.gridSize + b.x));
   for (let i = 0; i < run.tiles.length; i++) {
@@ -150,7 +227,10 @@ export function derive(ctx: Ctx, run: Run): View {
       if (!occupied.has(i)) emptyOpenTiles++;
       continue;
     }
-    if (tile.blocker === null || !isFrontier(island, run.tiles, i)) continue;
+    if (tile.blocker === null) continue;
+    const d = depth[i] ?? -1;
+    if (d >= 1 && d <= sight) hints[i] = hintFor(ctx, run, i);
+    if (!isFrontier(island, run.tiles, i)) continue;
     const def = defs.blockers[tile.blocker];
     if (!def) continue;
     const cost = blockerCost(ctx, tile);
@@ -164,45 +244,48 @@ export function derive(ctx: Ctx, run: Run): View {
       seconds: blockerSeconds(ctx, tile),
       affordable: canAfford(run.goods, cost),
       hint: hintFor(ctx, run, i),
+      find: tile.find ?? {},
       beingCleared: run.crews.some(c => c?.tile === i),
     });
   }
 
-  const required = island.beacon.stages[run.beaconStage] ?? null;
-  const reachable = touchesOpen(island, run.tiles, beaconIndex(island));
+  const required = island.keel.stages[run.keelStage] ?? null;
+  const reachable = touchesOpen(island, run.tiles, keelIndex(island));
   let canDeliver = false;
   if (required && reachable) {
     for (const good in required) {
-      const remaining = (required[good] ?? 0) - (run.beaconDelivered[good] ?? 0);
+      const remaining = (required[good] ?? 0) - (run.keelDelivered[good] ?? 0);
       if (remaining > 0 && (run.goods[good] ?? 0) >= 1) canDeliver = true;
     }
   }
 
-  const partial: Omit<View, 'bottleneck'> = {
+  const partial: Partial = {
     caps,
     rates,
-    workforce: { supply: tally.workforceSupply, demand: tally.workforceDemand, staffing: tally.staffing },
-    population: {
-      count: heads,
-      capacity: housingCapacity(ctx, run.buildings),
-      satisfaction: run.satisfaction,
-      unmet,
-    },
+    tiers,
     prices,
     frontier,
-    beacon: {
+    hints,
+    keel: {
       reachable,
-      stage: run.beaconStage,
-      totalStages: island.beacon.stages.length,
+      stage: run.keelStage,
+      totalStages: island.keel.stages.length,
       required,
-      delivered: run.beaconDelivered,
+      delivered: run.keelDelivered,
       canDeliver,
     },
     freeCrews: run.crews.filter(c => c === null).length,
     stalled: tally.stalled,
     output: Object.fromEntries(Object.entries(tally.output).map(([id, perSecond]) => [id, perSecond * 60])),
+    bonuses: outputBonuses(ctx, run),
+    tradeRate: tradeRate(ctx, run.buildings),
+    crate: {
+      ready: run.crate.ready,
+      secondsUntilNext: run.crate.ready ? 0 : Math.max(0, defs.rules.crateIntervalSeconds - run.crate.timer),
+    },
     emptyOpenTiles,
   };
 
-  return { ...partial, bottleneck: findBottleneck(ctx, run, partial) };
+  const bottleneck = findBottleneck(ctx, run, partial);
+  return { ...partial, bottleneck: bottleneck?.text ?? null, bottleneckKey: bottleneck?.key ?? null };
 }

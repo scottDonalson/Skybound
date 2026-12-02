@@ -14,14 +14,17 @@
 import {
   advance,
   applyAction,
-  beaconIndex,
+  keelIndex,
   blockerCost,
   blockerSeconds,
   buildingPrice,
   canAfford,
   derive,
+  dwellingCapacity,
   isOpen,
   neighbours,
+  promotionCost,
+  upgradeCost,
   workforceNeeded,
   type Action,
   type BuildingDef,
@@ -35,12 +38,17 @@ import {
 export interface Policy {
   name: string;
   /**
-   * What to do when the island runs out of room.
-   * - never: clear a blocker for space; merge only when nothing can be cleared.
-   * - always: merge at every chance, full or not.
-   * - weigh: clear if a blocker is affordable right now, otherwise merge.
+   * When to upgrade (merge two buildings into one of the next level). An
+   * upgrade makes more than the pair did, costs goods, and needs more workers.
+   * - never: grow by clearing and building; upgrade only when nothing can be cleared.
+   * - always: upgrade whenever a pair exists and the fee can be paid.
+   * - weigh: upgrade when out of room and no blocker is affordable, or when a
+   *   good is wanted and its producers have nowhere to go, and only if there
+   *   are workers to run the result.
    */
   merge: 'never' | 'always' | 'weigh';
+  /** Whether the bot opens Drift Crates. Default true. */
+  crates?: boolean;
 }
 
 export const POLICIES: Policy[] = [
@@ -48,6 +56,9 @@ export const POLICIES: Policy[] = [
   { name: 'Stacker', merge: 'always' },
   { name: 'Balanced', merge: 'weigh' },
 ];
+
+/** Balanced, but ignoring Drift Crates: the difference is what crates are worth. */
+export const NO_CRATES: Policy = { name: 'No crates', merge: 'weigh', crates: false };
 
 // ---------------------------------------------------------------------------
 // Helpers
@@ -109,7 +120,7 @@ function nextBlockerToward(ctx: Ctx, run: Run, isGoal: (index: number) => boolea
   const dist = new Array<number>(count).fill(Infinity);
   const first = new Array<number>(count).fill(-1);
   const done = new Array<boolean>(count).fill(false);
-  const beacon = beaconIndex(ctx.island);
+  const keel = keelIndex(ctx.island);
   const busy = new Set(run.crews.filter(c => c !== null).map(c => c!.tile));
 
   for (let i = 0; i < count; i++) if (isOpen(ctx.island, run.tiles, i)) dist[i] = 0;
@@ -127,7 +138,7 @@ function nextBlockerToward(ctx: Ctx, run: Run, isGoal: (index: number) => boolea
       if (done[n]) continue;
       const tile = run.tiles[n]!;
       let step = 0;
-      if (n === beacon) step = 0;
+      if (n === keel) step = 0;
       else if (tile.blocker !== null) {
         step = busy.has(n) ? 0.01 : total(blockerCost(ctx, tile)) + blockerSeconds(ctx, tile) / 10;
       }
@@ -150,6 +161,8 @@ interface Plan {
   target: number | null;
   /** Goods being saved for that blocker. */
   reserve: Goods;
+  /** Upgrade the producers of a good instead of building another, when there is no room. */
+  upgradeFor: ((good: string) => Action | null) | null;
 }
 
 function cheapestBlocker(view: View): number | null {
@@ -160,7 +173,7 @@ function cheapestBlocker(view: View): number | null {
   return best.tile;
 }
 
-/** The blocker the island needs next: toward a missing node type, then toward the Beacon. */
+/** The blocker the island needs next: toward a missing node type, then toward the Keelstone. */
 function neededBlocker(ctx: Ctx, run: Run, view: View): number | null {
   if (view.frontier.every(f => f.beingCleared)) return null;
 
@@ -183,31 +196,49 @@ function neededBlocker(ctx: Ctx, run: Run, view: View): number | null {
     if (toward !== null) return toward;
   }
 
-  if (!view.beacon.reachable) {
-    const beacon = beaconIndex(ctx.island);
-    return nextBlockerToward(ctx, run, i => i === beacon);
+  if (!view.keel.reachable) {
+    const keel = keelIndex(ctx.island);
+    return nextBlockerToward(ctx, run, i => i === keel);
   }
   return null;
 }
 
-function mergePair(ctx: Ctx, run: Run): [number, number] | null {
+/**
+ * A pair that can be upgraded now: same type, level and tier, and the fee is
+ * affordable. With `spare`, only pairs whose result there are workers to run.
+ * With `making`, only producers of that good.
+ */
+function mergePair(
+  ctx: Ctx,
+  run: Run,
+  options: { spare?: number[]; making?: string } = {}
+): [number, number] | null {
+  const { rules } = ctx.defs;
   const sorted = [...run.buildings].sort((a, b) => a.level - b.level || a.id - b.id);
   for (let i = 0; i < sorted.length; i++) {
     const a = sorted[i]!;
-    if (a.level >= ctx.defs.rules.maxLevel) continue;
+    if (a.level >= rules.maxLevel) continue;
+    const def = ctx.defs.buildings[a.type];
+    if (!def) continue;
+    if (options.making !== undefined && def.produces?.good !== options.making) continue;
+    if (!canAfford(run.goods, upgradeCost(ctx, a))) continue;
+    if (options.spare && def.kind !== 'dwelling') {
+      const extra = (rules.workforceByLevel[a.level] ?? 0) - 2 * (rules.workforceByLevel[a.level - 1] ?? 0);
+      if ((options.spare[def.workforceTier ?? 0] ?? 0) < extra) continue;
+    }
     for (let j = i + 1; j < sorted.length; j++) {
       const b = sorted[j]!;
-      if (b.type === a.type && b.level === a.level) return [a.id, b.id];
+      if (b.type === a.type && b.level === a.level && (b.tier ?? 0) === (a.tier ?? 0)) return [a.id, b.id];
     }
   }
   return null;
 }
 
 function wantDelivery(ctx: Ctx, run: Run, view: View): Action | null {
-  const { beacon } = view;
-  if (!beacon.canDeliver || !beacon.required) return null;
-  for (const good in beacon.required) {
-    const remaining = (beacon.required[good] ?? 0) - (beacon.delivered[good] ?? 0);
+  const { keel } = view;
+  if (!keel.canDeliver || !keel.required) return null;
+  for (const good in keel.required) {
+    const remaining = (keel.required[good] ?? 0) - (keel.delivered[good] ?? 0);
     const have = run.goods[good] ?? 0;
     if (remaining <= 0 || have < 1) continue;
     const cap = view.caps[good] ?? 0;
@@ -226,14 +257,20 @@ function affordableAfterReserve(run: Run, price: Goods, reserve: Goods): boolean
 
 function wantBuild(ctx: Ctx, run: Run, view: View, plan: Plan): Action | null {
   const { rules } = ctx.defs;
+  const buildable = ctx.island.buildable.map(id => ctx.defs.buildings[id]).filter((d): d is BuildingDef => !!d);
+  const dwelling = buildable.find(d => d.kind === 'dwelling');
+  const warehouse = buildable.find(d => d.kind === 'warehouse');
+  const crewSize = rules.workforceByLevel[0] ?? 2;
+  const spare = view.tiers.map(t => t.supply - t.demand);
 
-  const tryBuild = (def: BuildingDef | undefined, respectReserve: boolean): Action | null => {
+  const tryBuild = (def: BuildingDef | undefined): Action | null => {
     if (!def) return null;
-    const tile = placeFor(ctx, run, def);
+    let tile = placeFor(ctx, run, def);
+    // No ordinary ground left: use a node tile rather than stall. It can be moved off later.
+    if (tile === null && !def.requiresNode) tile = emptyTiles(ctx, run)[0] ?? null;
     if (tile === null) return null;
     const price = buildingPrice(ctx, run, def);
     if (!canAfford(run.goods, price)) return null;
-    if (respectReserve && !affordableAfterReserve(run, price, plan.reserve)) return null;
     return { type: 'build', building: def.id, x: tile % run.gridSize, y: Math.floor(tile / run.gridSize) };
   };
 
@@ -249,57 +286,118 @@ function wantBuild(ctx: Ctx, run: Run, view: View, plan: Plan): Action | null {
     return { type: 'move', id: squatter.id, x: spot % run.gridSize, y: Math.floor(spot / run.gridSize) };
   };
 
-  const spare = view.workforce.supply - view.workforce.demand;
-  const dwelling = ctx.island.buildable.map(id => ctx.defs.buildings[id]).find(d => d?.kind === 'dwelling');
-  const populationTarget = Math.floor(view.population.capacity * view.population.satisfaction);
-  const populationSettled = view.population.count >= populationTarget;
+  /** Get more workers of a tier: house settlers, or promote a Dwelling for higher tiers. */
+  const moreWorkers = (tier: number): Action | null => {
+    const t = view.tiers[tier];
+    if (!t) return null;
+    // People are still moving in, or would if their needs were met: nothing to build.
+    if (t.count < Math.floor(t.capacity * t.satisfaction)) return null;
+    if (tier === 0) return tryBuild(dwelling);
+    if (tier > ctx.island.maxTier) return null;
 
-  // 0. Wisps pay for everything. If consumers are eating all of them, add a
-  //    collector; if even that is out of reach, switch a consumer off.
-  const wispRate = view.rates['wisps']?.net ?? 0;
-  const collector = producerOf(ctx, 'wisps');
-  const wispsLow = (run.goods['wisps'] ?? 0) < (view.caps['wisps'] ?? 0) * 0.4;
-  if (collector && wispRate < 30 && wispsLow) {
-    const action = tryBuild(collector, false);
-    if (action) return action;
-    if (wispRate <= 0 && (run.goods['wisps'] ?? 0) < 5) {
-      const eater = run.buildings.find(
-        b => !b.paused && ctx.defs.buildings[b.type]?.consumes?.some(c => c.good === 'wisps')
-      );
-      if (eater) return { type: 'setPaused', id: eater.id, paused: true };
+    const below = view.tiers[tier - 1];
+    if (!below || below.satisfaction < 0.99) return null;
+    const candidates = run.buildings
+      .filter(b => ctx.defs.buildings[b.type]?.kind === 'dwelling' && (b.tier ?? 0) === tier - 1)
+      .sort((x, y) => x.level - y.level || x.id - y.id);
+    for (const home of candidates) {
+      const leaving = Math.ceil((dwellingCapacity(ctx, home) / Math.max(1, below.capacity)) * below.count);
+      // Do not promote the people the lower tier's workplaces depend on.
+      if ((spare[tier - 1] ?? 0) - leaving < 0) continue;
+      if (!canAfford(run.goods, promotionCost(ctx, home))) return null;
+      return { type: 'promote', id: home.id };
     }
-  }
-  const idle = run.buildings.find(b => b.paused);
-  if (idle && wispRate > 60) return { type: 'setPaused', id: idle.id, paused: false };
+    // Nobody can be spared: house more of the tier below first.
+    return moreWorkers(tier - 1);
+  };
 
-  // 1. Settlers going without: fix supply first, it gates the workforce.
-  for (const need of rules.settlerNeeds) {
-    const rate = view.rates[need.good];
-    const starving = view.population.unmet.includes(need.good) || (rate !== undefined && rate.net < 0 && (run.goods[need.good] ?? 0) < 10);
-    if (!starving) continue;
-    const producer = producerOf(ctx, need.good);
-    for (const input of producer?.consumes ?? []) {
-      const inputRate = view.rates[input.good];
-      if (inputRate && inputRate.net <= 0 && (run.goods[input.good] ?? 0) < 20) {
-        const action = tryBuild(producerOf(ctx, input.good), false);
-        if (action) return action;
+  /** Free workers by switching off a building whose output has nowhere to go. */
+  const standDown = (tier: number): Action | null => {
+    const idleHands = run.buildings.find(
+      b =>
+        !b.paused &&
+        view.stalled[b.id] === 'storage-full' &&
+        (ctx.defs.buildings[b.type]?.workforceTier ?? 0) === tier &&
+        // Never the currency: driftwood at the cap are still what everything is paid with.
+        ctx.defs.buildings[b.type]?.produces?.good !== 'driftwood'
+    );
+    return idleHands ? { type: 'setPaused', id: idleHands.id, paused: true } : null;
+  };
+
+  const canStaff = (def: BuildingDef): boolean =>
+    def.kind === 'dwelling' || (spare[def.workforceTier ?? 0] ?? 0) >= crewSize;
+
+  /** Build a producer, or first whatever it is waiting on: an input, a node, workers. */
+  const grow = (good: string, inputSlack: number): Action | null => {
+    const producer = producerOf(ctx, good);
+    if (!producer) return null;
+    for (const input of producer.consumes ?? []) {
+      const rate = view.rates[input.good];
+      if (rate && rate.net <= inputSlack * input.perMinute && (run.goods[input.good] ?? 0) < 40) {
+        const first = grow(input.good, inputSlack);
+        if (first) return first;
       }
     }
     const freed = freeNode(producer);
     if (freed) return freed;
-    if (spare >= 2 || view.workforce.demand === 0) {
-      const action = tryBuild(producer, false);
+    if (!canStaff(producer)) {
+      const tier = producer.workforceTier ?? 0;
+      return moreWorkers(tier) ?? standDown(tier);
+    }
+    const built = tryBuild(producer);
+    if (built) return built;
+    // Nowhere to put another one: make the ones we have bigger.
+    const nowhere = producer.requiresNode ? placeFor(ctx, run, producer) === null : freeGround(ctx, run) === 0;
+    return nowhere && plan.upgradeFor ? plan.upgradeFor(good) : null;
+  };
+
+  // 0. Driftwood pay for everything. If consumers are eating all of them, add a
+  //    collector; if even that is out of reach, switch a consumer off.
+  const driftwoodRate = view.rates['driftwood']?.net ?? 0;
+  const collector = producerOf(ctx, 'driftwood');
+  const driftwoodLow = (run.goods['driftwood'] ?? 0) < (view.caps['driftwood'] ?? 0) * 0.4;
+  if (collector && driftwoodRate < 30 && driftwoodLow) {
+    const action = tryBuild(collector);
+    if (action) return action;
+    if (driftwoodRate <= 0 && (run.goods['driftwood'] ?? 0) < 5) {
+      const eater = run.buildings.find(
+        b => !b.paused && ctx.defs.buildings[b.type]?.consumes?.some(c => c.good === 'driftwood')
+      );
+      if (eater) return { type: 'setPaused', id: eater.id, paused: true };
+    }
+  }
+  for (const b of run.buildings) {
+    if (!b.paused) continue;
+    const def = ctx.defs.buildings[b.type];
+    const made = def?.produces?.good;
+    if (!def || !made) continue;
+    const room = (run.goods[made] ?? 0) < (view.caps[made] ?? 0) * 0.5;
+    const hands = (spare[def.workforceTier ?? 0] ?? 0) >= (rules.workforceByLevel[b.level - 1] ?? crewSize);
+    const eatsDriftwood = def.consumes?.some(c => c.good === 'driftwood') ?? false;
+    if (room && hands && (!eatsDriftwood || driftwoodRate > 60)) return { type: 'setPaused', id: b.id, paused: false };
+  }
+
+  // 1. Citizens going without: fix supply first, it gates the workforce.
+  for (const t of view.tiers) {
+    if (t.capacity === 0 && t.count === 0) continue;
+    for (const need of rules.tiers[t.tier]!.needs) {
+      const rate = view.rates[need.good];
+      const starving =
+        t.unmet.includes(need.good) || (rate !== undefined && rate.net < 0 && (run.goods[need.good] ?? 0) < 10);
+      if (!starving) continue;
+      const action = grow(need.good, 0);
       if (action) return action;
     }
   }
 
-  // 2. Not enough workers: house more.
-  if (spare < 2 && populationSettled) {
-    const action = tryBuild(dwelling, false);
-    if (action) return action;
-    return null;
+  // 2. Workplaces short of hands: get more of that tier.
+  for (const t of view.tiers) {
+    if (t.demand > t.supply) {
+      const action = moreWorkers(t.tier);
+      if (action) return action;
+    }
   }
-  if (spare < 2) return null;
+  if ((spare[0] ?? 0) < crewSize) return moreWorkers(0);
 
   // 3. Grow whatever the island is waiting on longest.
   const wanted: Record<string, number> = {};
@@ -308,46 +406,32 @@ function wantBuild(ctx: Ctx, run: Run, view: View, plan: Plan): Action | null {
     for (const good in bag) wanted[good] = (wanted[good] ?? 0) + (bag[good] ?? 0);
   };
   addWant(plan.reserve);
-  if (view.beacon.required) {
+  if (view.keel.required) {
     const remaining: Record<string, number> = {};
-    for (const good in view.beacon.required) {
-      remaining[good] = Math.max(0, (view.beacon.required[good] ?? 0) - (view.beacon.delivered[good] ?? 0));
+    for (const good in view.keel.required) {
+      remaining[good] = Math.max(0, (view.keel.required[good] ?? 0) - (view.keel.delivered[good] ?? 0));
     }
     addWant(remaining);
   }
 
-  let worstGood: string | null = null;
-  let worstWait = 90; // seconds; below this, waiting beats building
+  const waits: { good: string; wait: number }[] = [];
   for (const good in wanted) {
     const short = (wanted[good] ?? 0) - (run.goods[good] ?? 0);
     if (short <= 0) continue;
     const perSecond = Math.max((view.rates[good]?.net ?? 0) / 60, 1e-6);
-    const wait = short / perSecond;
-    if (wait > worstWait) {
-      worstWait = wait;
-      worstGood = good;
-    }
+    // Below a minute and a half, waiting beats building.
+    if (short / perSecond > 90) waits.push({ good, wait: short / perSecond });
   }
-  if (worstGood) {
-    const producer = producerOf(ctx, worstGood);
-    for (const input of producer?.consumes ?? []) {
-      const inputRate = view.rates[input.good];
-      if (inputRate && inputRate.net <= (input.perMinute ?? 0)) {
-        const action = tryBuild(producerOf(ctx, input.good), false);
-        if (action) return action;
-      }
-    }
-    const freed = freeNode(producer);
-    if (freed) return freed;
-    const action = tryBuild(producer, false);
+  waits.sort((x, y) => y.wait - x.wait);
+  for (const { good } of waits) {
+    const action = grow(good, 1);
     if (action) return action;
   }
 
   // 4. Storage too small for something we are saving toward.
   for (const good in wanted) {
     if ((wanted[good] ?? 0) > (view.caps[good] ?? 0)) {
-      const warehouse = ctx.island.buildable.map(id => ctx.defs.buildings[id]).find(d => d?.kind === 'warehouse');
-      const action = tryBuild(warehouse, false);
+      const action = tryBuild(warehouse);
       if (action) return action;
     }
   }
@@ -359,11 +443,14 @@ export function decideForTrace(ctx: Ctx, run: Run, view: View, policy: Policy): 
 }
 
 function decide(ctx: Ctx, run: Run, view: View, policy: Policy): Action | null {
+  if (view.crate.ready && policy.crates !== false) return { type: 'openCrate' };
+
   const delivery = wantDelivery(ctx, run, view);
   if (delivery) return delivery;
 
-  const merge = (): Action | null => {
-    const pair = mergePair(ctx, run);
+  const spare = view.tiers.map(t => t.supply - t.demand);
+  const upgrade = (options: { spare?: number[]; making?: string } = {}): Action | null => {
+    const pair = mergePair(ctx, run, options);
     return pair ? { type: 'merge', sourceId: pair[0], targetId: pair[1] } : null;
   };
   const clear = (tile: number | null): Action | null => {
@@ -372,11 +459,11 @@ function decide(ctx: Ctx, run: Run, view: View, policy: Policy): Action | null {
   };
 
   if (policy.merge === 'always') {
-    const action = merge();
+    const action = upgrade();
     if (action) return action;
   }
 
-  const plan: Plan = { target: null, reserve: {} };
+  const plan: Plan = { target: null, reserve: {}, upgradeFor: null };
   const crewFree = view.freeCrews > 0;
   if (crewFree) {
     plan.target = neededBlocker(ctx, run, view);
@@ -386,20 +473,20 @@ function decide(ctx: Ctx, run: Run, view: View, policy: Policy): Action | null {
 
   // Out of room: this is the decision the policies differ on.
   if (freeGround(ctx, run) === 0) {
-    const cheapest = crewFree && plan.target === null ? cheapestBlocker(view) : null;
+    const cheapest = crewFree ? cheapestBlocker(view) : null;
     if (policy.merge === 'never') {
       const action = clear(cheapest);
       if (action) return action;
-      if (cheapest !== null) plan.target = cheapest;
-      // Merge only when clearing is not an option at all.
+      if (cheapest !== null && plan.target === null) plan.target = cheapest;
+      // Upgrade only when clearing is not an option at all.
       if (plan.target === null && !run.crews.some(c => c !== null)) {
-        const merged = merge();
+        const merged = upgrade();
         if (merged) return merged;
       }
     } else if (policy.merge === 'weigh') {
-      const action = clear(cheapest) ?? merge();
+      const action = clear(cheapest) ?? upgrade({ spare });
       if (action) return action;
-      if (cheapest !== null) plan.target = cheapest;
+      if (cheapest !== null && plan.target === null) plan.target = cheapest;
     }
   }
 
@@ -407,6 +494,8 @@ function decide(ctx: Ctx, run: Run, view: View, policy: Policy): Action | null {
     const entry = view.frontier.find(f => f.tile === plan.target);
     if (entry) plan.reserve = entry.cost;
   }
+  // A weighing player also upgrades the producers of a good that has nowhere left to be built.
+  if (policy.merge === 'weigh') plan.upgradeFor = good => upgrade({ spare, making: good });
   return wantBuild(ctx, run, view, plan);
 }
 
@@ -423,8 +512,12 @@ export interface BotResult {
   merges: number;
   clears: number;
   buildings: number;
-  /** Simulated seconds at which each Beacon stage was completed. */
+  /** Simulated seconds at which each Keelstone stage was completed. */
   stageTimes: number[];
+  promotions: number;
+  crates: number;
+  /** The distinct things that held the island back, in the order they first appeared. */
+  bottlenecks: string[];
   stuckOn: string | null;
 }
 
@@ -432,11 +525,17 @@ export function runBot(ctx: Ctx, start: Run, policy: Policy, limitSeconds: numbe
   let run = start;
   let merges = 0;
   let clears = 0;
+  let promotions = 0;
+  let crates = 0;
   const stageTimes: number[] = [];
+  const bottlenecks: string[] = [];
+  // A bottleneck only counts once it has lasted, so a one-second blip is ignored.
+  let candidate: string | null = null;
+  let candidateSince = 0;
 
-  while (run.completedAt === null && run.time < limitSeconds) {
+  while (run.keelRiggedAt === null && run.time < limitSeconds) {
     // Act until there is nothing worth doing, then let time pass.
-    for (let guard = 0; guard < 50 && run.completedAt === null; guard++) {
+    for (let guard = 0; guard < 50 && run.keelRiggedAt === null; guard++) {
       const view = derive(ctx, run);
       const action = decide(ctx, run, view, policy);
       if (!action) break;
@@ -444,23 +543,37 @@ export function runBot(ctx: Ctx, start: Run, policy: Policy, limitSeconds: numbe
       if (!result.ok) break;
       if (action.type === 'merge') merges++;
       if (action.type === 'startClear') clears++;
-      if (result.run.beaconStage > run.beaconStage) stageTimes.push(run.time);
+      if (action.type === 'promote') promotions++;
+      if (action.type === 'openCrate') crates++;
+      if (result.run.keelStage > run.keelStage) stageTimes.push(run.time);
       run = result.run;
     }
-    if (run.completedAt === null) run = advance(ctx, run, thinkEvery, { foreground: true });
+    if (run.keelRiggedAt === null) {
+      const key = derive(ctx, run).bottleneckKey;
+      if (key !== candidate) {
+        candidate = key;
+        candidateSince = run.time;
+      } else if (key !== null && run.time - candidateSince >= 60 && !bottlenecks.includes(key)) {
+        bottlenecks.push(key);
+      }
+      run = advance(ctx, run, thinkEvery, { foreground: true });
+    }
   }
 
   return {
     policy: policy.name,
     island: ctx.island.id,
-    finished: run.completedAt !== null,
-    seconds: run.completedAt ?? run.time,
+    finished: run.keelRiggedAt !== null,
+    seconds: run.keelRiggedAt ?? run.time,
     actions: run.log.length,
     merges,
     clears,
     buildings: run.buildings.length,
     stageTimes,
-    stuckOn: run.completedAt !== null ? null : derive(ctx, run).bottleneck ?? 'no bottleneck reported',
+    promotions,
+    crates,
+    bottlenecks,
+    stuckOn: run.keelRiggedAt !== null ? null : derive(ctx, run).bottleneck ?? 'no bottleneck reported',
   };
 }
 

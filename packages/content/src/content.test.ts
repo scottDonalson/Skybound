@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest';
 import { blockerCost, createRun, storageCaps } from '@skybound/sim';
-import { ctxFor, defs, islandFromMaps, islands, validateDefs, validateIsland } from './index';
+import { ctxFor, defs, islandFromMaps, islands, validateDefs, validateIsland, validateWorld, world } from './index';
 
 describe('content', () => {
   it('has valid shared definitions', () => {
@@ -29,6 +29,23 @@ describe('content', () => {
     }
   );
 
+  it('the world as a whole is sound', () => {
+    expect(validateWorld(world)).toEqual([]);
+  });
+
+  it('no island beyond home can do everything: the sky has to be explored', () => {
+    const nodesOf = (tiles: { node?: string }[]) => new Set(tiles.map(t => t.node).filter(Boolean));
+    expect(nodesOf(world.home.tiles).has('oreVein')).toBe(false);
+    expect(nodesOf(world.home.tiles).has('mistMeadow')).toBe(false);
+    const everywhere = new Set(islands.flatMap(i => [...nodesOf(i.tiles)]));
+    expect([...everywhere].sort()).toEqual(['fertileSoil', 'mistMeadow', 'oreVein']);
+  });
+
+  it('catches a ship that home could not pay for', () => {
+    const broken = { ...world, rules: { ...world.rules, shipCost: { ingots: 5 } } };
+    expect(validateWorld(broken).join(' ')).toContain('home cannot make');
+  });
+
   it('catches a bad reference', () => {
     const [first] = islands;
     const broken = { ...first!, buildable: [...first!.buildable, 'moonBase'] };
@@ -40,8 +57,9 @@ describe('islandFromMaps', () => {
   const base = {
     id: 't',
     name: 'T',
-    beaconStages: [{ water: 1 }],
+    keelStages: [{ water: 1 }],
     buildable: ['condenser'],
+    maxTier: 0,
     start: { goods: {}, buildings: [], crews: 1, baseWorkforce: 0 },
     baseCaps: {},
     costScale: 1,
@@ -49,17 +67,17 @@ describe('islandFromMaps', () => {
   };
 
   it('reads ground and node maps', () => {
-    const island = islandFromMaps({ ...base, ground: ['.cB', '.o.', '...'], nodes: ['...', '.f.', '..v'] });
+    const island = islandFromMaps({ ...base, ground: ['.cK', '.o.', '...'], nodes: ['...', '.f.', '..v'] });
     expect(island.gridSize).toBe(3);
-    expect(island.beacon).toMatchObject({ x: 2, y: 0 });
+    expect(island.keel).toMatchObject({ x: 2, y: 0 });
     expect(island.tiles[1]).toEqual({ blocker: 'cloudbank' });
     expect(island.tiles[4]).toEqual({ blocker: 'overgrowth', node: 'fertileSoil' });
     expect(island.tiles[8]).toEqual({ node: 'oreVein' });
   });
 
-  it('rejects ragged rows, unknown characters and a missing Beacon', () => {
-    expect(() => islandFromMaps({ ...base, ground: ['..B', '..', '...'], nodes: ['...', '...', '...'] })).toThrow();
-    expect(() => islandFromMaps({ ...base, ground: ['.xB', '...', '...'], nodes: ['...', '...', '...'] })).toThrow();
+  it('rejects ragged rows, unknown characters and a missing Keelstone', () => {
+    expect(() => islandFromMaps({ ...base, ground: ['..K', '..', '...'], nodes: ['...', '...', '...'] })).toThrow();
+    expect(() => islandFromMaps({ ...base, ground: ['.xK', '...', '...'], nodes: ['...', '...', '...'] })).toThrow();
     expect(() => islandFromMaps({ ...base, ground: ['...', '...', '...'], nodes: ['...', '...', '...'] })).toThrow();
   });
 });

@@ -1,18 +1,29 @@
 /**
- * The game on a phone: goods bar, island map, and a panel for whatever is
- * selected. Rules live in @skybound/sim; this screen shows state and sends
- * actions.
+ * The game on a phone: a tab per island you hold, that island's goods bar and
+ * map, a panel for whatever is selected, and the World screen for everything
+ * between islands. Rules live in @skybound/sim; this screen shows state and
+ * sends actions.
  */
 
 import React, { useCallback, useEffect, useMemo, useRef, useState } from 'react';
-import { AppState, Modal, Platform, StatusBar, StyleSheet, Text, TouchableOpacity, View } from 'react-native';
+import {
+  AppState,
+  Modal,
+  Platform,
+  ScrollView,
+  StatusBar,
+  StyleSheet,
+  Text,
+  TouchableOpacity,
+  View,
+} from 'react-native';
 import { GestureHandlerRootView } from 'react-native-gesture-handler';
-import { defs, nextIsland } from '@skybound/content';
-import { buildingAt, derive, type Action } from '@skybound/sim';
+import { buildingAt, ctxOf, deriveWorld, type Action, type WorldAction } from '@skybound/sim';
 import { IslandMap } from './IslandMap';
 import { Hud, Panel } from './Panels';
-import { currentCtx, flushSave, useGame } from './gameStore';
-import { ERROR_TEXT, GOOD_ICON, formatDuration } from './look';
+import { WorldSheet } from './WorldSheet';
+import { flushSave, useGame, worldDef } from './gameStore';
+import { ERROR_TEXT, GOOD_ICON, formatDuration, formatGoods } from './look';
 
 function useSaveLoaded(): boolean {
   const [loaded, setLoaded] = useState(() => useGame.persist.hasHydrated());
@@ -26,15 +37,20 @@ function useSaveLoaded(): boolean {
   return loaded;
 }
 
+const islandName = (id: string) =>
+  id === worldDef.home.id ? worldDef.home.name : worldDef.sky.find(s => s.island.id === id)?.island.name ?? id;
+
 export const GameScreen: React.FC = () => {
   const loaded = useSaveLoaded();
-  const run = useGame(s => s.run);
-  const islandId = useGame(s => s.islandId);
+  const world = useGame(s => s.world);
+  const viewing = useGame(s => s.viewing);
   const summary = useGame(s => s.summary);
 
   const [selected, setSelected] = useState<number | null>(null);
   const [toast, setToast] = useState<string | null>(null);
   const [menuOpen, setMenuOpen] = useState(false);
+  const [worldOpen, setWorldOpen] = useState(false);
+  const [topDown, setTopDown] = useState(false);
   const toastTimer = useRef<ReturnType<typeof setTimeout> | null>(null);
 
   // Start, keep time while open, and catch up after being away. Nothing runs
@@ -42,7 +58,7 @@ export const GameScreen: React.FC = () => {
   useEffect(() => {
     if (!loaded) return;
     const game = useGame.getState();
-    game.ensureRun(Date.now());
+    game.ensureWorld(Date.now());
     game.resume(Date.now());
 
     const interval = setInterval(() => useGame.getState().tick(Date.now()), 1000);
@@ -57,28 +73,72 @@ export const GameScreen: React.FC = () => {
     };
   }, [loaded]);
 
-  const ctx = useMemo(() => currentCtx(islandId), [islandId]);
-  const view = useMemo(() => (run ? derive(ctx, run) : null), [ctx, run]);
+  const worldView = useMemo(() => (world ? deriveWorld(worldDef, world) : null), [world]);
+  const run = world?.islands[viewing] ?? null;
+  // A joined island is played under rules put together from all its parts.
+  const parts = run?.parts;
+  const gridSize = run?.gridSize;
+  const ctx = useMemo(
+    () => ctxOf(worldDef, viewing, run ?? undefined),
+    // The parts and the grid are all of the run that the rules depend on.
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+    [viewing, parts, gridSize]
+  );
+  // Joining moves every tile, so a selection made before it points somewhere else now.
+  useEffect(() => setSelected(null), [gridSize]);
+  const view = worldView?.islands[viewing] ?? null;
 
   const say = useCallback((message: string) => {
     if (!message) return;
     setToast(message);
     if (toastTimer.current) clearTimeout(toastTimer.current);
-    toastTimer.current = setTimeout(() => setToast(null), 2200);
+    toastTimer.current = setTimeout(() => setToast(null), 2600);
   }, []);
 
   const act = useCallback(
     (action: Action) => {
-      const error = useGame.getState().dispatch(action);
+      const error = useGame.getState().onIsland(action);
       if (error) say(ERROR_TEXT[error] ?? error);
       return error;
     },
     [say]
   );
 
+  const actWorld = useCallback(
+    (action: WorldAction) => {
+      const error = useGame.getState().dispatch(action);
+      if (error) say(ERROR_TEXT[error] ?? error);
+    },
+    [say]
+  );
+
+  // Announce things that happen while the game is open.
+  const seen = useRef<{ find: number; lit: boolean; islands: number; scoutAt: number; joinAt: number } | null>(null);
+  const joinAt = world?.lastJoin?.at ?? -1;
+  const findAt = run?.lastFind?.at ?? -1;
+  const lit = run?.keelRiggedAt != null;
+  const islandCount = world ? Object.keys(world.islands).length : 0;
+  const scoutAt = world?.lastScout?.at ?? -1;
+  useEffect(() => {
+    const before = seen.current;
+    seen.current = { find: findAt, lit, islands: islandCount, scoutAt, joinAt };
+    if (!before || !world) return;
+    if (joinAt !== before.joinAt && world.lastJoin) {
+      say(`${islandName(world.lastJoin.islandId)} has joined ${islandName(worldDef.home.id)}. It is all one island now.`);
+    } else if (findAt !== before.find && run?.lastFind) say(`Cleared. Found ${formatGoods(run.lastFind.goods)}.`);
+    else if (lit && !before.lit) say('The Keelstone is rigged. This island holds steady now, and ships find it at full speed.');
+    else if (islandCount > before.islands) say('A landing party has made landfall. A new island is yours to work.');
+    else if (scoutAt !== before.scoutAt && world.lastScout) {
+      say(world.lastScout.found ? `Scout: sighted ${islandName(world.lastScout.found)}.` : 'Scout: nothing found that far out.');
+    }
+    // Only the values above decide when to speak.
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [findAt, lit, islandCount, scoutAt, joinAt]);
+
   const onDrop = useCallback(
     (buildingId: number, x: number, y: number) => {
-      const current = useGame.getState().run;
+      const state = useGame.getState();
+      const current = state.world?.islands[state.viewing];
       if (!current) return;
       const target = buildingAt(current, x, y);
       const error = target
@@ -93,7 +153,7 @@ export const GameScreen: React.FC = () => {
     setSelected(previous => (previous === tile ? null : tile));
   }, []);
 
-  if (!loaded || !run || !view) {
+  if (!loaded || !world || !worldView || !run || !view || !ctx) {
     return (
       <View style={styles.loading}>
         <Text style={styles.loadingText}>Skybound</Text>
@@ -101,25 +161,74 @@ export const GameScreen: React.FC = () => {
     );
   }
 
-  const next = nextIsland(islandId);
-  const done = run.completedAt !== null;
+  const held = Object.keys(world.islands);
+  const busyShips = world.ships.filter(s => s.task.kind !== 'idle').length;
 
   return (
     <GestureHandlerRootView style={styles.root}>
       <View style={styles.statusPad} />
+
+      {/* Islands you hold, and the way to everything between them */}
+      <View style={styles.tabs}>
+        <ScrollView horizontal showsHorizontalScrollIndicator={false} style={styles.tabScroll}>
+          {held.map(id => (
+            <TouchableOpacity
+              key={id}
+              style={[styles.tab, id === viewing && styles.tabOn]}
+              onPress={() => {
+                setSelected(null);
+                useGame.getState().view(id);
+              }}
+            >
+              <Text style={styles.tabText}>
+                {world.islands[id]!.keelRiggedAt !== null ? '✦ ' : ''}
+                {islandName(id)}
+                {world.sailing?.islandId === id ? ' ⛵' : ''}
+              </Text>
+            </TouchableOpacity>
+          ))}
+        </ScrollView>
+        <TouchableOpacity style={styles.worldButton} onPress={() => setWorldOpen(true)}>
+          <Text style={styles.worldButtonText}>
+            ⛵ World{world.ships.length > 0 ? ` ${busyShips}/${world.ships.length}` : ''}
+            {world.sighted.length > 0 ? ' •' : ''}
+          </Text>
+        </TouchableOpacity>
+      </View>
+
       <Hud ctx={ctx} run={run} view={view} onMenu={() => setMenuOpen(true)} />
 
       <View style={styles.map}>
         <IslandMap
-          key={`${islandId}-${run.rng}`}
-          defs={defs}
+          key={`${viewing}-${world.seed}`}
+          defs={worldDef.defs}
           island={ctx.island}
           run={run}
           view={view}
           selectedTile={selected}
+          topDown={topDown}
           onTapTile={onTapTile}
           onDrop={onDrop}
         />
+        {view.crate.ready ? (
+          <TouchableOpacity
+            style={styles.crate}
+            onPress={() => {
+              if (act({ type: 'openCrate' })) return;
+              const state = useGame.getState();
+              const reward = state.world?.islands[state.viewing]?.lastCrate;
+              if (!reward) return;
+              if (reward.kind === 'crew') say(`Drift Crate: your crew saved ${formatDuration(reward.seconds)}.`);
+              else if (reward.amount > 0) say(`Drift Crate: ${GOOD_ICON[reward.good] ?? reward.good} +${reward.amount}`);
+              else say('Drift Crate: nothing would fit. Storage is full.');
+            }}
+          >
+            <Text style={styles.crateText}>🎈 Crate</Text>
+          </TouchableOpacity>
+        ) : null}
+        <TouchableOpacity style={styles.tilt} onPress={() => setTopDown(v => !v)}>
+          <Text style={styles.tiltText}>{topDown ? '◆ Angled view' : '◼ Top-down view'}</Text>
+        </TouchableOpacity>
         {toast ? (
           <View style={styles.toast} pointerEvents="none">
             <Text style={styles.toastText}>{toast}</Text>
@@ -129,8 +238,18 @@ export const GameScreen: React.FC = () => {
 
       <Panel ctx={ctx} run={run} view={view} tile={selected} act={act} close={() => setSelected(null)} />
 
+      <WorldSheet
+        visible={worldOpen}
+        onClose={() => setWorldOpen(false)}
+        def={worldDef}
+        world={world}
+        view={worldView}
+        viewing={viewing}
+        act={actWorld}
+      />
+
       {/* Welcome back */}
-      <Modal visible={summary !== null && !done} transparent animationType="fade">
+      <Modal visible={summary !== null} transparent animationType="fade">
         <View style={styles.scrim}>
           <View style={styles.card}>
             <Text style={styles.cardTitle}>Welcome back</Text>
@@ -138,20 +257,42 @@ export const GameScreen: React.FC = () => {
               <>
                 <Text style={styles.cardBody}>
                   You were away {formatDuration(summary.seconds)}
-                  {summary.capped ? ' (the island only works unattended for that long)' : ''}.
+                  {summary.capped ? ' (your islands only work unattended for that long)' : ''}.
                 </Text>
                 {Object.entries(summary.gained).map(([good, amount]) => (
                   <Text key={good} style={styles.cardLine}>
                     {GOOD_ICON[good] ?? good} +{amount}
                   </Text>
                 ))}
-                {summary.settlersArrived > 0 ? (
-                  <Text style={styles.cardLine}>👥 +{summary.settlersArrived} settlers</Text>
+                {summary.citizensArrived > 0 ? (
+                  <Text style={styles.cardLine}>👥 +{summary.citizensArrived} citizens</Text>
                 ) : null}
                 {summary.clearsFinished > 0 ? (
-                  <Text style={styles.cardLine}>⛏ A blocker was cleared. Your crew is waiting.</Text>
+                  <Text style={styles.cardLine}>⛏ A blocker was cleared. A crew is waiting.</Text>
                 ) : null}
-                {Object.keys(summary.gained).length === 0 && summary.clearsFinished === 0 ? (
+                {summary.landed.map(id => (
+                  <Text key={id} style={styles.cardLine}>
+                    🏝 Your landing party reached {islandName(id)}.
+                  </Text>
+                ))}
+                {summary.joined.map(id => (
+                  <Text key={id} style={styles.cardLine}>
+                    ⛵ {islandName(id)} arrived and is now part of {islandName(worldDef.home.id)}.
+                  </Text>
+                ))}
+                {summary.scout ? (
+                  <Text style={styles.cardLine}>
+                    ⛵{' '}
+                    {summary.scout.found
+                      ? `Your scout sighted ${islandName(summary.scout.found)}.`
+                      : 'Your scout came back having found nothing.'}
+                  </Text>
+                ) : null}
+                {Object.keys(summary.gained).length === 0 &&
+                summary.clearsFinished === 0 &&
+                summary.landed.length === 0 &&
+                summary.joined.length === 0 &&
+                !summary.scout ? (
                   <Text style={styles.cardLine}>Nothing new: storage was full or production was stalled.</Text>
                 ) : null}
                 {view.bottleneck ? <Text style={styles.cardNote}>⚠ {view.bottleneck}</Text> : null}
@@ -164,48 +305,12 @@ export const GameScreen: React.FC = () => {
         </View>
       </Modal>
 
-      {/* Island complete */}
-      <Modal visible={done} transparent animationType="fade">
-        <View style={styles.scrim}>
-          <View style={styles.card}>
-            <Text style={styles.cardTitle}>The Beacon is lit</Text>
-            <Text style={styles.cardBody}>
-              {ctx.island.name} is complete in {formatDuration(run.completedAt ?? 0)} of island time.
-            </Text>
-            {next ? (
-              <TouchableOpacity
-                style={styles.cardButton}
-                onPress={() => {
-                  setSelected(null);
-                  useGame.getState().goToNextIsland(Date.now());
-                }}
-              >
-                <Text style={styles.cardButtonText}>Sail to {next.name}</Text>
-              </TouchableOpacity>
-            ) : (
-              <Text style={styles.cardNote}>That is every island in this prototype.</Text>
-            )}
-            <TouchableOpacity
-              style={[styles.cardButton, styles.cardButtonQuiet]}
-              onPress={() => {
-                setSelected(null);
-                useGame.getState().restartIsland(Date.now());
-              }}
-            >
-              <Text style={styles.cardButtonText}>Play {ctx.island.name} again</Text>
-            </TouchableOpacity>
-          </View>
-        </View>
-      </Modal>
-
       {/* Menu: playtest tools */}
       <Modal visible={menuOpen} transparent animationType="fade" onRequestClose={() => setMenuOpen(false)}>
         <View style={styles.scrim}>
           <View style={styles.card}>
             <Text style={styles.cardTitle}>Playtest menu</Text>
-            <Text style={styles.cardNote}>
-              Island time so far: {formatDuration(run.time)}. Actions taken: {run.log.length}.
-            </Text>
+            <Text style={styles.cardNote}>World time so far: {formatDuration(world.time)}.</Text>
             {[
               { label: 'Skip 10 minutes (as if away)', seconds: 600 },
               { label: 'Skip 1 hour (as if away)', seconds: 3600 },
@@ -227,10 +332,10 @@ export const GameScreen: React.FC = () => {
               onPress={() => {
                 setMenuOpen(false);
                 setSelected(null);
-                useGame.getState().restartIsland(Date.now());
+                useGame.getState().restart(Date.now());
               }}
             >
-              <Text style={styles.cardButtonText}>Restart this island</Text>
+              <Text style={styles.cardButtonText}>Start the whole world again</Text>
             </TouchableOpacity>
             <TouchableOpacity style={styles.cardButton} onPress={() => setMenuOpen(false)}>
               <Text style={styles.cardButtonText}>Close</Text>
@@ -245,6 +350,13 @@ export const GameScreen: React.FC = () => {
 const styles = StyleSheet.create({
   root: { flex: 1, backgroundColor: '#152232' },
   statusPad: { height: Platform.OS === 'android' ? (StatusBar.currentHeight ?? 24) + 4 : 50 },
+  tabs: { flexDirection: 'row', alignItems: 'center', paddingHorizontal: 8, paddingBottom: 6 },
+  tabScroll: { flex: 1 },
+  tab: { paddingHorizontal: 12, paddingVertical: 7, borderRadius: 8, backgroundColor: '#22344A', marginRight: 6 },
+  tabOn: { backgroundColor: '#3A86FF' },
+  tabText: { color: '#FFFFFF', fontSize: 13, fontWeight: '600' },
+  worldButton: { paddingHorizontal: 12, paddingVertical: 7, borderRadius: 8, backgroundColor: '#FFD166', marginLeft: 4 },
+  worldButtonText: { color: '#1F2430', fontSize: 13, fontWeight: '800' },
   map: { flex: 1 },
   loading: { flex: 1, alignItems: 'center', justifyContent: 'center', backgroundColor: '#152232' },
   loadingText: { color: '#FFFFFF', fontSize: 24, fontWeight: '700' },
@@ -256,8 +368,30 @@ const styles = StyleSheet.create({
     paddingHorizontal: 14,
     paddingVertical: 8,
     borderRadius: 16,
+    maxWidth: '92%',
   },
   toastText: { color: '#FFFFFF', fontSize: 13 },
+  crate: {
+    position: 'absolute',
+    top: 10,
+    right: 10,
+    backgroundColor: '#FFD166',
+    paddingHorizontal: 14,
+    paddingVertical: 10,
+    borderRadius: 20,
+    elevation: 4,
+  },
+  crateText: { color: '#1F2430', fontWeight: '800', fontSize: 15 },
+  tilt: {
+    position: 'absolute',
+    top: 10,
+    left: 10,
+    backgroundColor: 'rgba(20, 30, 45, 0.85)',
+    paddingHorizontal: 12,
+    paddingVertical: 8,
+    borderRadius: 16,
+  },
+  tiltText: { color: '#FFFFFF', fontWeight: '700', fontSize: 13 },
   scrim: { flex: 1, backgroundColor: 'rgba(0,0,0,0.55)', alignItems: 'center', justifyContent: 'center', padding: 24 },
   card: { backgroundColor: '#1D2D40', borderRadius: 14, padding: 18, width: '100%', maxWidth: 380 },
   cardTitle: { color: '#FFFFFF', fontSize: 20, fontWeight: '700', marginBottom: 6 },

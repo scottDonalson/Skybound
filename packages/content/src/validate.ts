@@ -1,5 +1,5 @@
 import { z } from 'zod';
-import type { GameDefs, Goods, IslandDef } from '@skybound/sim';
+import type { GameDefs, Goods, IslandDef, WorldDef } from '@skybound/sim';
 
 /**
  * Content checks. Shape is checked with zod; references between tables are
@@ -20,23 +20,53 @@ const defsSchema = z.object({
     ringCostGrowth: z.number().min(1),
     ringTimeGrowth: z.number().min(1),
     cancelRefund: z.number().min(0).max(1),
-    settlerNeeds: z.array(flowSchema),
+    demolishRefund: z.number().min(0).max(1),
+    upgradeCostByLevel: z.array(z.number().nonnegative()),
+    upgradeFittings: z.array(goodsSchema),
+    findShare: z.number().nonnegative(),
+    richFindChance: z.number().min(0).max(1),
+    richFindFactor: z.number().min(1),
+    tiers: z
+      .array(
+        z.object({
+          id: z.string().min(1),
+          name: z.string().min(1),
+          needs: z.array(flowSchema),
+          promotionCost: goodsSchema,
+        })
+      )
+      .min(1),
     arrivalSeconds: z.number().positive(),
     departureSeconds: z.number().positive(),
     warehouseCapacity: z.number().nonnegative(),
     offlineCapSeconds: z.number().positive(),
+    adjacencyBonus: z.number().nonnegative(),
+    adjacencyMax: z.number().nonnegative(),
+    auraBonus: z.number().nonnegative(),
+    advancedLevel: z.number().int().min(1),
+    tradeRateByLevel: z.array(z.number().positive().max(1)).min(1),
+    crateIntervalSeconds: z.number().positive(),
+    crateMinutes: z.number().positive(),
+    crateMinimum: z.number().nonnegative(),
+    crateClearSeconds: z.number().nonnegative(),
   }),
-  goods: z.array(z.object({ id: z.string().min(1), name: z.string().min(1) })).min(1),
+  goods: z
+    .array(z.object({ id: z.string().min(1), name: z.string().min(1), value: z.number().positive().optional() }))
+    .min(1),
   buildings: z.record(
     z.string(),
     z.object({
       id: z.string().min(1),
       name: z.string().min(1),
-      kind: z.enum(['extractor', 'processor', 'dwelling', 'warehouse']),
+      kind: z.enum(['extractor', 'processor', 'dwelling', 'warehouse', 'tradingPost', 'observatory', 'dock']),
       baseCost: goodsSchema,
-      requiresNode: z.enum(['oreVein', 'fertileSoil']).optional(),
+      requiresNode: z.enum(['oreVein', 'fertileSoil', 'mistMeadow']).optional(),
       produces: flowSchema.optional(),
       consumes: z.array(flowSchema).optional(),
+      workforceTier: z.number().int().nonnegative().optional(),
+      advanced: z
+        .object({ inputFactor: z.number().positive().optional(), outputFactor: z.number().positive().optional() })
+        .optional(),
     })
   ),
   blockers: z.record(
@@ -56,14 +86,15 @@ const islandSchema = z.object({
   name: z.string().min(1),
   gridSize: z.number().int().min(3).max(9),
   tiles: z.array(
-    z.object({ blocker: z.string().optional(), node: z.enum(['oreVein', 'fertileSoil']).optional() })
+    z.object({ blocker: z.string().optional(), node: z.enum(['oreVein', 'fertileSoil', 'mistMeadow']).optional() })
   ),
-  beacon: z.object({
+  keel: z.object({
     x: z.number().int().nonnegative(),
     y: z.number().int().nonnegative(),
     stages: z.array(goodsSchema).min(1),
   }),
   buildable: z.array(z.string()).min(1),
+  maxTier: z.number().int().nonnegative(),
   start: z.object({
     goods: goodsSchema,
     buildings: z.array(
@@ -104,9 +135,25 @@ export function validateDefs(defs: GameDefs): string[] {
   ] as const) {
     if (table.length !== rules.maxLevel) issues.push(`rules.${name}: needs ${rules.maxLevel} entries`);
   }
-  for (const need of rules.settlerNeeds) {
-    if (!goods.has(need.good)) issues.push(`rules.settlerNeeds: unknown good "${need.good}"`);
+  if (rules.upgradeCostByLevel.length !== rules.maxLevel - 1) {
+    issues.push(`rules.upgradeCostByLevel: needs ${rules.maxLevel - 1} entries`);
   }
+  if (rules.upgradeFittings.length !== rules.maxLevel - 1) {
+    issues.push(`rules.upgradeFittings: needs ${rules.maxLevel - 1} entries`);
+  }
+  rules.upgradeFittings.forEach((bag, i) => checkGoods(`upgrade fittings for level ${i + 2}`, bag));
+  if (rules.tradeRateByLevel.length !== rules.maxLevel) {
+    issues.push(`rules.tradeRateByLevel: needs ${rules.maxLevel} entries`);
+  }
+  rules.tiers.forEach((tier, i) => {
+    for (const need of tier.needs) {
+      if (!goods.has(need.good)) issues.push(`tier ${tier.id}: unknown need "${need.good}"`);
+    }
+    checkGoods(`tier ${tier.id} promotion cost`, tier.promotionCost);
+    if (i === 0 && Object.keys(tier.promotionCost).length > 0) {
+      issues.push(`tier ${tier.id}: the first tier cannot have a promotion cost`);
+    }
+  });
 
   for (const [key, b] of Object.entries(defs.buildings)) {
     if (b.id !== key) issues.push(`building ${key}: id is "${b.id}"`);
@@ -116,6 +163,7 @@ export function validateDefs(defs: GameDefs): string[] {
     if ((b.kind === 'extractor' || b.kind === 'processor') && !b.produces) {
       issues.push(`building ${key}: a ${b.kind} must produce something`);
     }
+    if ((b.workforceTier ?? 0) >= rules.tiers.length) issues.push(`building ${key}: no such workforce tier`);
   }
   for (const [key, b] of Object.entries(defs.blockers)) {
     if (b.id !== key) issues.push(`blocker ${key}: id is "${b.id}"`);
@@ -143,14 +191,20 @@ export function validateIsland(defs: GameDefs, island: IslandDef): string[] {
     if (t.blocker && !defs.blockers[t.blocker]) issues.push(`${where}: tile ${i}: unknown blocker "${t.blocker}"`);
   });
 
-  const { beacon } = island;
-  if (beacon.x >= size || beacon.y >= size) issues.push(`${where}: Beacon is outside the grid`);
-  const beaconTile = beacon.y * size + beacon.x;
-  if (island.tiles[beaconTile]?.blocker) issues.push(`${where}: the Beacon tile must not hold a blocker`);
-  beacon.stages.forEach((stage, i) => checkGoods(`Beacon stage ${i + 1}`, stage));
+  const { keel } = island;
+  if (keel.x >= size || keel.y >= size) issues.push(`${where}: Keelstone is outside the grid`);
+  const keelTile = keel.y * size + keel.x;
+  if (island.tiles[keelTile]?.blocker) issues.push(`${where}: the Keelstone tile must not hold a blocker`);
+  keel.stages.forEach((stage, i) => checkGoods(`Keelstone stage ${i + 1}`, stage));
 
   for (const id of island.buildable) {
     if (!defs.buildings[id]) issues.push(`${where}: buildable "${id}" is not a building`);
+  }
+  if (island.maxTier >= defs.rules.tiers.length) issues.push(`${where}: maxTier is beyond the last citizen tier`);
+  // Whoever works in a buildable building must be able to live here, and what they need must be makeable.
+  for (const id of island.buildable) {
+    const tier = defs.buildings[id]?.workforceTier ?? 0;
+    if (tier > island.maxTier) issues.push(`${where}: ${id} needs a citizen tier this island does not allow`);
   }
   checkGoods('starting goods', island.start.goods);
   checkGoods('base caps', island.baseCaps);
@@ -158,7 +212,7 @@ export function validateIsland(defs: GameDefs, island: IslandDef): string[] {
   const taken = new Set<number>();
   let openTiles = 0;
   island.tiles.forEach((t, i) => {
-    if (!t.blocker && i !== beaconTile) openTiles++;
+    if (!t.blocker && i !== keelTile) openTiles++;
   });
   if (openTiles === 0) issues.push(`${where}: no open tiles to land on`);
 
@@ -170,7 +224,7 @@ export function validateIsland(defs: GameDefs, island: IslandDef): string[] {
       issues.push(`${where}: starting ${b.type} is outside the grid`);
       continue;
     }
-    if (island.tiles[index]?.blocker || index === beaconTile) {
+    if (island.tiles[index]?.blocker || index === keelTile) {
       issues.push(`${where}: starting ${b.type} at (${b.x}, ${b.y}) is not on open ground`);
     }
     if (def?.requiresNode && island.tiles[index]?.node !== def.requiresNode) {
@@ -181,12 +235,108 @@ export function validateIsland(defs: GameDefs, island: IslandDef): string[] {
     if (b.level > defs.rules.maxLevel) issues.push(`${where}: starting ${b.type} is above the maximum level`);
   }
 
-  // Every node-bound building that can be built here needs somewhere to go.
-  for (const id of island.buildable) {
-    const node = defs.buildings[id]?.requiresNode;
-    if (node && !island.tiles.some(t => t.node === node)) {
-      issues.push(`${where}: ${id} is buildable but the island has no ${node}`);
+  return issues;
+}
+
+/**
+ * Which goods can be made with these buildings on ground offering these nodes.
+ * Follows chains: a processor's output only counts once all its inputs do.
+ */
+function makeableWith(defs: GameDefs, buildable: string[], nodes: Set<string | undefined>): Set<string> {
+  const made = new Set<string>();
+  for (let changed = true; changed; ) {
+    changed = false;
+    for (const id of buildable) {
+      const def = defs.buildings[id];
+      if (!def?.produces || made.has(def.produces.good)) continue;
+      if (def.requiresNode && !nodes.has(def.requiresNode)) continue;
+      if ((def.consumes ?? []).some(c => !made.has(c.good))) continue;
+      made.add(def.produces.good);
+      changed = true;
     }
+  }
+  return made;
+}
+
+/**
+ * The world as a whole: each island on its own, then what only makes sense
+ * together. No island has to be self-sufficient, but between them the sky must
+ * offer every node a building needs and a way to make everything anyone needs.
+ */
+export function validateWorld(world: WorldDef): string[] {
+  const issues = validateDefs(world.defs);
+  if (issues.length > 0) return issues;
+  const all = [world.home, ...world.sky.map(s => s.island)];
+  for (const island of all) issues.push(...validateIsland(world.defs, island));
+
+  const goods = new Set(world.defs.goods.map(g => g.id));
+  const checkGoods = (what: string, bag: Goods) => {
+    for (const good in bag) if (!goods.has(good)) issues.push(`world: ${what}: unknown good "${good}"`);
+  };
+
+  const ids = new Set<string>();
+  for (const island of all) {
+    if (ids.has(island.id)) issues.push(`world: two islands are called "${island.id}"`);
+    ids.add(island.id);
+  }
+  for (const sky of world.sky) {
+    if (!world.sectors.includes(sky.sector)) issues.push(`world: ${sky.island.id} is in unknown sector "${sky.sector}"`);
+    if (!Number.isInteger(sky.distance) || sky.distance < 1) issues.push(`world: ${sky.island.id} needs a distance of 1 or more`);
+    if (sky.distance > world.rules.maxScoutRange) issues.push(`world: ${sky.island.id} is beyond scouting range`);
+    checkGoods(`${sky.island.id} landing kit`, sky.landingKit);
+    checkGoods(`${sky.island.id} sail cost`, sky.sailCost);
+    // Sails are paid for from the island's own stock, so it must be able to hold the price.
+    for (const good in sky.sailCost) {
+      if ((sky.island.baseCaps[good] ?? 0) < (sky.sailCost[good] ?? 0)) {
+        issues.push(`world: ${sky.island.id} cannot store the ${good} its sails cost`);
+      }
+    }
+  }
+  if (!(world.rules.sailSeconds > 0)) issues.push('world: sailSeconds must be positive');
+  checkGoods('ship cost', world.rules.shipCost);
+  world.rules.shipFittings.forEach((bag, i) => checkGoods(`fittings for ship ${i + 1}`, bag));
+  if (Object.keys(world.rules.shipFittings[0] ?? {}).length > 0) {
+    issues.push('world: the first ship cannot need fittings, or nobody could ever leave home');
+  }
+  checkGoods('scout supplies', world.rules.scoutSupplies);
+
+  // The first ship, and a Skydock to build it at, must be affordable from home alone.
+  const homeMakes = makeableWith(world.defs, world.home.buildable, new Set(world.home.tiles.map(t => t.node)));
+  const dock = Object.values(world.defs.buildings).find(b => b.kind === 'dock');
+  if (!dock) issues.push('world: no Skydock building is defined');
+  for (const [what, bag] of [
+    ['a ship', world.rules.shipCost],
+    ['scouting', world.rules.scoutSupplies],
+    ['a Skydock', dock?.baseCost ?? {}],
+  ] as const) {
+    for (const good in bag) {
+      if (!homeMakes.has(good)) issues.push(`world: ${what} costs ${good}, which home cannot make`);
+    }
+  }
+  if ((dock?.workforceTier ?? 0) !== 0) issues.push('world: the Skydock must be staffed by the first tier');
+
+  // Across the whole sky: every node a building needs exists, and every need can be made.
+  const nodes = new Set(all.flatMap(i => i.tiles.map(t => t.node)));
+  for (const def of Object.values(world.defs.buildings)) {
+    if (def.requiresNode && !nodes.has(def.requiresNode)) {
+      issues.push(`world: ${def.id} needs ${def.requiresNode}, which no island has`);
+    }
+  }
+  const makeable = makeableWith(world.defs, Object.keys(world.defs.buildings), nodes);
+  for (const tier of world.defs.rules.tiers) {
+    for (const need of tier.needs) {
+      if (!makeable.has(need.good)) issues.push(`world: nothing makes ${need.good}, which ${tier.name} need`);
+    }
+  }
+  for (const island of all) {
+    for (const stage of island.keel.stages) {
+      for (const good in stage) {
+        if (!makeable.has(good)) issues.push(`world: ${island.id}'s Keelstone asks for ${good}, which nothing makes`);
+      }
+    }
+  }
+  for (const m of world.milestones) {
+    if (m.tier >= world.defs.rules.tiers.length) issues.push(`world: milestone ${m.id} is for a tier that does not exist`);
   }
   return issues;
 }
