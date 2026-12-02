@@ -140,7 +140,9 @@ The owner dropped the week-of-play requirement on 2026-12-02 and moved on to M3.
 **Goal:** it looks, sounds and feels finished. The largest milestone, and the one most likely to need outside help.
 
 **Scope**
-- [ ] Art direction and assets for the Unfinished World: tiles, buildings at four levels, blockers, Keelstones, ships. Needs an artist or a bought asset set; everything on screen is still coloured boxes.
+- [x] A first art style, drawn in code: every building has its own shape on its walls (a roofed Roost, a masted Drift Net, a chimneyed Smelter, a hull at the Skydock and so on), levels show as height and pips, blockers are drawn clouds, growth, rock and storm, and the Keelstone is a cut stone. Decided 2026-12-02: this carries the game to its first test with strangers.
+- [ ] Commissioned art: the icon, store screenshots and key art from an illustrator, and possibly the full building set. Only after a test with strangers shows people come back.
+- [x] A pulse where something is built, upgraded or cleared.
 - [x] The sky, with the Heart hanging in it, and islands drawn as slabs of rock with an underside.
 - [ ] Animation, sound, music. Sound and music need audio files and an audio library that is not installed.
 - [x] Vibration on picking up, moving, upgrading and being refused.

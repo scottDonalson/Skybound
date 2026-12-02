@@ -36,7 +36,7 @@ import {
   usePinchGesture,
   useSimultaneousGestures,
 } from 'react-native-gesture-handler';
-import { useDerivedValue, useSharedValue } from 'react-native-reanimated';
+import { useDerivedValue, useSharedValue, withTiming } from 'react-native-reanimated';
 import { scheduleOnRN } from 'react-native-worklets';
 import { NODE_KINDS, keelIndex, landBounds, type Building, type GameDefs, type IslandDef, type Run, type View } from '@skybound/sim';
 import {
@@ -224,6 +224,195 @@ const STATUS_COLOUR: Record<string, string> = {
   paused: '#6C757D',
 };
 
+// ---------------------------------------------------------------------------
+// Art, drawn in code. Every building is a box of walls with something on top
+// that says what it is; height says its level. Everything that stands up is
+// scaled by `rise`, so looking straight down it lies flat.
+// ---------------------------------------------------------------------------
+
+type Layer =
+  | { path: SkPath; color: string; opacity?: number }
+  | { cx: number; cy: number; r: number; color: string; opacity?: number };
+
+function poly(points: [number, number][]): SkPath {
+  const b = Skia.PathBuilder.Make();
+  points.forEach(([x, y], i) => (i === 0 ? b.moveTo(x, y) : b.lineTo(x, y)));
+  b.close();
+  return b.build();
+}
+
+/** An upright post standing at (x, y), `height` tall. */
+function post(x: number, y: number, height: number, width: number, color: string): Layer {
+  return { path: poly([[x - width / 2, y - height], [x + width / 2, y - height], [x + width / 2, y], [x - width / 2, y]]), color };
+}
+
+/** A four-sided roof over a diamond of half-size (w, h) whose corners sit at height `y`. */
+function hipRoof(w: number, h: number, y: number, height: number, light: string, mid: string, dark: string): Layer[] {
+  const apex: [number, number] = [0, y - height];
+  return [
+    { path: poly([[-w, y], [0, y - h], apex]), color: light },
+    { path: poly([[0, y - h], [w, y], apex]), color: light },
+    { path: poly([[-w, y], [0, y + h], apex]), color: dark },
+    { path: poly([[w, y], [0, y + h], apex]), color: mid },
+  ];
+}
+
+/** A small box standing on a point: for chimneys, crates and towers. */
+function smallBox(cx: number, cy: number, w: number, h: number, height: number, top: string, left: string, right: string): Layer[] {
+  return [
+    { path: poly([[cx - w, cy - height], [cx, cy + h - height], [cx, cy + h], [cx - w, cy]]), color: left },
+    { path: poly([[cx + w, cy - height], [cx, cy + h - height], [cx, cy + h], [cx + w, cy]]), color: right },
+    { path: poly([[cx, cy - h - height], [cx + w, cy - height], [cx, cy + h - height], [cx - w, cy - height]]), color: top },
+  ];
+}
+
+const ROOF_BY_TIER = [
+  { light: '#E8A05C', mid: '#C97B3F', dark: '#A8612E' },
+  { light: '#7FA8E8', mid: '#5681C9', dark: '#3F65A8' },
+  { light: '#B79CED', mid: '#8E6FD1', dark: '#6F52B0' },
+];
+
+/** What stands on a building's walls. `y` is the height of the top of the walls. */
+function topper(type: string, tier: number, geo: Geometry, y: number): Layer[] {
+  const r = geo.rise;
+  const h = geo.boxH;
+  const w = BOX_W;
+  switch (type) {
+    case 'dwelling': {
+      const roof = ROOF_BY_TIER[Math.min(tier, ROOF_BY_TIER.length - 1)]!;
+      return hipRoof(w, h, y, 13 * r, roof.light, roof.mid, roof.dark);
+    }
+    case 'driftNet':
+      return [
+        post(0, y, 24 * r, 2.5, '#6B4F2E'),
+        { path: poly([[1, y - 24 * r], [1, y - 5 * r - 1], [15, y - 2 * r + 2]]), color: '#F3EBD3', opacity: 0.92 },
+        { path: poly([[-1, y - 24 * r], [-1, y - 5 * r - 1], [-15, y - 2 * r + 2]]), color: '#E2D8BA', opacity: 0.92 },
+      ];
+    case 'condenser':
+      return [
+        { cx: 0, cy: y - 3 * r, r: 11, color: '#8ED3EE' },
+        { cx: -3, cy: y - 3 * r - 3, r: 4, color: '#DDF4FC', opacity: 0.9 },
+      ];
+    case 'skyGarden':
+      return [
+        { cx: -8, cy: y + 2, r: 6.5, color: '#3E9B4B' },
+        { cx: 7, cy: y + 1, r: 6.5, color: '#4CAF50' },
+        { cx: 0, cy: y - 4 * r - 2, r: 7, color: '#66BB6A' },
+        { cx: -2, cy: y - 4 * r - 3, r: 1.8, color: '#5B4BC4' },
+        { cx: 6, cy: y, r: 1.8, color: '#5B4BC4' },
+        { cx: -8, cy: y + 3, r: 1.8, color: '#5B4BC4' },
+      ];
+    case 'warehouse':
+      return [
+        ...smallBox(-5, y - 1, w * 0.42, h * 0.42, 8 * r, '#D9B88C', '#8A6A48', '#A98560'),
+        ...smallBox(7, y + 3, w * 0.3, h * 0.3, 5 * r, '#E3C79E', '#93714D', '#B38E66'),
+      ];
+    case 'oreCollector':
+      return [
+        { path: poly([[-10, y + 1], [-7, y + 1], [1.5, y - 22 * r], [-1.5, y - 22 * r]]), color: '#4A4A57' },
+        { path: poly([[10, y + 1], [7, y + 1], [-1.5, y - 22 * r], [1.5, y - 22 * r]]), color: '#5E5E6C' },
+        { cx: 0, cy: y + 3, r: 4.5, color: '#7E8FA6' },
+      ];
+    case 'smelter':
+      return [
+        ...smallBox(5, y - 3, w * 0.24, h * 0.24, 18 * r, '#5A3B32', '#3B2620', '#4A3029'),
+        { cx: -6, cy: y + 2, r: 5, color: '#FF8A3D' },
+        { cx: -6, cy: y + 2, r: 2.5, color: '#FFE08A' },
+      ];
+    case 'cottonField':
+      return [
+        { cx: -8, cy: y + 1, r: 5, color: '#FFFFFF' },
+        { cx: 0, cy: y - 3 * r - 1, r: 5.5, color: '#FFF3F8' },
+        { cx: 8, cy: y + 1, r: 5, color: '#FFFFFF' },
+        { cx: 0, cy: y + 5, r: 4.5, color: '#FCE4EE' },
+      ];
+    case 'loom':
+      return [
+        ...hipRoof(w, h, y, 7 * r, '#C9B6F2', '#A48BE0', '#8368C4'),
+        { path: poly([[-9, y + 3], [9, y + 3], [9, y + 7], [-9, y + 7]]), color: '#F4F0FF' },
+      ];
+    case 'workshop':
+      return [
+        { cx: 0, cy: y - 2 * r, r: 9.5, color: '#8D6E1F' },
+        { cx: 0, cy: y - 2 * r, r: 6, color: '#F4D35E' },
+        { cx: 0, cy: y - 2 * r, r: 2.2, color: '#8D6E1F' },
+      ];
+    case 'tradingPost':
+      return [
+        post(-2, y, 26 * r, 2.5, '#2E5E59'),
+        { path: poly([[-1, y - 26 * r], [14, y - 21 * r], [-1, y - 16 * r]]), color: '#FFD166' },
+      ];
+    case 'observatory':
+      return [
+        ...smallBox(0, y - 1, w * 0.32, h * 0.32, 22 * r, '#8FA0E8', '#34408A', '#4755A5'),
+        { cx: 0, cy: y - 22 * r - 2, r: 5, color: '#C9D4FF' },
+      ];
+    case 'dock':
+      return [
+        { path: poly([[-15, y - 2], [15, y - 2], [9, y + 5], [-9, y + 5]]), color: '#7A4A2A' },
+        post(0, y - 2, 20 * r, 2.2, '#5A3A22'),
+        { path: poly([[1, y - 2 - 20 * r], [1, y - 5], [13, y - 5]]), color: '#FFFFFF', opacity: 0.95 },
+      ];
+    case 'shipyard':
+      return [
+        post(-11, y + 2, 16 * r, 2.2, '#2F5570'),
+        post(11, y + 2, 16 * r, 2.2, '#2F5570'),
+        { path: poly([[-12, y - 16 * r], [12, y - 16 * r], [12, y - 16 * r + 2.5], [-12, y - 16 * r + 2.5]]), color: '#2F5570' },
+        { path: poly([[-12, y - 1], [12, y - 1], [7, y + 5], [-7, y + 5]]), color: '#8A5A34' },
+      ];
+    case 'resinTap':
+      return [
+        post(0, y + 2, 12 * r, 3.5, '#6B4423'),
+        { cx: 0, cy: y - 13 * r - 2, r: 10.5, color: '#D98A1E' },
+        { cx: -3, cy: y - 13 * r - 5, r: 4, color: '#F5B94A' },
+      ];
+    case 'lampworks':
+      return [
+        post(0, y + 1, 12 * r, 2.5, '#6B5320'),
+        { cx: 0, cy: y - 12 * r - 3, r: 10, color: '#FFE9A8', opacity: 0.45 },
+        { cx: 0, cy: y - 12 * r - 3, r: 5.5, color: '#FFC93C' },
+      ];
+    case 'grainTerrace':
+      return [
+        { cx: -9, cy: y + 1, r: 3.2, color: '#D4B93A' },
+        { cx: -3, cy: y - 2, r: 3.2, color: '#E3C94A' },
+        { cx: 3, cy: y + 1, r: 3.2, color: '#D4B93A' },
+        { cx: 9, cy: y - 1, r: 3.2, color: '#E3C94A' },
+        { cx: 0, cy: y + 5, r: 3.2, color: '#C9AD2F' },
+      ];
+    case 'bakehouse':
+      return [
+        { cx: -3, cy: y - 2 * r, r: 9.5, color: '#C98B5A' },
+        { cx: -3, cy: y - 2 * r + 2, r: 3.5, color: '#3B2416' },
+        ...smallBox(8, y - 1, w * 0.18, h * 0.18, 13 * r, '#8A5A3A', '#5E3B24', '#74492D'),
+      ];
+    default:
+      return [];
+  }
+}
+
+const toppers = new Map<string, Layer[]>();
+function topperFor(type: string, tier: number, level: number, geo: Geometry, y: number): Layer[] {
+  const key = `${geo.halfH}|${type}|${tier}|${level}`;
+  let made = toppers.get(key);
+  if (!made) toppers.set(key, (made = topper(type, tier, geo, y)));
+  return made;
+}
+
+function Layers({ layers }: { layers: Layer[] }) {
+  return (
+    <>
+      {layers.map((layer, i) =>
+        'path' in layer ? (
+          <Path key={i} path={layer.path} color={layer.color} opacity={layer.opacity ?? 1} />
+        ) : (
+          <Circle key={i} cx={layer.cx} cy={layer.cy} r={layer.r} color={layer.color} opacity={layer.opacity ?? 1} />
+        )
+      )}
+    </>
+  );
+}
+
 const BuildingSprite = React.memo(function BuildingSprite({
   geo,
   type,
@@ -241,26 +430,86 @@ const BuildingSprite = React.memo(function BuildingSprite({
 }) {
   const look = BUILDING_LOOK[type] ?? FALLBACK_BUILDING;
   const box = geo.boxes[Math.min(Math.max(level, 1), geo.boxes.length) - 1]!;
-  const letter = type === 'dwelling' ? DWELLING_TIER_LABEL[tier ?? 0] ?? look.label : look.label;
-  const text = `${letter}${level}${boosted ? '+' : ''}`;
   const paused = status === 'paused';
+  const layers = topperFor(type, tier ?? 0, level, geo, -box.height);
+  // Looking straight down nothing stands up to tell buildings apart, so they keep a letter.
+  const flat = geo.rise < 0.2;
+  const letter = type === 'dwelling' ? DWELLING_TIER_LABEL[tier ?? 0] ?? look.label : look.label;
+  const tallest = layers.reduce((top, layer) => Math.min(top, 'path' in layer ? top : layer.cy - layer.r), -box.height - geo.boxH);
   return (
     <Group opacity={paused ? 0.55 : 1}>
       <Path path={box.left} color={look.colours.left} />
       <Path path={box.right} color={look.colours.right} />
       <Path path={box.top} color={look.colours.top} />
-      {labelFont && (
-        <SkiaText font={labelFont} text={text} x={-labelWidth(text) / 2} y={-box.height + 4} color="#1F2430" />
+      <Layers layers={layers} />
+      {flat && labelFont && (
+        <SkiaText font={labelFont} text={letter} x={-labelWidth(letter) / 2} y={4} color="#1F2430" />
       )}
+      {/* Level: one pip for each, in gold when the layout is giving it a bonus. */}
+      {Array.from({ length: level }, (_, i) => (
+        <Circle
+          key={i}
+          cx={(i - (level - 1) / 2) * 6.5}
+          cy={geo.boxH + 5}
+          r={2.4}
+          color={boosted ? '#FFD166' : '#FFFFFF'}
+        />
+      ))}
       {status && STATUS_COLOUR[status] && (
         <>
-          <Circle cx={0} cy={-box.height - geo.boxH - 6} r={4.5} color="#FFFFFF" />
-          <Circle cx={0} cy={-box.height - geo.boxH - 6} r={3.3} color={STATUS_COLOUR[status]} />
+          <Circle cx={0} cy={tallest - 22 * geo.rise - 7} r={5} color="#FFFFFF" />
+          <Circle cx={0} cy={tallest - 22 * geo.rise - 7} r={3.6} color={STATUS_COLOUR[status]} />
         </>
       )}
     </Group>
   );
 });
+
+/** What a blocker looks like on top of its slab. */
+function blockerArt(blocker: string, geo: Geometry, y: number, top: string, side: string): Layer[] {
+  const r = geo.rise;
+  switch (blocker) {
+    case 'cloudbank':
+    case 'thickCloudbank': {
+      const thick = blocker === 'thickCloudbank';
+      return [
+        { cx: -13, cy: y + 4, r: 11, color: side },
+        { cx: 13, cy: y + 4, r: 10, color: side },
+        { cx: 0, cy: y + 8, r: 12, color: side },
+        { cx: -11, cy: y + 1, r: 11, color: top },
+        { cx: 12, cy: y + 1, r: 10, color: top },
+        { cx: 1, cy: y - 5 * r - 2, r: thick ? 15 : 13, color: top },
+        { cx: 2, cy: y + 5, r: 11, color: top },
+      ];
+    }
+    case 'overgrowth':
+      return [
+        { cx: -12, cy: y + 2, r: 8, color: '#2F6B3A' },
+        { cx: 11, cy: y + 2, r: 8, color: '#3E8A4B' },
+        { cx: 0, cy: y - 6 * r - 1, r: 10, color: '#4E9A55' },
+        { cx: 1, cy: y + 7, r: 7.5, color: '#3E8A4B' },
+        { cx: -4, cy: y - 6 * r - 4, r: 3, color: '#7CC47F' },
+      ];
+    case 'rockfall':
+      return [
+        { path: poly([[-18, y + 4], [-10, y - 9 * r - 2], [-1, y + 1], [-6, y + 9]]), color: '#7A6A5B' },
+        { path: poly([[-2, y + 2], [6, y - 14 * r - 3], [17, y + 1], [9, y + 10]]), color: '#93826F' },
+        { path: poly([[-8, y + 8], [0, y + 2], [7, y + 9], [0, y + 13]]), color: '#6B5D50' },
+      ];
+    case 'stormwall':
+      return [
+        { cx: -12, cy: y + 2, r: 11, color: '#3A2F5E' },
+        { cx: 12, cy: y + 2, r: 10, color: '#3A2F5E' },
+        { cx: 0, cy: y - 7 * r - 2, r: 14, color: '#5B4B8A' },
+        { cx: 1, cy: y + 6, r: 11, color: '#4A3D75' },
+        { path: poly([[1, y - 6 * r - 6], [-5, y + 3], [0, y + 3], [-3, y + 12], [6, y], [1, y]]), color: '#FFE066' },
+      ];
+    default:
+      return [];
+  }
+}
+
+const blockerArts = new Map<string, Layer[]>();
 
 const BlockerSprite = React.memo(function BlockerSprite({
   geo,
@@ -277,25 +526,51 @@ const BlockerSprite = React.memo(function BlockerSprite({
 }) {
   const look = BLOCKER_LOOK[blocker] ?? FALLBACK_BLOCKER;
   const top = -geo.slab.height;
+  const key = `${geo.halfH}|${blocker}`;
+  let art = blockerArts.get(key);
+  if (!art) blockerArts.set(key, (art = blockerArt(blocker, geo, top, look.top, look.side)));
   return (
-    <Group opacity={frontier ? 1 : 0.5}>
+    <Group opacity={frontier ? 1 : 0.55}>
       <Path path={geo.slab.left} color={look.side} />
       <Path path={geo.slab.right} color={look.side} />
       <Path path={geo.slab.top} color={look.top} />
       {/* Straight down there are no sides to tell one slab from the next. */}
       {geo.rise < 0.2 && <Path path={geo.slab.top} color={look.side} style="stroke" strokeWidth={1.5} />}
+      <Layers layers={art} />
       {hintColour && (
         <>
-          <Circle cx={0} cy={top} r={6} color="#1F2430" />
-          <Circle cx={0} cy={top} r={4.5} color={hintColour} />
+          <Circle cx={0} cy={top - 14 * geo.rise} r={6.5} color="#1F2430" />
+          <Circle cx={0} cy={top - 14 * geo.rise} r={4.8} color={hintColour} />
         </>
       )}
       {progress !== null && (
         <>
-          <Rect x={-16} y={top - 22} width={32} height={6} color="#1F2430" />
-          <Rect x={-15} y={top - 21} width={30 * progress} height={4} color="#3DDC84" />
+          <Rect x={-16} y={top - 30 * geo.rise - 8} width={32} height={6} color="#1F2430" />
+          <Rect x={-15} y={top - 30 * geo.rise - 7} width={30 * progress} height={4} color="#3DDC84" />
         </>
       )}
+    </Group>
+  );
+});
+
+/** The Keelstone: a cut stone standing in a ring of bare rock. */
+const KeelSprite = React.memo(function KeelSprite({ geo, dim, rigged }: { geo: Geometry; dim: boolean; rigged: boolean }) {
+  const r = geo.rise;
+  const tip = -34 * r - 8;
+  const waist = -14 * r - 2;
+  const parts = useMemo<Layer[]>(
+    () => [
+      { path: poly([[0, tip], [-10, waist], [0, 9]]), color: KEEL.left },
+      { path: poly([[0, tip], [10, waist], [0, 9]]), color: KEEL.right },
+      { path: poly([[0, tip], [-10, waist], [0, waist + 5], [10, waist]]), color: KEEL.top },
+    ],
+    [tip, waist]
+  );
+  return (
+    <Group opacity={dim ? KEEL.dim : 1}>
+      <Circle cx={0} cy={2} r={15} color="#6E6253" opacity={0.55} />
+      {rigged && <Circle cx={0} cy={waist} r={17} color="#FFF3C4" opacity={0.35} />}
+      <Layers layers={parts} />
     </Group>
   );
 });
@@ -696,7 +971,7 @@ export const IslandMap: React.FC<IslandMapProps> = ({
       if (i === keel) {
         out.push(
           <Group key={`keel`} transform={transform}>
-            <Box box={geo.keelBox} colours={KEEL} opacity={view.keel.reachable ? 1 : KEEL.dim} />
+            <KeelSprite geo={geo} dim={!view.keel.reachable} rigged={run.keelRiggedAt !== null} />
           </Group>
         );
         continue;
@@ -735,7 +1010,40 @@ export const IslandMap: React.FC<IslandMapProps> = ({
       }
     }
     return out;
-  }, [run.tiles, run.buildings, run.crews, view.frontier, view.hints, view.stalled, view.bonuses, view.keel.reachable, grid, keel, dragging, geo, centre, viewport, size, gapCount]);
+  }, [run.tiles, run.buildings, run.crews, run.keelRiggedAt, view.frontier, view.hints, view.stalled, view.bonuses, view.keel.reachable, grid, keel, dragging, geo, centre, viewport, size, gapCount]);
+
+  // A ring spreads from wherever something was just built, upgraded or cleared.
+  const pulse = useSharedValue(1);
+  const [pulseTile, setPulseTile] = useState<number | null>(null);
+  const before = useRef<{ levels: Map<number, number>; blockers: (string | null)[]; island: string } | null>(null);
+  useEffect(() => {
+    const levels = new Map(run.buildings.map(b => [b.id, b.level]));
+    const blockers = run.tiles.map(t => t.blocker);
+    const was = before.current;
+    before.current = { levels, blockers, island: run.islandId + ':' + grid };
+    // Nothing to compare with on first sight of an island, or once joining has moved every tile.
+    if (!was || was.island !== run.islandId + ':' + grid) return;
+    let tile: number | null = null;
+    for (const b of run.buildings) {
+      const old = was.levels.get(b.id);
+      if (old === undefined || old < b.level) tile = b.y * grid + b.x;
+    }
+    if (tile === null) {
+      const cleared = blockers.findIndex((blocker, i) => blocker === null && was.blockers[i] !== null && was.blockers[i] !== undefined);
+      if (cleared >= 0) tile = cleared;
+    }
+    if (tile === null) return;
+    setPulseTile(tile);
+    pulse.value = 0;
+    pulse.value = withTiming(1, { duration: 520 });
+  }, [run.buildings, run.tiles, run.islandId, grid, pulse]);
+  const pulseRadius = useDerivedValue(() => 8 + pulse.value * 34);
+  const pulseOpacity = useDerivedValue(() => (pulse.value >= 1 ? 0 : 0.9 * (1 - pulse.value)));
+  const pulseTransform = useMemo(() => {
+    if (pulseTile === null) return null;
+    const c = centre(pulseTile);
+    return [{ translateX: c.x }, { translateY: c.y }];
+  }, [pulseTile, centre]);
 
   const selectedTransform = useMemo(() => {
     if (selectedTile === null) return null;
@@ -779,6 +1087,12 @@ export const IslandMap: React.FC<IslandMapProps> = ({
             </Group>
 
             {sprites}
+
+            {pulseTransform && (
+              <Group transform={pulseTransform}>
+                <Circle cx={0} cy={0} r={pulseRadius} color="#FFFFFF" style="stroke" strokeWidth={3} opacity={pulseOpacity} />
+              </Group>
+            )}
 
             {dragging && (
               <Group transform={ghostTransform} opacity={0.9}>
