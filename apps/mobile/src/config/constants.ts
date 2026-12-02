@@ -99,3 +99,13 @@ export const TRANSPORTABLE_RESOURCES = [
   'cloth',
   'skyBerries',
 ];
+
+// === V1.0: Isometric Graphics ===
+
+// Isometric tile dimensions (2:1 ratio)
+export const ISO_TILE_WIDTH = 64;
+export const ISO_TILE_HEIGHT = 32;
+export const ISO_TILE_DEPTH = 16;  // Height for 3D effect
+
+// Feature flag for isometric view
+export const USE_ISOMETRIC_VIEW = true;

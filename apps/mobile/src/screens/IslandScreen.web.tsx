@@ -13,9 +13,10 @@ import { colors, buildingColors, levelColors } from '../theme/colors';
 import { fontSizes, spacing, borderRadius } from '../theme/typography';
 import { Position, BuildingType, Building, Resources } from '../types';
 import { BUILDINGS } from '../config/buildings';
-import { CELL_SIZE, CELL_GAP, TICK_INTERVAL_MS, ISLAND_GRID_SIZES, MAX_BUILDING_LEVEL } from '../config/constants';
+import { CELL_SIZE, CELL_GAP, TICK_INTERVAL_MS, ISLAND_GRID_SIZES, MAX_BUILDING_LEVEL, USE_ISOMETRIC_VIEW } from '../config/constants';
 import { ResourceBar } from '../components/resources/ResourceBar';
 import { IslandSelector, AirshipPanel } from '../components/islands';
+import { IsometricViewport } from '../components/isometric';
 import { PrestigePanel } from '../components/prestige';
 import { AchievementPanel, AchievementToast } from '../components/achievements';
 import { WeatherPanel, WeatherToast } from '../components/weather';
@@ -309,6 +310,37 @@ export const IslandScreen: React.FC = () => {
     );
   };
 
+  // Handler for isometric tile press (unified with cell press)
+  const handleIsometricTilePress = (position: Position, building?: Building) => {
+    if (building) {
+      // If we have a selected building, try to merge
+      if (selectedBuilding && selectedBuilding.id !== building.id) {
+        if (
+          selectedBuilding.type === building.type &&
+          selectedBuilding.level === building.level &&
+          selectedBuilding.level < MAX_BUILDING_LEVEL
+        ) {
+          // Merge!
+          mergeBuildings(selectedBuilding.id, building.id);
+          setSelectedBuilding(null);
+          return;
+        }
+      }
+
+      // Select/deselect this building
+      if (selectedBuilding?.id === building.id) {
+        setSelectedBuilding(null);
+      } else {
+        setSelectedBuilding(building);
+      }
+    } else {
+      // Empty cell - open build menu
+      setSelectedBuilding(null);
+      setSelectedPosition(position);
+      setShowBuildMenu(true);
+    }
+  };
+
   const renderGrid = () => {
     const rows = [];
     for (let y = 0; y < gridSize; y++) {
@@ -417,12 +449,24 @@ export const IslandScreen: React.FC = () => {
           </View>
         )}
 
-        {/* Grid */}
-        <View style={styles.gridContainer}>
-          <View style={styles.island}>
-            {renderGrid()}
+        {/* Grid - Isometric or Classic */}
+        {USE_ISOMETRIC_VIEW ? (
+          <View style={styles.isometricContainer}>
+            <IsometricViewport
+              buildings={islandBuildings}
+              gridSize={gridSize}
+              selectedBuildingId={selectedBuilding?.id}
+              canMergeWith={canMergeWith}
+              onTilePress={handleIsometricTilePress}
+            />
           </View>
-        </View>
+        ) : (
+          <View style={styles.gridContainer}>
+            <View style={styles.island}>
+              {renderGrid()}
+            </View>
+          </View>
+        )}
 
         <AirshipPanel />
 
@@ -518,6 +562,11 @@ const styles = StyleSheet.create({
     justifyContent: 'center',
     alignItems: 'center',
     marginVertical: spacing.md,
+  },
+  isometricContainer: {
+    flex: 1,
+    marginVertical: spacing.md,
+    minHeight: 300,
   },
   island: {
     backgroundColor: colors.woodLight,
