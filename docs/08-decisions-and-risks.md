@@ -1,0 +1,54 @@
+# Skybound — Open Decisions and Risks
+
+**Date:** 2026-12-01
+
+The other documents make recommendations wherever a choice was needed. This one lists the choices that belong to the owner and the things most likely to go wrong.
+
+---
+
+## 1. Decisions needed
+
+| # | Decision | Recommendation | Needed by | Detail in |
+|---|---|---|---|---|
+| 1 | Monetization model: A (original promises), B (sell time), or C (full genre model) | B | M4, because it shapes event rewards | `04-events-and-monetization.md` §4 |
+| 2 | Spending guardrails: per-event cap, confirmation thresholds | Adopt a per-event cap | M7 | `04-events-and-monetization.md` §4 |
+| 3 | Backend: TypeScript on a managed platform, or Spring Boot | TypeScript, to share the simulation | M6 | `05-technical-architecture.md` §7 |
+| 4 | Blockers cleared by paying goods, or by mergeable units | Goods and a crew; test in M1 | End of M1 | `02-strategy-and-balance.md` §6 |
+| 5 | Where the art comes from: self-made, commissioned, or an asset pack | Placeholder until M4; commission a small consistent set for M5 | M5 | `06-roadmap.md` |
+| 6 | The game's name | Check the trademark before investing in a store presence | Before M5 | Risk R1 below |
+| 7 | Keep the web build alive | Only while it costs nothing | M0 | `05-technical-architecture.md` §9 |
+| 8 | Launch scope: Era 1 only, or Eras 1 and 2 | Era 1 complete, Era 2 playable | M5 | `01-game-design.md` §8 |
+| 9 | Soft-launch budget | Fix an amount in advance | M8 | `07-launch-and-live-ops.md` §2 |
+
+## 2. Risks
+
+| # | Risk | Likelihood | Impact | Response |
+|---|---|---|---|---|
+| R1 | **The name.** A well-known entertainment company and game publisher trades as Skybound. A game with that name may face a trademark objection or store rejection. | Unknown; needs a proper search | High if it lands after launch | Have the name checked before M5. The original design document lists alternatives. |
+| R2 | The core loop is not fun | Medium | Fatal | M1 exists to find this out before anything expensive is built |
+| R3 | Decisions collapse into one best strategy | Medium | High; it is the central pillar | Bots and pass conditions in `02-strategy-and-balance.md` §5 |
+| R4 | Scope exceeds what one person can build | High | High | Milestone gates; Era 1 only if necessary; no feature outside these documents before launch |
+| R5 | Art quality below what the market expects | High for a solo developer | High for installs | Budget for commissioned art; pick a style that is cheap to produce consistently |
+| R6 | Too few players to fill brackets | Medium at launch | Medium | Smaller brackets, wider time windows; Sprints need no brackets |
+| R7 | Cheating in Expeditions | Certain once there are rewards | Medium | Server replay verification from the first competitive event |
+| R8 | Cost to acquire a player exceeds what a player earns | High; it is the norm | Decides whether this is a business | Measure in soft launch with a fixed budget; accept the hobby outcome if so |
+| R9 | Monetization damages goodwill or breaks a regional rule | Low under option B | High | Option B; the compliance checklist; guardrails |
+| R10 | Live operations burn out a solo developer | Medium | High | Data-driven events, a fixed weekly routine, a calendar that repeats |
+| R11 | Phone performance of the map | Low after the Skia move | Medium | Performance budget tested in M0 |
+| R12 | Client and server simulations disagree | Medium | High for events | Determinism rules and the replay test |
+| R13 | Platform policy changes (purchases, ads, tracking) | Certain over time | Medium | Use maintained services for purchases and ads; re-check before each submission |
+| R14 | Losing interest again, as happened after March 2026 | Real; it happened once | Fatal | Keep M1 small; play the game on the phone every day once it runs |
+
+## 3. Assumptions these documents rely on
+
+- The author is the only developer, with some budget for art and a small soft-launch test.
+- The author's taste (Gold and Goblins, Anno 1800, Civilization) is shared by enough players to matter. This is untested until M8.
+- No existing players or saves need to be preserved.
+- English only at launch.
+
+## 4. What has not been done
+
+- No market research: no competitor teardown, no install or revenue estimates.
+- No legal review of the name, the monetization model or store compliance.
+- No playtest of any rule in these documents. Every number is a starting value.
+- No cost estimate for art, servers or acquisition.

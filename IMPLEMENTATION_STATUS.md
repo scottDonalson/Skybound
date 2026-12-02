@@ -180,26 +180,15 @@ apps/mobile/src/
 
 ---
 
-## Next Steps (Future Versions)
+## Next Steps
 
-### V1.1 - Isometric Polish (Planned)
-- [ ] Production animations on buildings (smoke, particles)
-- [ ] Decorative trees/rocks placed randomly on terrain edges
-- [ ] Water wave animation (CSS or SVG animate)
-- [ ] Building placement animation
-- [ ] Selection pulse animation on sprites
-- [ ] Level-up merge animation
+The plan that used to be here (V1.1 isometric polish, V1.2 portraits, V2.0 dynasty) was dropped on 2026-12-01 when the design was reworked.
 
-### V1.2 - Character Portraits (Planned)
-- [ ] Skychief portrait in header
-- [ ] Character trait icons
-- [ ] Dynasty panel
+- What the game is now: [`docs/01-game-design.md`](docs/01-game-design.md)
+- What gets built next: [`docs/06-roadmap.md`](docs/06-roadmap.md), starting at M0
+- What happens to each system listed above: [`docs/05-technical-architecture.md`](docs/05-technical-architecture.md), section 9
 
-### V2.0 - Full Dynasty System (Planned)
-- [ ] Full council (5 roles)
-- [ ] Aging and succession
-- [ ] Character relationships
-- [ ] Marriage system
+Since this file was written: type errors were fixed, the unused `DraggableBuilding` component was removed, and the weather-stats, offline-cap and unreachable-achievement bugs were fixed (commits `4920b59`, `1bd2702`).
 
 ---
 

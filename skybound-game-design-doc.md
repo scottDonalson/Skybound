@@ -1,5 +1,7 @@
 # Skybound: Game Design Document
 
+> **Superseded on 2026-12-01.** The current design is in [`docs/01-game-design.md`](docs/01-game-design.md). This file is the original concept, kept for history.
+
 **Version:** 0.1 (Concept Phase)  
 **Last Updated:** January 2025  
 **Author:** Scott (with Claude brainstorming)
