@@ -10,6 +10,7 @@ export const CONTENT_VERSION = 4;
 
 export { defs } from './defs';
 export { world } from './world';
+export { getSprint, sprints } from './sprints';
 export { islandFromMaps, type IslandSource } from './islandMap';
 export { validateDefs, validateIsland, validateWorld } from './validate';
 

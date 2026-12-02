@@ -124,9 +124,14 @@ The owner dropped the week-of-play requirement on 2026-12-02 and moved on to M3.
 **Goal:** prove timed runs before building a server for them.
 
 **Scope**
-- A self-contained event island beside the world. The island rules already run on their own, which is what the M1 bots use.
-- Sprint: 24 hours, a milestone track, device clock.
-- Three templates defined as data.
+- [x] A self-contained Sprint island beside the world, played with the ordinary island rules.
+- [x] Sprint: 24 hours on the device's clock, a ship that takes deliveries for score, and a track of eight rewards paid into the world as Renown and basic goods.
+- [x] Three templates defined as data in `packages/content/src/sprints.ts`: Gale Season, Iron Rush, Loom Fair. They come round in order.
+- [x] A Sprint bot (`npm run balance:sprint`) that plays each for the full day, used to set each track.
+- [ ] Nothing here has been seen on a phone.
+- [ ] Track lengths are rough. The bot plays Iron Rush and Loom Fair; it cannot play Gale Season (it never builds a surplus of Berries), so that track is a guess.
+- [ ] A Sprint can be started whenever none is running. There is no schedule yet ("one or two a week").
+- [ ] The device clock can be changed by the player. That is acceptable for solo play and is what the server is for in M6.
 
 **Exit test:** the owner plays three Sprints and the last hour of each feels tense. A new template can be added by editing data only.
 

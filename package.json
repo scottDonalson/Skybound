@@ -14,6 +14,7 @@
     "typecheck": "npm run typecheck --workspaces --if-present",
     "balance": "npm run start --workspace @skybound/balance",
     "balance:world": "npm run world --workspace @skybound/balance --",
+    "balance:sprint": "npm run sprint --workspace @skybound/balance",
     "check": "npm run typecheck && npm test"
   },
   "devDependencies": {

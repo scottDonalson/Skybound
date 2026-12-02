@@ -7,8 +7,16 @@
 import AsyncStorage from '@react-native-async-storage/async-storage';
 import { create } from 'zustand';
 import { persist, type PersistStorage, type StorageValue } from 'zustand/middleware';
-import { world as worldDef } from '@skybound/content';
+import { sprints, world as worldDef } from '@skybound/content';
 import {
+  advanceSprint,
+  applySprintAction,
+  createSprint,
+  type Sprint,
+  type SprintAction,
+  type SprintError,
+  type SprintStep,
+  type SprintTemplate,
   advanceWorld,
   applyWorldAction,
   createWorld,
@@ -62,6 +70,32 @@ interface Saved {
   viewing: string;
   /** Whether the first-time guide is shown. */
   guide: boolean;
+  /** The Sprint in progress or just finished, if any, and how many have been played. */
+  sprint: SprintSave | null;
+  sprintsPlayed: number;
+}
+
+/**
+ * A Sprint runs on the device's clock: it ends 24 hours after it starts,
+ * whether or not the game was open. Its island only works unattended for as
+ * long as any island does, so time away past that is lost, as it is at home.
+ */
+export interface SprintSave {
+  sprint: Sprint;
+  startedWall: number;
+  endsWall: number;
+  /** Wall-clock time, in ms, the Sprint's island has been advanced up to. */
+  simulatedTo: number;
+  over: boolean;
+}
+
+/** The Sprint that would start next. They come round in order. */
+export function nextSprint(played: number): SprintTemplate {
+  return sprints[played % sprints.length]!;
+}
+
+export function sprintTemplate(save: SprintSave): SprintTemplate {
+  return sprints.find(s => s.id === save.sprint.templateId) ?? sprints[0]!;
 }
 
 interface GameState extends Saved {
@@ -80,6 +114,13 @@ interface GameState extends Saved {
   dismissSummary: () => void;
   restart: (now: number) => void;
   setGuide: (on: boolean) => void;
+  /** Which is on screen: the world or the Sprint. Not saved. */
+  screen: 'world' | 'sprint';
+  setScreen: (screen: 'world' | 'sprint') => void;
+  startSprint: (now: number) => void;
+  sprintAct: (action: SprintAction) => SprintError | 'sprint-over' | null;
+  /** Take every reward reached and put the finished Sprint away. */
+  closeSprint: () => void;
   /** Testing aid: jump forward as if the app had been closed. */
   debugSkip: (seconds: number) => void;
   /** Testing aid: fill the storage of the island on screen. */
@@ -181,7 +222,35 @@ function stillViewing(world: World, viewing: string): string {
   return world.islands[viewing] ? viewing : worldDef.home.id;
 }
 
-const fresh: Saved = { world: null, lastWall: 0, viewing: worldDef.home.id, guide: true };
+const fresh: Saved = { world: null, lastWall: 0, viewing: worldDef.home.id, guide: true, sprint: null, sprintsPlayed: 0 };
+
+/** Bring a Sprint's island up to `now`, or to the end of the Sprint if that came first. */
+function runSprint(save: SprintSave | null, now: number, foreground: boolean, cap: number): SprintSave | null {
+  if (!save || save.over) return save;
+  const until = Math.min(now, save.endsWall);
+  const seconds = Math.min(cap, Math.floor((until - save.simulatedTo) / 1000));
+  const over = now >= save.endsWall;
+  if (seconds < 1) return over ? { ...save, over: true } : save;
+  return {
+    ...save,
+    sprint: advanceSprint(worldDef.defs, sprintTemplate(save), save.sprint, seconds, foreground),
+    // Time away past the cap is lost, not owed.
+    simulatedTo: foreground ? save.simulatedTo + seconds * 1000 : until,
+    over,
+  };
+}
+
+/** Pay a track step into the world: Renown, and goods landed at home. */
+function payInto(world: World, step: SprintStep): World {
+  const home = world.islands[worldDef.home.id];
+  const goods: Record<string, number> = { ...(home?.goods ?? {}) };
+  for (const good in step.goods ?? {}) goods[good] = (goods[good] ?? 0) + (step.goods?.[good] ?? 0);
+  return {
+    ...world,
+    renown: (world.renown ?? 0) + (step.renown ?? 0),
+    islands: home ? { ...world.islands, [worldDef.home.id]: { ...home, goods } } : world.islands,
+  };
+}
 
 export const useGame = create<GameState>()(
   persist(
@@ -223,8 +292,15 @@ export const useGame = create<GameState>()(
         }
         const seconds = Math.floor((now - lastWall) / 1000);
         if (seconds < 1) return;
-        const after = advanceWorld(worldDef, world, seconds, { viewing });
-        set({ world: after, lastWall: lastWall + seconds * 1000, viewing: stillViewing(after, viewing) });
+        // Only what is on screen counts as watched: an island of the world, or the Sprint.
+        const onSprint = get().screen === 'sprint';
+        const after = advanceWorld(worldDef, world, seconds, onSprint ? {} : { viewing });
+        set({
+          world: after,
+          lastWall: lastWall + seconds * 1000,
+          viewing: stillViewing(after, viewing),
+          sprint: runSprint(get().sprint, lastWall + seconds * 1000, onSprint, seconds),
+        });
       },
 
       resume: now => {
@@ -242,6 +318,7 @@ export const useGame = create<GameState>()(
           world: after,
           lastWall: now,
           viewing: stillViewing(after, get().viewing),
+          sprint: runSprint(get().sprint, now, false, cap),
           summary: seconds >= SUMMARY_AFTER_SECONDS ? summarise(world, after, seconds, away > cap) : get().summary,
         });
       },
@@ -249,6 +326,50 @@ export const useGame = create<GameState>()(
       dismissSummary: () => set({ summary: null }),
 
       setGuide: on => set({ guide: on }),
+
+      screen: 'world',
+      setScreen: screen => set({ screen: screen === 'sprint' && !get().sprint ? 'world' : screen }),
+
+      startSprint: now => {
+        const { sprint, sprintsPlayed } = get();
+        if (sprint) return;
+        const template = nextSprint(sprintsPlayed);
+        set({
+          sprint: {
+            sprint: createSprint(worldDef.defs, template, newSeed(now)),
+            startedWall: now,
+            endsWall: now + template.durationSeconds * 1000,
+            simulatedTo: now,
+            over: false,
+          },
+          screen: 'sprint',
+        });
+      },
+
+      sprintAct: action => {
+        const { sprint: save, world } = get();
+        if (!save) return 'sprint-over';
+        // Once the clock has run out the score stands: only rewards can still be taken.
+        if (save.over && action.type !== 'claim') return 'sprint-over';
+        const result = applySprintAction(worldDef.defs, sprintTemplate(save), save.sprint, action);
+        if (!result.ok) return result.error;
+        set({
+          sprint: { ...save, sprint: result.sprint },
+          world: result.reward && world ? payInto(world, result.reward) : world,
+        });
+        return null;
+      },
+
+      closeSprint: () => {
+        const { sprint: save, sprintsPlayed } = get();
+        if (!save) return;
+        let { world } = get();
+        const template = sprintTemplate(save);
+        template.track.forEach((step, index) => {
+          if (world && save.sprint.score >= step.score && !save.sprint.claimed.includes(index)) world = payInto(world, step);
+        });
+        set({ world, sprint: null, sprintsPlayed: sprintsPlayed + 1, screen: 'world' });
+      },
 
       debugFill: () => {
         const { world, viewing } = get();
@@ -278,20 +399,41 @@ export const useGame = create<GameState>()(
       },
 
       restart: now =>
-        set({ world: createWorld(worldDef, newSeed(now)), lastWall: now, viewing: worldDef.home.id, summary: null }),
+        set({
+          world: createWorld(worldDef, newSeed(now)),
+          lastWall: now,
+          viewing: worldDef.home.id,
+          summary: null,
+          sprint: null,
+          sprintsPlayed: 0,
+          screen: 'world',
+        }),
 
       debugSkip: seconds => {
         const { world } = get();
         if (!world) return;
         const after = advanceWorld(worldDef, world, seconds);
-        set({ world: after, viewing: stillViewing(after, get().viewing), summary: summarise(world, after, seconds, false) });
+        // Skipping moves the Sprint's island on too, without moving its deadline: a way to try the late game.
+        const save = get().sprint;
+        const skipped =
+          save && !save.over
+            ? { ...save, sprint: advanceSprint(worldDef.defs, sprintTemplate(save), save.sprint, seconds, false) }
+            : save;
+        set({ world: after, viewing: stillViewing(after, get().viewing), sprint: skipped, summary: summarise(world, after, seconds, false) });
       },
     }),
     {
       name: SAVE_KEY,
       version: SAVE_VERSION,
       storage,
-      partialize: state => ({ world: state.world, lastWall: state.lastWall, viewing: state.viewing, guide: state.guide }),
+      partialize: state => ({
+        world: state.world,
+        lastWall: state.lastWall,
+        viewing: state.viewing,
+        guide: state.guide,
+        sprint: state.sprint,
+        sprintsPlayed: state.sprintsPlayed,
+      }),
       // Older saves start over, except the one version that only differs in names.
       migrate: (saved, version) => {
         if (version !== 3) return { ...fresh };

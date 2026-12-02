@@ -6,6 +6,7 @@
   "scripts": {
     "start": "tsx src/index.ts",
     "world": "tsx src/world.ts",
+    "sprint": "tsx src/sprint.ts",
     "typecheck": "tsc --noEmit"
   },
   "dependencies": {

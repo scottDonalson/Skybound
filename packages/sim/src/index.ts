@@ -46,6 +46,20 @@ export {
   workforceSupply,
   workforceTier,
 } from './rules';
+export {
+  advanceSprint,
+  applySprintAction,
+  createSprint,
+  deriveSprint,
+  sprintCtx,
+  sprintDefs,
+  type Sprint,
+  type SprintAction,
+  type SprintError,
+  type SprintStep,
+  type SprintTemplate,
+  type SprintView,
+} from './sprint';
 export { endlessId, endlessSky, parseEndless, type EndlessDef } from './endless';
 export {
   SIDES,

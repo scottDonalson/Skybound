@@ -19,6 +19,15 @@ The author's own spending in this genre happens in competitive events. Events al
 
 Sprints ship first because they need no server.
 
+### Sprint rules, as built
+
+- A fresh island and 24 hours on the device's clock, starting when the player chooses. The world carries on alongside.
+- A **twist** changes the rules for that island (Gale Season: Drift Nets ×2).
+- A **ship** moored at the island takes deliveries without limit. Each template says which goods it takes and what each scores. What is loaded is gone, so every delivery is weighed against building with it.
+- A **track** of eight score thresholds pays Renown and basic goods into the world. Never metal or anything else home cannot make.
+- When the clock runs out the score stands; rewards reached can still be collected.
+- Templates are data. They come round in order.
+
 ## 3. Expedition rules
 
 ### Structure

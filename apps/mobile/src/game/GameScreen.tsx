@@ -22,9 +22,10 @@ import { buildingAt, ctxOf, deriveWorld, islandName as nameOfIsland, type Action
 import { IslandMap } from './IslandMap';
 import { Hud, Panel } from './Panels';
 import { PeopleSheet } from './PeopleSheet';
+import { SprintScreen } from './SprintScreen';
 import { WorldSheet } from './WorldSheet';
 import { suggest } from './guide';
-import { flushSave, useGame, worldDef } from './gameStore';
+import { flushSave, nextSprint, sprintTemplate, useGame, worldDef } from './gameStore';
 import { ERROR_TEXT, GOOD_ICON, formatDuration, formatGoods } from './look';
 
 function useSaveLoaded(): boolean {
@@ -47,6 +48,11 @@ export const GameScreen: React.FC = () => {
   const viewing = useGame(s => s.viewing);
   const summary = useGame(s => s.summary);
   const guideOn = useGame(s => s.guide);
+  const sprintSave = useGame(s => s.sprint);
+  const screen = useGame(s => s.screen);
+  const sprintsPlayed = useGame(s => s.sprintsPlayed);
+  const lastWall = useGame(s => s.lastWall);
+  const [sprintOpen, setSprintOpen] = useState(false);
 
   const [selected, setSelected] = useState<number | null>(null);
   const [toast, setToast] = useState<string | null>(null);
@@ -187,7 +193,13 @@ export const GameScreen: React.FC = () => {
     );
   }
 
+  if (screen === 'sprint' && sprintSave) {
+    return <SprintScreen save={sprintSave} template={sprintTemplate(sprintSave)} now={lastWall} />;
+  }
+
   const held = Object.keys(world.islands);
+  const upcoming = nextSprint(sprintsPlayed);
+  const sprintLeft = sprintSave ? Math.max(0, Math.floor((sprintSave.endsWall - lastWall) / 1000)) : 0;
   const busyShips = world.ships.filter(s => s.task.kind !== 'idle').length;
 
   return (
@@ -214,6 +226,14 @@ export const GameScreen: React.FC = () => {
             </TouchableOpacity>
           ))}
         </ScrollView>
+        <TouchableOpacity
+          style={styles.sprintButton}
+          onPress={() => (sprintSave ? useGame.getState().setScreen('sprint') : setSprintOpen(true))}
+        >
+          <Text style={styles.sprintButtonText}>
+            ⏱ {sprintSave ? (sprintSave.over || sprintLeft <= 0 ? 'Done •' : formatDuration(sprintLeft)) : 'Sprint'}
+          </Text>
+        </TouchableOpacity>
         <TouchableOpacity style={styles.peopleButton} onPress={() => setPeopleOpen(true)}>
           <Text style={styles.peopleButtonText}>
             👥 {worldView.people.reduce((sum, p) => sum + p.count, 0)}
@@ -302,6 +322,36 @@ export const GameScreen: React.FC = () => {
         viewing={viewing}
         act={actWorld}
       />
+
+      {/* Start a Sprint */}
+      <Modal visible={sprintOpen} transparent animationType="fade" onRequestClose={() => setSprintOpen(false)}>
+        <View style={styles.scrim}>
+          <View style={styles.card}>
+            <Text style={styles.cardTitle}>⏱ Sprint: {upcoming.name}</Text>
+            <Text style={styles.cardBody}>
+              A fresh island and {formatDuration(upcoming.durationSeconds)} on the clock, starting when you say. Build it
+              up and load the ship: what you load scores, and is gone. The score pays rewards into your world.
+            </Text>
+            <Text style={styles.cardLine}>{upcoming.twist}</Text>
+            <Text style={styles.cardNote}>
+              The clock keeps running while the game is closed, and your world carries on as usual alongside it.
+            </Text>
+            <TouchableOpacity
+              style={styles.cardButton}
+              onPress={() => {
+                setSprintOpen(false);
+                setSelected(null);
+                useGame.getState().startSprint(Date.now());
+              }}
+            >
+              <Text style={styles.cardButtonText}>Start the clock</Text>
+            </TouchableOpacity>
+            <TouchableOpacity style={[styles.cardButton, styles.cardButtonQuiet]} onPress={() => setSprintOpen(false)}>
+              <Text style={styles.cardButtonText}>Not now</Text>
+            </TouchableOpacity>
+          </View>
+        </View>
+      </Modal>
 
       {/* Welcome back */}
       <Modal visible={summary !== null} transparent animationType="fade">
@@ -434,6 +484,8 @@ const styles = StyleSheet.create({
   tabText: { color: '#FFFFFF', fontSize: 13, fontWeight: '600' },
   worldButton: { paddingHorizontal: 12, paddingVertical: 7, borderRadius: 8, backgroundColor: '#FFD166', marginLeft: 4 },
   worldButtonText: { color: '#1F2430', fontSize: 13, fontWeight: '800' },
+  sprintButton: { paddingHorizontal: 10, paddingVertical: 7, borderRadius: 8, backgroundColor: '#B79CED', marginLeft: 4 },
+  sprintButtonText: { color: '#1F2430', fontSize: 13, fontWeight: '800' },
   peopleButton: { paddingHorizontal: 12, paddingVertical: 7, borderRadius: 8, backgroundColor: '#7BE0A1', marginLeft: 4 },
   peopleButtonText: { color: '#1F2430', fontSize: 13, fontWeight: '800' },
   map: { flex: 1 },
