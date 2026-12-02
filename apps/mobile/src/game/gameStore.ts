@@ -70,6 +70,10 @@ interface Saved {
   viewing: string;
   /** Whether the first-time guide is shown. */
   guide: boolean;
+  /** Whether the phone buzzes on picking up, dropping and upgrading. */
+  haptics: boolean;
+  /** Whether the map is looked at straight down. Remembered between sessions. */
+  topDown: boolean;
   /** The Sprint in progress or just finished, if any, and how many have been played. */
   sprint: SprintSave | null;
   sprintsPlayed: number;
@@ -125,6 +129,8 @@ interface GameState extends Saved {
   dismissSummary: () => void;
   restart: (now: number) => void;
   setGuide: (on: boolean) => void;
+  setHaptics: (on: boolean) => void;
+  setTopDown: (on: boolean) => void;
   /** Which is on screen: the world or the Sprint. Not saved. */
   screen: 'world' | 'sprint';
   setScreen: (screen: 'world' | 'sprint') => void;
@@ -240,6 +246,8 @@ const fresh: Saved = {
   lastWall: 0,
   viewing: worldDef.home.id,
   guide: true,
+  haptics: true,
+  topDown: false,
   sprint: null,
   sprintsPlayed: 0,
   sprintReadyAt: 0,
@@ -350,6 +358,8 @@ export const useGame = create<GameState>()(
       dismissSummary: () => set({ summary: null }),
 
       setGuide: on => set({ guide: on }),
+      setHaptics: on => set({ haptics: on }),
+      setTopDown: on => set({ topDown: on }),
 
       screen: 'world',
       setScreen: screen => set({ screen: screen === 'sprint' && !get().sprint ? 'world' : screen }),
@@ -465,6 +475,8 @@ export const useGame = create<GameState>()(
         lastWall: state.lastWall,
         viewing: state.viewing,
         guide: state.guide,
+        haptics: state.haptics,
+        topDown: state.topDown,
         sprint: state.sprint,
         sprintsPlayed: state.sprintsPlayed,
         sprintReadyAt: state.sprintReadyAt,

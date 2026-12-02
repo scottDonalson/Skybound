@@ -21,7 +21,7 @@ export function SprintScreen({ save, template, now }: { save: SprintSave; templa
   const view = useMemo(() => deriveSprint(defs, template, save.sprint), [defs, template, save.sprint]);
   const run = save.sprint.run;
   const [selected, setSelected] = useState<number | null>(null);
-  const [topDown, setTopDown] = useState(false);
+  const topDown = useGame(s => s.topDown) ?? false;
   const [note, setNote] = useState<string | null>(null);
   const shipTile = keelIndex(template.island);
   const left = Math.max(0, Math.floor((save.endsWall - Math.max(now, save.latestWall ?? 0)) / 1000));
@@ -96,7 +96,7 @@ export function SprintScreen({ save, template, now }: { save: SprintSave; templa
           onTapTile={tile => setSelected(previous => (previous === tile ? null : tile))}
           onDrop={onDrop}
         />
-        <TouchableOpacity style={styles.tilt} onPress={() => setTopDown(v => !v)}>
+        <TouchableOpacity style={styles.tilt} onPress={() => useGame.getState().setTopDown(!topDown)}>
           <Text style={styles.tiltText}>{topDown ? '◆ Angled view' : '◼ Top-down view'}</Text>
         </TouchableOpacity>
         {view.island.crate.ready && !over ? (

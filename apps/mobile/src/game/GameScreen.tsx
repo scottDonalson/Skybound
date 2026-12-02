@@ -17,6 +17,7 @@ import {
   TouchableOpacity,
   View,
 } from 'react-native';
+import * as Haptics from 'expo-haptics';
 import { GestureHandlerRootView } from 'react-native-gesture-handler';
 import { buildingAt, ctxOf, deriveWorld, islandName as nameOfIsland, type Action, type WorldAction } from '@skybound/sim';
 import { IslandMap } from './IslandMap';
@@ -60,7 +61,8 @@ export const GameScreen: React.FC = () => {
   const [menuOpen, setMenuOpen] = useState(false);
   const [worldOpen, setWorldOpen] = useState(false);
   const [peopleOpen, setPeopleOpen] = useState(false);
-  const [topDown, setTopDown] = useState(false);
+  const topDown = useGame(s => s.topDown) ?? false;
+  const hapticsOn = useGame(s => s.haptics) ?? true;
   const toastTimer = useRef<ReturnType<typeof setTimeout> | null>(null);
 
   // Start, keep time while open, and catch up after being away. Nothing runs
@@ -178,9 +180,19 @@ export const GameScreen: React.FC = () => {
         ? act({ type: 'merge', sourceId: buildingId, targetId: target.id })
         : act({ type: 'move', id: buildingId, x, y });
       if (!error) setSelected(y * current.gridSize + x);
+      // An upgrade lands with a thump, a move with a tick, a refusal with a buzz.
+      if (state.haptics ?? true) {
+        if (error) Haptics.notificationAsync(Haptics.NotificationFeedbackType.Warning).catch(() => {});
+        else if (target) Haptics.notificationAsync(Haptics.NotificationFeedbackType.Success).catch(() => {});
+        else Haptics.selectionAsync().catch(() => {});
+      }
     },
     [act]
   );
+
+  const onPickUp = useCallback(() => {
+    if (useGame.getState().haptics ?? true) Haptics.selectionAsync().catch(() => {});
+  }, []);
 
   const onTapTile = useCallback((tile: number) => {
     setSelected(previous => (previous === tile ? null : tile));
@@ -273,6 +285,7 @@ export const GameScreen: React.FC = () => {
           view={view}
           selectedTile={selected}
           topDown={topDown}
+          onPickUp={onPickUp}
           onTapTile={onTapTile}
           onDrop={onDrop}
         />
@@ -292,7 +305,7 @@ export const GameScreen: React.FC = () => {
             <Text style={styles.crateText}>🎈 Crate</Text>
           </TouchableOpacity>
         ) : null}
-        <TouchableOpacity style={styles.tilt} onPress={() => setTopDown(v => !v)}>
+        <TouchableOpacity style={styles.tilt} onPress={() => useGame.getState().setTopDown(!topDown)}>
           <Text style={styles.tiltText}>{topDown ? '◆ Angled view' : '◼ Top-down view'}</Text>
         </TouchableOpacity>
         {toast ? (
@@ -427,9 +440,19 @@ export const GameScreen: React.FC = () => {
       {/* Menu: playtest tools */}
       <Modal visible={menuOpen} transparent animationType="fade" onRequestClose={() => setMenuOpen(false)}>
         <View style={styles.scrim}>
-          <View style={styles.card}>
-            <Text style={styles.cardTitle}>Playtest menu</Text>
-            <Text style={styles.cardNote}>World time so far: {formatDuration(world.time)}.</Text>
+          <ScrollView style={styles.card} contentContainerStyle={styles.cardScroll}>
+            <Text style={styles.cardTitle}>Settings</Text>
+            {[
+              { label: 'Guide', on: guideOn, set: () => useGame.getState().setGuide(!guideOn) },
+              { label: 'Vibration', on: hapticsOn, set: () => useGame.getState().setHaptics(!hapticsOn) },
+              { label: 'Look straight down at the map', on: topDown, set: () => useGame.getState().setTopDown(!topDown) },
+            ].map(option => (
+              <TouchableOpacity key={option.label} style={styles.setting} onPress={option.set}>
+                <Text style={styles.cardLine}>{option.label}</Text>
+                <Text style={[styles.switch, option.on && styles.switchOn]}>{option.on ? 'On' : 'Off'}</Text>
+              </TouchableOpacity>
+            ))}
+            <Text style={styles.cardNote}>Playtest tools. World time so far: {formatDuration(world.time)}.</Text>
             {[
               { label: 'Skip 10 minutes (as if away)', seconds: 600 },
               { label: 'Skip 1 hour (as if away)', seconds: 3600 },
@@ -451,7 +474,6 @@ export const GameScreen: React.FC = () => {
               { label: 'Rig this island’s Keelstone', run: () => useGame.getState().debugRig() },
               ...(world.sailing ? [{ label: 'Bring the sailing island in now', run: () => useGame.getState().debugLandfall() }] : []),
               ...(sprintWait > 0 ? [{ label: 'Open the next Sprint now', run: () => useGame.getState().debugSprintReady() }] : []),
-              { label: guideOn ? 'Hide the guide' : 'Show the guide', run: () => useGame.getState().setGuide(!guideOn) },
             ].map(option => (
               <TouchableOpacity
                 key={option.label}
@@ -477,7 +499,7 @@ export const GameScreen: React.FC = () => {
             <TouchableOpacity style={styles.cardButton} onPress={() => setMenuOpen(false)}>
               <Text style={styles.cardButtonText}>Close</Text>
             </TouchableOpacity>
-          </View>
+          </ScrollView>
         </View>
       </Modal>
     </GestureHandlerRootView>
@@ -543,7 +565,8 @@ const styles = StyleSheet.create({
   },
   tiltText: { color: '#FFFFFF', fontWeight: '700', fontSize: 13 },
   scrim: { flex: 1, backgroundColor: 'rgba(0,0,0,0.55)', alignItems: 'center', justifyContent: 'center', padding: 24 },
-  card: { backgroundColor: '#1D2D40', borderRadius: 14, padding: 18, width: '100%', maxWidth: 380 },
+  card: { backgroundColor: '#1D2D40', borderRadius: 14, padding: 18, width: '100%', maxWidth: 380, flexGrow: 0 },
+  cardScroll: { paddingBottom: 18 },
   cardTitle: { color: '#FFFFFF', fontSize: 20, fontWeight: '700', marginBottom: 6 },
   cardBody: { color: '#E6EEF5', fontSize: 14, marginBottom: 8 },
   cardLine: { color: '#FFFFFF', fontSize: 15, marginTop: 2 },
@@ -551,6 +574,9 @@ const styles = StyleSheet.create({
   cardButton: { backgroundColor: '#3A86FF', borderRadius: 10, paddingVertical: 11, alignItems: 'center', marginTop: 12 },
   cardButtonQuiet: { backgroundColor: '#3B4B5E' },
   cardButtonDanger: { backgroundColor: '#B23A48' },
+  setting: { flexDirection: 'row', justifyContent: 'space-between', alignItems: 'center', paddingVertical: 8 },
+  switch: { color: '#9FB2C6', fontWeight: '700', fontSize: 14, minWidth: 34, textAlign: 'right' },
+  switchOn: { color: '#7BE0A1' },
   cardButtonText: { color: '#FFFFFF', fontWeight: '700', fontSize: 15 },
 });
 

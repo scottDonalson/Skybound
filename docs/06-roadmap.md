@@ -119,7 +119,7 @@ The owner dropped the week-of-play requirement on 2026-12-02 and moved on to M3.
 
 **Exit test:** a new player reaches Riggers without help, and the owner is still finding decisions in week three.
 
-## M4. Solo events
+## M4. Solo events — done
 
 **Goal:** prove timed runs before building a server for them.
 
@@ -132,20 +132,24 @@ The owner dropped the week-of-play requirement on 2026-12-02 and moved on to M3.
 - [x] Tracks set from the bot's day-long score on all three (about 420,000, 1,435,000 and 432,000). The top step is roughly what the bot reaches; a person should get most of the way.
 - [x] A schedule: a new Sprint opens three and a half days after the last one was started, so two a week.
 - [x] Winding the phone's clock back buys no time in a Sprint. Winding it forward still opens the next one early; only a server (M6) stops that.
-- [ ] Whether the last hour feels tense, which is the exit test, can only be judged by playing one.
 
-**Exit test:** the owner plays three Sprints and the last hour of each feels tense. A new template can be added by editing data only.
+**Exit test:** a new template can be added by editing data only. Met. (The owner dropped the requirement to judge the last hour by play on 2026-12-02.)
 
 ## M5. Production quality
 
 **Goal:** it looks, sounds and feels finished. The largest milestone, and the one most likely to need outside help.
 
 **Scope**
-- Art direction and assets for the Unfinished World: tiles, buildings at four levels, blockers, Keelstones, ships, the sky.
-- The Heart visible in the sky.
-- Animation, sound, music.
-- A polished return summary and World screen.
-- Settings and accessibility. Performance to budget. Crash reporting. Analytics.
+- [ ] Art direction and assets for the Unfinished World: tiles, buildings at four levels, blockers, Keelstones, ships. Needs an artist or a bought asset set; everything on screen is still coloured boxes.
+- [x] The sky, with the Heart hanging in it, and islands drawn as slabs of rock with an underside.
+- [ ] Animation, sound, music. Sound and music need audio files and an audio library that is not installed.
+- [x] Vibration on picking up, moving, upgrading and being refused.
+- [x] Settings: guide, vibration, and which way the map is looked at, remembered between sessions.
+- [x] Performance for a very large home: only what is on or near the screen is drawn once a home passes 140 tiles of land.
+- [x] A crash screen with a way back in. The save is not touched by a crash.
+- [ ] Crash reporting and analytics that leave the phone. These need a service chosen and a privacy decision: the owner's to make.
+- [ ] Accessibility: text size, colour-blind-safe status colours, screen reader labels.
+- [ ] A polished return summary and World screen.
 
 **Exit test:** five people who have never seen the game reach their second island without help, and a screen recording could pass as a store preview.
 

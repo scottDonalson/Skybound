@@ -18,6 +18,8 @@ import { LayoutChangeEvent, Platform, StyleSheet, View as RNView } from 'react-n
 import {
   Canvas,
   Circle,
+  LinearGradient,
+  vec,
   Group,
   Path,
   Rect,
@@ -74,6 +76,10 @@ const BOX_BASE_HEIGHT = 10;
 const BOX_HEIGHT_PER_LEVEL = 7;
 const SLAB_HEIGHT = 10;
 const KEEL_HEIGHT = 46;
+/** How thick the slab of rock under an island looks, at the angled view. */
+const UNDERSIDE = 26;
+/** Above this many tiles of land, only what is near the screen is drawn. */
+const CULL_ABOVE = 140;
 
 function diamond(path: SkPathBuilder, cx: number, cy: number, w: number, h: number) {
   path.moveTo(cx, cy - h);
@@ -319,6 +325,8 @@ export interface IslandMapProps {
   onTapTile: (tile: number) => void;
   /** A building was dropped on a different tile. */
   onDrop: (buildingId: number, x: number, y: number) => void;
+  /** A building was picked up. For a touch of feedback. */
+  onPickUp?: () => void;
 }
 
 export const IslandMap: React.FC<IslandMapProps> = ({
@@ -328,6 +336,7 @@ export const IslandMap: React.FC<IslandMapProps> = ({
   view,
   selectedTile,
   topDown = false,
+  onPickUp,
   onTapTile,
   onDrop,
 }) => {
@@ -402,6 +411,11 @@ export const IslandMap: React.FC<IslandMapProps> = ({
     const midX = (minX + maxX) / 2;
     const midY = (minY + maxY) / 2;
     scale.value = fit;
+    setViewport({
+      tx: size.width / 2 - (midX - midY) * HALF_W * fit,
+      ty: size.height / 2 - (midX + midY) * halfHRef.current * fit,
+      scale: fit,
+    });
     tx.value = size.width / 2 - (midX - midY) * HALF_W * fit;
     ty.value = size.height / 2 - (midX + midY) * halfHRef.current * fit;
   }, [size, land, island.id, scale, tx, ty]);
@@ -417,13 +431,21 @@ export const IslandMap: React.FC<IslandMapProps> = ({
 
   // --- JS-side handlers, called from worklets -----------------------------
 
+  // Where the view was when it last came to rest, for leaving out what is far off screen.
+  const [viewport, setViewport] = useState<{ tx: number; ty: number; scale: number } | null>(null);
+  const sinceReport = useSharedValue(0);
+  const reportView = useCallback((x: number, y: number, s: number) => {
+    setViewport(prev => (prev && prev.tx === x && prev.ty === y && prev.scale === s ? prev : { tx: x, ty: y, scale: s }));
+  }, []);
+
   const startDrag = useCallback(
     (tile: number) => {
       const x = tile % grid;
       const y = Math.floor(tile / grid);
       setDragging(run.buildings.find(b => b.x === x && b.y === y) ?? null);
+      onPickUp?.();
     },
-    [run.buildings, grid]
+    [run.buildings, grid, onPickUp]
   );
 
   const endDrag = useCallback(
@@ -478,6 +500,12 @@ export const IslandMap: React.FC<IslandMapProps> = ({
       if (dragFrom.value < 0) {
         tx.value += e.changeX;
         ty.value += e.changeY;
+        // On a long pan, say where the view has got to now and then, so new ground is drawn as it comes into reach.
+        sinceReport.value += Math.abs(e.changeX) + Math.abs(e.changeY);
+        if (sinceReport.value > 160) {
+          sinceReport.value = 0;
+          scheduleOnRN(reportView, tx.value, ty.value, scale.value);
+        }
         return;
       }
       const wx = (e.x - tx.value) / scale.value + grabX.value;
@@ -509,6 +537,7 @@ export const IslandMap: React.FC<IslandMapProps> = ({
     },
     onFinalize: () => {
       'worklet';
+      scheduleOnRN(reportView, tx.value, ty.value, scale.value);
       const from = dragFrom.value;
       dragFrom.value = -1;
       hover.value = -1;
@@ -544,6 +573,10 @@ export const IslandMap: React.FC<IslandMapProps> = ({
       tx.value = e.focalX - (e.focalX - tx.value) * ratio;
       ty.value = e.focalY - (e.focalY - ty.value) * ratio;
       scale.value = next;
+    },
+    onFinalize: () => {
+      'worklet';
+      scheduleOnRN(reportView, tx.value, ty.value, scale.value);
     },
   });
 
@@ -586,9 +619,32 @@ export const IslandMap: React.FC<IslandMapProps> = ({
     const plain = Skia.PathBuilder.Make();
     const special = new Map(NODE_KINDS.map(kind => [kind, Skia.PathBuilder.Make()]));
     const all = Skia.PathBuilder.Make();
+    // The rock under the island: a face hanging from every edge with nothing beyond it toward the viewer.
+    const underRight = Skia.PathBuilder.Make();
+    const underLeft = Skia.PathBuilder.Make();
+    const depth = UNDERSIDE * rise;
+    const land = (x: number, y: number) => x >= 0 && y >= 0 && x < grid && y < grid && !run.tiles[y * grid + x]!.gap;
     run.tiles.forEach((tile, i) => {
       if (tile.gap) return;
       const c = centre(i);
+      if (depth > 0) {
+        const x = i % grid;
+        const y = Math.floor(i / grid);
+        if (!land(x + 1, y)) {
+          underRight.moveTo(c.x + HALF_W, c.y);
+          underRight.lineTo(c.x, c.y + halfH);
+          underRight.lineTo(c.x, c.y + halfH + depth);
+          underRight.lineTo(c.x + HALF_W, c.y + depth * 0.55);
+          underRight.close();
+        }
+        if (!land(x, y + 1)) {
+          underLeft.moveTo(c.x - HALF_W, c.y);
+          underLeft.lineTo(c.x, c.y + halfH);
+          underLeft.lineTo(c.x, c.y + halfH + depth);
+          underLeft.lineTo(c.x - HALF_W, c.y + depth * 0.55);
+          underLeft.close();
+        }
+      }
       diamond(all, c.x, c.y, HALF_W, halfH);
       if (tile.blocker !== null) return;
       diamond((tile.node && special.get(tile.node)) || plain, c.x, c.y, HALF_W, halfH);
@@ -597,10 +653,18 @@ export const IslandMap: React.FC<IslandMapProps> = ({
       plain: plain.build(),
       special: NODE_KINDS.map(kind => ({ kind, path: special.get(kind)!.build() })),
       all: all.build(),
+      underRight: underRight.build(),
+      underLeft: underLeft.build(),
     };
-  }, [run.tiles, centre, halfH]);
+  }, [run.tiles, centre, halfH, rise, grid]);
+
+  const gapCount = useMemo(() => run.tiles.reduce((n, t) => n + (t.gap ? 1 : 0), 0), [run.tiles]);
 
   const sprites = useMemo(() => {
+    // A home made of many islands can hold far more than fits on screen. Draw what is on it, and a
+    // margin round it for the view to move into before the next report.
+    const culling = viewport !== null && size.width > 0 && run.tiles.length - gapCount > CULL_ABOVE ? viewport : null;
+    const reach = Math.max(size.width, size.height) * 0.75;
     const frontier = new Map(view.frontier.map(f => [f.tile, f]));
     const hints = view.hints;
     const clearing = new Map<number, number>();
@@ -622,6 +686,11 @@ export const IslandMap: React.FC<IslandMapProps> = ({
       const tile = run.tiles[i]!;
       if (tile.gap) continue;
       const c = centre(i);
+      if (culling) {
+        const sx = culling.tx + c.x * culling.scale;
+        const sy = culling.ty + c.y * culling.scale;
+        if (sx < -reach || sx > size.width + reach || sy < -reach || sy > size.height + reach) continue;
+      }
       const transform = [{ translateX: c.x }, { translateY: c.y }];
 
       if (i === keel) {
@@ -666,7 +735,7 @@ export const IslandMap: React.FC<IslandMapProps> = ({
       }
     }
     return out;
-  }, [run.tiles, run.buildings, run.crews, view.frontier, view.hints, view.stalled, view.bonuses, view.keel.reachable, grid, keel, dragging, geo, centre]);
+  }, [run.tiles, run.buildings, run.crews, view.frontier, view.hints, view.stalled, view.bonuses, view.keel.reachable, grid, keel, dragging, geo, centre, viewport, size, gapCount]);
 
   const selectedTransform = useMemo(() => {
     if (selectedTile === null) return null;
@@ -678,7 +747,20 @@ export const IslandMap: React.FC<IslandMapProps> = ({
     <GestureDetector gesture={gesture}>
       <RNView style={styles.root} onLayout={onLayout}>
         <Canvas style={styles.root}>
+          {/* The sky of the Unfinished World: pale above, warm toward the Heart, which hangs small and bright below the horizon line. */}
+          {size.width > 0 && (
+            <>
+              <Rect x={0} y={0} width={size.width} height={size.height}>
+                <LinearGradient start={vec(0, 0)} end={vec(0, size.height)} colors={['#8FD0F0', '#BFE6F5', '#F6E3C5']} />
+              </Rect>
+              <Circle cx={size.width * 0.8} cy={size.height * 0.86} r={46} color="#FFD9A0" opacity={0.25} />
+              <Circle cx={size.width * 0.8} cy={size.height * 0.86} r={24} color="#FFE7BF" opacity={0.5} />
+              <Circle cx={size.width * 0.8} cy={size.height * 0.86} r={11} color="#FFF8E7" />
+            </>
+          )}
           <Group transform={worldTransform}>
+            <Path path={ground.underLeft} color="#5A4A3C" />
+            <Path path={ground.underRight} color="#74624F" />
             <Path path={ground.all} color="#5E6B7A" />
             <Path path={ground.plain} color={GROUND.plain} />
             {ground.special.map(s => (
