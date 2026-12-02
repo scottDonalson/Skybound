@@ -54,6 +54,21 @@ export const defs: GameDefs = {
         // No Sailcloth here: the first Loom needs Riggers to run it.
         promotionCost: { driftwood: 150, berries: 40 },
       },
+      {
+        // Shipbuilders and navigators. They eat Flatbread, not Berries, will not
+        // live without lantern light, and only settle on a home made of three
+        // islands or more: this is what joining islands is for.
+        id: 'windwrights',
+        name: 'Windwrights',
+        needs: [
+          { good: 'water', perMinute: 2 },
+          { good: 'bread', perMinute: 1 },
+          { good: 'cloth', perMinute: 1 },
+          { good: 'lamps', perMinute: 0.25 },
+        ],
+        promotionCost: { driftwood: 400, cloth: 60, tools: 20 },
+        minLand: 140,
+      },
     ],
     arrivalSeconds: 15,
     departureSeconds: 60,
@@ -84,6 +99,10 @@ export const defs: GameDefs = {
     { id: 'cotton', name: 'Mistcotton', value: 3 },
     { id: 'cloth', name: 'Sailcloth', value: 8 },
     { id: 'tools', name: 'Rigging', value: 24 },
+    { id: 'resin', name: 'Amber', value: 4 },
+    { id: 'lamps', name: 'Lanterns', value: 30 },
+    { id: 'grain', name: 'Skygrain', value: 3 },
+    { id: 'bread', name: 'Flatbread', value: 7 },
   ],
 
   buildings: {
@@ -190,6 +209,56 @@ export const defs: GameDefs = {
       name: 'Skydock',
       kind: 'dock',
       baseCost: { driftwood: 150, water: 40 },
+    },
+    resinTap: {
+      id: 'resinTap',
+      name: 'Amber Tap',
+      kind: 'extractor',
+      baseCost: { driftwood: 90 },
+      requiresNode: 'amberGrove',
+      produces: { good: 'resin', perMinute: 12 },
+    },
+    lampworks: {
+      id: 'lampworks',
+      name: 'Lampworks',
+      kind: 'processor',
+      baseCost: { driftwood: 220, ingots: 40 },
+      workforceTier: 1,
+      consumes: [
+        { good: 'resin', perMinute: 12 },
+        { good: 'ingots', perMinute: 3 },
+      ],
+      produces: { good: 'lamps', perMinute: 3 },
+      advanced: { outputFactor: 1.25 },
+    },
+    grainTerrace: {
+      id: 'grainTerrace',
+      name: 'Grain Terrace',
+      kind: 'extractor',
+      baseCost: { driftwood: 100, water: 30 },
+      requiresNode: 'terrace',
+      consumes: [{ good: 'water', perMinute: 6 }],
+      produces: { good: 'grain', perMinute: 12 },
+    },
+    bakehouse: {
+      id: 'bakehouse',
+      name: 'Bakehouse',
+      kind: 'processor',
+      baseCost: { driftwood: 160, ingots: 20 },
+      consumes: [
+        { good: 'grain', perMinute: 12 },
+        { good: 'water', perMinute: 6 },
+      ],
+      produces: { good: 'bread', perMinute: 8 },
+      advanced: { inputFactor: 0.75 },
+    },
+    // Windwrights work here. The best one anywhere improves every ship.
+    shipyard: {
+      id: 'shipyard',
+      name: 'Shipyard',
+      kind: 'shipyard',
+      baseCost: { driftwood: 400, tools: 40, lamps: 20 },
+      workforceTier: 2,
     },
   },
 

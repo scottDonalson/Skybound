@@ -75,6 +75,10 @@ export function suggest(def: WorldDef, world: World, worldView: WorldView, viewi
   const roost = named(ctx, 'dwelling');
   const dock = named(ctx, 'dock');
 
+  if (worldView.milestones.some(m => m.reached && !m.claimed)) {
+    return { key: 'claim', text: 'Your people have reached a milestone. Open World (top right) and claim what it pays.' };
+  }
+
   // --- On any island: people first -----------------------------------------
   if (!has(ctx, run, 'dwelling')) {
     return {
@@ -135,6 +139,8 @@ export function suggest(def: WorldDef, world: World, worldView: WorldView, viewi
     if (world.ships.length === 0) {
       return { key: 'ship', text: 'Open World (top right) and build a ship. It can scout for islands, carry a landing party, or run goods between islands.' };
     }
+    // Nothing to suggest while the only ships are still being built or already out.
+    if (!world.ships.some(s => s.task.kind === 'idle')) return null;
     if (world.sighted.length === 0) {
       const out = world.ships.some(s => s.task.kind === 'scout');
       return out
@@ -160,14 +166,21 @@ export function suggest(def: WorldDef, world: World, worldView: WorldView, viewi
   }
 
   // --- Home: the next people ------------------------------------------------
-  const next = tiers[1];
-  if (next && (worldView.people[1]?.count ?? 0) === 0) {
-    const extra = next.needs.find(n => !tiers[0]?.needs.some(m => m.good === n.good));
+  for (let tier = 1; tier < tiers.length; tier++) {
+    const next = tiers[tier]!;
+    if ((worldView.people[tier]?.count ?? 0) > 0) continue;
+    const before = tiers[tier - 1]!;
+    const extra = next.needs.filter(n => !before.needs.some(m => m.good === n.good)).map(n => goodName(ctx, n.good));
+    const land = run.tiles.filter(t => !t.gap).length;
+    const small = (next.minLand ?? 0) > land;
     return {
-      key: 'tier-1',
-      text: extra
-        ? `${next.name} are your next people. They need ${goodName(ctx, extra.good)} as well. Once you can supply it, tap a ${roost} and raise it.`
-        : `${next.name} are your next people. Tap a ${roost} and raise it.`,
+      key: `tier-${tier}`,
+      text:
+        `${next.name} are your next people.` +
+        (extra.length > 0 ? ` They need ${extra.join(' and ')} as well.` : '') +
+        (small
+          ? ` They only settle on a bigger home than this: bring more islands home.`
+          : ` Once you can supply them, tap a ${roost}${tier > 1 ? ` of ${before.name}` : ''} and raise it.`),
     };
   }
   return null;

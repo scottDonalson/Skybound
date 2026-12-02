@@ -38,7 +38,11 @@ describe('content', () => {
     expect(nodesOf(world.home.tiles).has('oreVein')).toBe(false);
     expect(nodesOf(world.home.tiles).has('mistMeadow')).toBe(false);
     const everywhere = new Set(islands.flatMap(i => [...nodesOf(i.tiles)]));
-    expect([...everywhere].sort()).toEqual(['fertileSoil', 'mistMeadow', 'oreVein']);
+    expect([...everywhere].sort()).toEqual(['amberGrove', 'fertileSoil', 'mistMeadow', 'oreVein', 'terrace']);
+    // Every special ground but soil is on exactly one island.
+    for (const node of ['amberGrove', 'mistMeadow', 'oreVein', 'terrace']) {
+      expect(islands.filter(i => nodesOf(i.tiles).has(node))).toHaveLength(1);
+    }
   });
 
   it('catches a ship that home could not pay for', () => {

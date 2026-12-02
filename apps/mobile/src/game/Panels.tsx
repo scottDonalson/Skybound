@@ -11,6 +11,7 @@ import {
   blockerSeconds,
   demolishRefund,
   dwellingCapacity,
+  landCount,
   outputMultiplier,
   promotionCost,
   shortfall,
@@ -224,6 +225,7 @@ function BuildPanel({ ctx, run, view, tile, act, close, x, y }: PanelProps & { x
           else if (def.kind === 'warehouse') detail = `+${ctx.defs.rules.warehouseCapacity} storage for every good`;
           else if (def.kind === 'tradingPost') detail = 'Swap one good for another, at a loss';
           else if (def.kind === 'dock') detail = 'Lets you build ships, from the World screen';
+          else if (def.kind === 'shipyard') detail = 'Every ship carries more and travels faster';
           else if (def.kind === 'observatory') detail = 'Shows what lies under blockers further in';
           else if (def.produces) {
             const inputs = (def.consumes ?? []).map(c => `${GOOD_ICON[c.good] ?? c.good} ${c.perMinute}`).join(' ');
@@ -288,6 +290,8 @@ function BuildingPanel({ ctx, run, view, act, close, buildingId }: PanelProps & 
     lines.push(`Houses ${dwellingCapacity(ctx, building)} ${tierDef?.name.toLowerCase() ?? 'citizens'}.`);
   } else if (def.kind === 'dock') {
     lines.push('Ships are built here. Open World to build, scout, land and set routes.');
+  } else if (def.kind === 'shipyard') {
+    lines.push('Your best Shipyard makes every ship carry more and travel faster. Upgrade it for more.');
   } else if (def.kind === 'tradingPost') {
     lines.push(`Trades keep ${Math.round((view.tradeRate ?? 0) * 100)}% of their value.`);
   } else if (def.kind === 'observatory') {
@@ -331,6 +335,7 @@ function BuildingPanel({ ctx, run, view, act, close, buildingId }: PanelProps & 
   const riseCost = canRise ? promotionCost(ctx, building) : {};
   const tierView = view.tiers[tier];
   const needsMet = (tierView?.satisfaction ?? 0) >= 0.99;
+  const landShort = Math.max(0, (nextTier?.minLand ?? 0) - landCount(run));
   const riseShort = Object.keys(shortfall(run.goods, riseCost)).length > 0;
   const extraNeeds = nextTier
     ? nextTier.needs.filter(n => !tierDef?.needs.some(o => o.good === n.good)).map(n => GOOD_ICON[n.good] ?? n.good)
@@ -380,10 +385,16 @@ function BuildingPanel({ ctx, run, view, act, close, buildingId }: PanelProps & 
           {!needsMet ? (
             <Text style={styles.warn}>{tierDef?.name} must have everything they need first.</Text>
           ) : null}
+          {landShort > 0 ? (
+            <Text style={styles.warn}>
+              {nextTier.name} only settle on a bigger home: {landCount(run)} of {nextTier.minLand} tiles of land. Bring
+              another island home.
+            </Text>
+          ) : null}
           <RNView style={styles.actions}>
             <Button
               label="Promote"
-              disabled={!needsMet || riseShort}
+              disabled={!needsMet || riseShort || landShort > 0}
               onPress={() => act({ type: 'promote', id: building.id })}
             />
           </RNView>

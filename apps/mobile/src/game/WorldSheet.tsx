@@ -163,11 +163,25 @@ export function WorldSheet({ visible, onClose, def, world, view, viewing, act }:
             </Text>
           ))}
           <View style={styles.milestones}>
-            {view.milestones.map(m => (
-              <Text key={m.id} style={[styles.note, m.reached && styles.reached]}>
-                {m.reached ? '✓' : '○'} {m.count} {def.defs.rules.tiers[m.tier]?.name}
-              </Text>
-            ))}
+            {view.milestones.map(m => {
+              const prize = [
+                m.reward.goods ? formatGoods(m.reward.goods) : '',
+                m.reward.crews ? `⛏ +${m.reward.crews} crew at ${nameOf(def.home.id)}` : '',
+              ]
+                .filter(Boolean)
+                .join('  ');
+              return (
+                <View key={m.id} style={styles.milestone}>
+                  <Text style={[styles.note, m.reached && styles.reached]}>
+                    {m.claimed ? '✓' : m.reached ? '★' : '○'} {m.count} {def.defs.rules.tiers[m.tier]?.name}
+                    {prize ? `  ·  ${prize}` : ''}
+                  </Text>
+                  {m.reached && !m.claimed ? (
+                    <Button label="Claim" onPress={() => act({ type: 'claim', milestoneId: m.id })} />
+                  ) : null}
+                </View>
+              );
+            })}
           </View>
 
           {/* Ships */}
@@ -391,7 +405,7 @@ export function WorldSheet({ visible, onClose, def, world, view, viewing, act }:
                     />
                     <Text style={styles.cost}>
                       {routeOk
-                        ? `${def.rules.shipCapacity} a trip · ${formatDuration(travelSeconds(def, world, from, to))} each way`
+                        ? `${view.shipCapacity} a trip · ${formatDuration(travelSeconds(def, world, from, to))} each way`
                         : 'Pick two different islands'}
                     </Text>
                   </View>
@@ -423,7 +437,8 @@ const styles = StyleSheet.create({
   line: { color: '#FFFFFF', fontSize: 15, marginTop: 2 },
   note: { color: '#9FB2C6', fontSize: 13, marginTop: 3 },
   reached: { color: '#7BE0A1' },
-  milestones: { flexDirection: 'row', flexWrap: 'wrap', gap: 12, marginTop: 4 },
+  milestones: { marginTop: 4 },
+  milestone: { flexDirection: 'row', alignItems: 'center', justifyContent: 'space-between', minHeight: 30 },
   ship: { padding: 8, borderRadius: 8, marginTop: 6, backgroundColor: '#1D2D40' },
   shipOn: { borderWidth: 1, borderColor: '#3A86FF' },
   sighting: { padding: 8, borderRadius: 8, marginTop: 6, backgroundColor: '#1D2D40' },

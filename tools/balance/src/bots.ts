@@ -22,6 +22,7 @@ import {
   derive,
   dwellingCapacity,
   isOpen,
+  landCount,
   neighbours,
   promotionCost,
   upgradeCost,
@@ -300,6 +301,7 @@ function wantBuild(ctx: Ctx, run: Run, view: View, plan: Plan): Action | null {
     if (t.count < Math.floor(t.capacity * t.satisfaction)) return null;
     if (tier === 0) return tryBuild(dwelling);
     if (tier > ctx.island.maxTier) return null;
+    if (landCount(run) < (rules.tiers[tier]?.minLand ?? 0)) return null;
 
     const below = view.tiers[tier - 1];
     if (!below || below.satisfaction < 0.99) return null;
@@ -338,7 +340,8 @@ function wantBuild(ctx: Ctx, run: Run, view: View, plan: Plan): Action | null {
     const producer = producerOf(ctx, good);
     if (!producer || depth > 6) return false;
     if (producer.requiresNode && !run.tiles.some(t => t.node === producer.requiresNode && !t.gap)) return false;
-    return (producer.consumes ?? []).every(c => canMake(c.good, depth + 1));
+    // An input that arrives by ship is as good as one made here, while there is some in store.
+    return (producer.consumes ?? []).every(c => canMake(c.good, depth + 1) || (run.goods[c.good] ?? 0) >= 20);
   };
 
   const grow = (good: string, inputSlack: number): Action | null => {
@@ -348,8 +351,9 @@ function wantBuild(ctx: Ctx, run: Run, view: View, plan: Plan): Action | null {
     for (const input of producer.consumes ?? []) {
       const rate = view.rates[input.good];
       if (rate && rate.net <= inputSlack * input.perMinute && (run.goods[input.good] ?? 0) < 40) {
-        const first = grow(input.good, inputSlack);
-        if (first) return first;
+        // Short of an input: make more of it, or wait for it. Never build another
+        // consumer of something there is already too little of.
+        return canMake(input.good) ? grow(input.good, inputSlack) : null;
       }
     }
     const freed = freeNode(producer);
@@ -456,6 +460,14 @@ function wantBuild(ctx: Ctx, run: Run, view: View, plan: Plan): Action | null {
     if (first && first.unmet.length === 0 && first.count >= first.capacity) {
       const action = tryBuild(dwelling);
       if (action) return action;
+    }
+    // And raise them, highest tier first, once what that tier needs is in store.
+    for (let tier = rules.tiers.length - 1; tier >= 1; tier--) {
+      const stocked = rules.tiers[tier]!.needs.every(n => (run.goods[n.good] ?? 0) >= 20);
+      const settled = view.tiers[tier]!.unmet.length === 0 || view.tiers[tier]!.capacity === 0;
+      if (!stocked || !settled) continue;
+      const action = moreWorkers(tier);
+      if (action?.type === 'promote') return action;
     }
   }
   return null;

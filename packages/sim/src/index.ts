@@ -13,7 +13,7 @@ export const SIM_VERSION = 3;
 export * from './types';
 export * from './rng';
 export { createRun } from './run';
-export { advance, previewSecond, type AdvanceOptions, type StallReason, type Tally } from './step';
+export { advance, previewSecond, vitalGoods, type AdvanceOptions, type StallReason, type Tally } from './step';
 export { applyAction, promotionCost, shortfall, tradeQuote } from './actions';
 export { derive, hintFor, type FrontierEntry, type Hint, type TierView, type View } from './derive';
 export { replay } from './replay';
@@ -30,6 +30,7 @@ export {
   inGrid,
   isFrontier,
   isOpen,
+  landCount,
   neighbours,
   outputBonuses,
   outputMultiplier,
@@ -64,14 +65,18 @@ export {
   deriveWorld,
   isJoined,
   islandDef,
+  peopleCount,
   sailCost,
   sailSeconds,
+  shipCapacity,
+  shipyardLevel,
   scoutCost,
   scoutSeconds,
   shipPrice,
   travelSeconds,
   type AdvanceWorldOptions,
   type MilestoneDef,
+  type MilestoneReward,
   type PeopleView,
   type Sailing,
   type ScoutReport,

@@ -17,7 +17,11 @@ What is in the game now. The data itself is in `packages/content/src/` and is th
 | Ingots | Smelter | Ore | — | Rockfall, Riggery input |
 | Mistcotton (`cotton`) | Cotton Field | — | Mist Meadow | Loom input |
 | Sailcloth (`cloth`) | Loom | Mistcotton | — | Riggers; Stormwall; Mooring, Crow's Nest |
-| Rigging (`tools`) | Riggery | Ingots | — | Stormwall |
+| Rigging (`tools`) | Riggery | Ingots | — | Stormwall; Shipyard; Windwright promotion |
+| Amber (`resin`) | Amber Tap | — | Amber Grove | Lampworks input |
+| Lanterns (`lamps`) | Lampworks (Riggers) | Amber, Ingots | — | Windwrights; Shipyard |
+| Skygrain (`grain`) | Grain Terrace | Water | Terrace | Bakehouse input |
+| Flatbread (`bread`) | Bakehouse | Skygrain, Water | — | Windwrights |
 
 ## 2. Buildings
 
@@ -74,12 +78,16 @@ Tuned against the world bot (`npm run balance:world`), which plays without a bre
 | **Homestead** (home) | — | 5 Fertile Soil | People: room and food. No Ore, no Mist Meadow | ×1 | Water, Berries |
 | **Iron Ridge** | East, near | 5 Ore Veins, 1 Fertile Soil | Metal. A mining camp can feed itself; a town cannot | ×2 | Ingots, Water |
 | **Mist Meadow** | North, further | 5 Mist Meadow, 1 Fertile Soil | Mistcotton, so Sailcloth, so Riggers | ×2.5 | Mistcotton, Sailcloth |
+| **Amber Hollow** | South, further | 5 Amber Groves, 1 Fertile Soil | Amber, so Lanterns, so Windwrights | ×2.5 | Amber, Lanterns, Water |
+| **Windrow Terraces** | West, far | 6 Terraces, 1 Fertile Soil | Skygrain, so Flatbread, so Windwrights | ×3 | Skygrain, Flatbread, Water |
 
 Mist Meadow's Keelstone is behind Stormwall, which costs Rigging and Sailcloth: rigging it needs metal from Iron Ridge as well as its own cloth.
 
-Landing kits: Iron Ridge 200 Driftwood, 80 Water, 60 Berries. Mist Meadow 300, 120, 100.
+Amber Hollow's Keelstone is behind Rockfall; Windrow Terraces' is behind Stormwall. Their landing kits need Sailcloth, and the Terraces' needs Rigging too, so each island opens the way to the next.
 
-Sectors south and west hold nothing yet.
+A Shipyard (Windwrights; 400 Driftwood, 40 Rigging, 20 Lanterns) multiplies what every ship carries by 1.5, 2, 2.5 and 3 at levels 1 to 4, and trip times by 0.85, 0.7, 0.6 and 0.5.
+
+Milestones pay when claimed on the World screen: goods landed at home, or another crew.
 
 ## 4. Blockers
 

@@ -7,6 +7,7 @@ import type { IslandDef, IslandTileDef, NodeKind } from '@skybound/sim';
  * Ground map:  . open   c cloudbank   C thick cloudbank   o overgrowth
  *              r rockfall   s stormwall   K the Keelstone
  * Node map:    . nothing   v ore vein   f fertile soil   m mist meadow
+ *              a amber grove   t terrace
  *
  * Row 0 is the far edge of the island; x runs left to right.
  */
@@ -26,6 +27,8 @@ const NODES: Record<string, NodeKind | undefined> = {
   v: 'oreVein',
   f: 'fertileSoil',
   m: 'mistMeadow',
+  a: 'amberGrove',
+  t: 'terrace',
 };
 
 export interface IslandSource extends Omit<IslandDef, 'gridSize' | 'tiles' | 'keel'> {

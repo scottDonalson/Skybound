@@ -57,6 +57,13 @@ export function isFrontier(island: IslandDef, tiles: readonly Tile[], index: num
   return tile !== undefined && tile.blocker !== null && touchesOpen(island, tiles, index);
 }
 
+/** Tiles of land on an island: everything in its grid that is not open sky. */
+export function landCount(run: Pick<Run, 'tiles'>): number {
+  let count = 0;
+  for (const tile of run.tiles) if (!tile.gap) count++;
+  return count;
+}
+
 export function buildingAt(run: Run, x: number, y: number): Building | undefined {
   return run.buildings.find(b => b.x === x && b.y === y);
 }

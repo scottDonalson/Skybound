@@ -2,7 +2,9 @@ import type { WorldDef } from '@skybound/sim';
 import { defs } from './defs';
 import { homestead } from './islands/homestead';
 import { ironRidge } from './islands/ironRidge';
+import { amberHollow } from './islands/amberHollow';
 import { mistMeadow } from './islands/mistMeadow';
+import { windrowTerraces } from './islands/windrowTerraces';
 
 /**
  * The sky: your home island, what else is out there, and what ships cost.
@@ -35,6 +37,22 @@ export const world: WorldDef = {
       // Rigged with its own cloth.
       sailCost: { driftwood: 500, cloth: 150 },
     },
+    {
+      // The only Amber, so the only Lanterns. Its kit needs Sailcloth.
+      island: amberHollow,
+      sector: 'south',
+      distance: 2,
+      landingKit: { driftwood: 600, water: 250, berries: 200, cloth: 90 },
+      sailCost: { driftwood: 450, resin: 250 },
+    },
+    {
+      // As far as a scout can go. The only Skygrain, so the only Flatbread.
+      island: windrowTerraces,
+      sector: 'west',
+      distance: 3,
+      landingKit: { driftwood: 700, water: 300, berries: 250, cloth: 90, tools: 40 },
+      sailCost: { driftwood: 500, bread: 250 },
+    },
   ],
   rules: {
     travelSeconds: 450,
@@ -51,14 +69,20 @@ export const world: WorldDef = {
     maxScoutRange: 3,
     loadRetrySeconds: 30,
     shipBuildSeconds: 3600,
+    shipyardCapacity: [1.5, 2, 2.5, 3],
+    shipyardTime: [0.85, 0.7, 0.6, 0.5],
     // An island is slow: eight hours for each unit of distance.
     sailSeconds: 8 * 60 * 60,
   },
   milestones: [
-    { id: 'drifters-10', tier: 0, count: 10 },
-    { id: 'drifters-30', tier: 0, count: 30 },
-    { id: 'riggers-4', tier: 1, count: 4 },
-    { id: 'riggers-12', tier: 1, count: 12 },
-    { id: 'riggers-30', tier: 1, count: 30 },
+    { id: 'drifters-10', tier: 0, count: 10, reward: { goods: { driftwood: 150, water: 60 } } },
+    { id: 'drifters-30', tier: 0, count: 30, reward: { crews: 1 } },
+    { id: 'drifters-100', tier: 0, count: 100, reward: { goods: { ingots: 60 } } },
+    { id: 'riggers-4', tier: 1, count: 4, reward: { goods: { cloth: 60 } } },
+    { id: 'riggers-12', tier: 1, count: 12, reward: { crews: 1 } },
+    { id: 'riggers-30', tier: 1, count: 30, reward: { goods: { tools: 40 } } },
+    { id: 'windwrights-4', tier: 2, count: 4, reward: { goods: { lamps: 40 } } },
+    { id: 'windwrights-12', tier: 2, count: 12, reward: { crews: 1 } },
+    { id: 'windwrights-30', tier: 2, count: 30, reward: { goods: { lamps: 80, tools: 60 } } },
   ],
 };

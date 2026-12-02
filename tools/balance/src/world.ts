@@ -13,7 +13,7 @@ import { WORLD_POLICIES, runWorldBot, type WorldBotResult } from './worldBot';
 
 const HOURS = Number(process.argv[2] ?? 24);
 const LIMIT = HOURS * 3600;
-const CHECKPOINTS = [1, 2, 4, 8, 12, 24, 48].filter(h => h <= HOURS).map(h => h * 3600);
+const CHECKPOINTS = [1, 2, 4, 8, 12, 24, 48, 96, 168, 336].filter(h => h <= HOURS).map(h => h * 3600);
 
 function clock(seconds: number | undefined): string {
   if (seconds === undefined) return 'never';

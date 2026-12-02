@@ -25,6 +25,11 @@ export const BUILDING_LOOK: Record<string, { colours: BoxColours; label: string 
   tradingPost: { colours: { top: '#5FD0C5', left: '#2E8F86', right: '#45AEA4' }, label: 'P' },
   observatory: { colours: { top: '#5C6BC0', left: '#34408A', right: '#4755A5' }, label: 'N' },
   dock: { colours: { top: '#FF9F6B', left: '#B5633A', right: '#D97F50' }, label: 'K' },
+  resinTap: { colours: { top: '#F2A93B', left: '#A86A12', right: '#CC8A25' }, label: 'A' },
+  lampworks: { colours: { top: '#FFE08A', left: '#B8922E', right: '#DDB85A' }, label: 'L' },
+  grainTerrace: { colours: { top: '#E3D27A', left: '#9C8B35', right: '#C0AE55' }, label: 'G' },
+  bakehouse: { colours: { top: '#D9A066', left: '#93602C', right: '#B67F47' }, label: 'B' },
+  shipyard: { colours: { top: '#7FB5D6', left: '#3F6F8E', right: '#5D92B3' }, label: 'Y' },
 };
 
 /** Dwellings change letter with the tier living in them. */
@@ -46,12 +51,16 @@ export const GROUND = {
   fertileSoil: '#9C7A4D',
   oreVein: '#7E8FA6',
   mistMeadow: '#B9A7D6',
+  amberGrove: '#C9A25B',
+  terrace: '#C7C36A',
 };
 
 export const NODE_COLOUR: Record<NodeKind, string> = {
   fertileSoil: '#C98A3C',
   oreVein: '#5B6F8C',
   mistMeadow: '#8E6FC9',
+  amberGrove: '#E08A1E',
+  terrace: '#B5A61F',
 };
 
 export const KEEL = { top: '#FFE066', left: '#C9A227', right: '#E6BE3F', dim: 0.55 };
@@ -65,6 +74,10 @@ export const GOOD_ICON: Record<string, string> = {
   cotton: '🌸',
   cloth: '🧵',
   tools: '🔧',
+  resin: '🍯',
+  lamps: '🏮',
+  grain: '🌾',
+  bread: '🫓',
 };
 
 export const FAMILY_NAME: Record<BlockerFamily, string> = {
@@ -79,6 +92,8 @@ export const NODE_NAME: Record<NodeKind, string> = {
   fertileSoil: 'Fertile Soil',
   oreVein: 'Ore Vein',
   mistMeadow: 'Mist Meadow',
+  amberGrove: 'Amber Grove',
+  terrace: 'Terrace',
 };
 
 export function formatGoods(goods: Goods): string {
@@ -112,6 +127,10 @@ export const ERROR_TEXT: Record<string, string> = {
   'cannot-pause': 'That building cannot be switched off.',
   'not-a-dwelling': 'Only Roosts can be promoted.',
   'max-tier': 'They cannot rise any higher on this island.',
+  'island-too-small': 'They will only settle on a bigger home. Join more islands to it.',
+  'no-such-milestone': 'No such milestone.',
+  'not-reached': 'Not reached yet.',
+  'already-claimed': 'Already claimed.',
   'needs-unmet': 'Meet their needs fully first.',
   'no-trading-post': 'Build a Mooring first.',
   'bad-trade': 'Nothing to trade: too little offered, or no room for what you would get.',

@@ -198,7 +198,7 @@ export const GameScreen: React.FC = () => {
         <TouchableOpacity style={styles.worldButton} onPress={() => setWorldOpen(true)}>
           <Text style={styles.worldButtonText}>
             ⛵ World{world.ships.length > 0 ? ` ${busyShips}/${world.ships.length}` : ''}
-            {world.sighted.length > 0 ? ' •' : ''}
+            {world.sighted.length > 0 || worldView.milestones.some(m => m.reached && !m.claimed) ? ' •' : ''}
           </Text>
         </TouchableOpacity>
       </View>

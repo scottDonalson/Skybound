@@ -77,10 +77,10 @@ The first player is the owner: someone who plays Gold and Goblins daily and spen
 |---|---|---|---|
 | **Drifters** | New arrivals, getting by | Water, Berries | Collectors, Condensers, gardens, mines, Smelters |
 | **Riggers** | The rope, net and sail makers a sky town runs on | Drifter needs + Sailcloth (it is cold in the open sky) | Looms, Riggeries, Moorings, Crow's Nests, Skydocks |
-| **Windwrights** | They build and fly the ships | Rigger needs + Lamp Oil (for the long dark when an island swings behind the Heart) | Shipyards, later chains |
+| **Windwrights** | They build and fly the ships | Water, Flatbread (in place of Berries), Sailcloth, Lanterns (for the long dark when an island swings behind the Heart) | Shipyards, later chains |
 | **Lampkeepers** (later) | They tend the Keelstones and chart the paths | To be designed | To be designed |
 
-The first build has Drifters and Riggers. Windwrights follow once two tiers play well.
+All three are in the game. Windwrights only settle on a home of 140 tiles of land or more, which is three islands: bringing islands home is what makes room for them. A **Shipyard**, which they staff, makes every ship carry more and travel faster.
 
 ### How people work
 
@@ -89,6 +89,10 @@ The first build has Drifters and Riggers. Windwrights follow once two tiers play
 - Each citizen consumes their tier's needs and supplies one worker of that tier. A tier never stands in for another.
 - **Promotion:** a Roost whose residents have everything they need can be promoted. It costs goods. The residents rise with it: they now need more, staff the advanced workplaces, and no longer count as workers of the tier they left.
 - If needs go unmet, fewer citizens stay and there are fewer workers. Citizens only leave while the app is open.
+
+### When there are too few workers
+
+Buildings that make what people live on, and the inputs to those, are staffed first. Everything else shares whoever is left. Without this a shortage feeds itself: short of water, people leave; with fewer people, less water is made.
 
 ### What you are told
 

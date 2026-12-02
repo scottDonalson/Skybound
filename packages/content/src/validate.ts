@@ -1,5 +1,5 @@
 import { z } from 'zod';
-import type { GameDefs, Goods, IslandDef, WorldDef } from '@skybound/sim';
+import { NODE_KINDS, type GameDefs, type Goods, type IslandDef, type NodeKind, type WorldDef } from '@skybound/sim';
 
 /**
  * Content checks. Shape is checked with zod; references between tables are
@@ -33,6 +33,7 @@ const defsSchema = z.object({
           name: z.string().min(1),
           needs: z.array(flowSchema),
           promotionCost: goodsSchema,
+          minLand: z.number().int().positive().optional(),
         })
       )
       .min(1),
@@ -58,9 +59,9 @@ const defsSchema = z.object({
     z.object({
       id: z.string().min(1),
       name: z.string().min(1),
-      kind: z.enum(['extractor', 'processor', 'dwelling', 'warehouse', 'tradingPost', 'observatory', 'dock']),
+      kind: z.enum(['extractor', 'processor', 'dwelling', 'warehouse', 'tradingPost', 'observatory', 'dock', 'shipyard']),
       baseCost: goodsSchema,
-      requiresNode: z.enum(['oreVein', 'fertileSoil', 'mistMeadow']).optional(),
+      requiresNode: z.enum(NODE_KINDS as [NodeKind, ...NodeKind[]]).optional(),
       produces: flowSchema.optional(),
       consumes: z.array(flowSchema).optional(),
       workforceTier: z.number().int().nonnegative().optional(),
@@ -86,7 +87,7 @@ const islandSchema = z.object({
   name: z.string().min(1),
   gridSize: z.number().int().min(3).max(9),
   tiles: z.array(
-    z.object({ blocker: z.string().optional(), node: z.enum(['oreVein', 'fertileSoil', 'mistMeadow']).optional() })
+    z.object({ blocker: z.string().optional(), node: z.enum(NODE_KINDS as [NodeKind, ...NodeKind[]]).optional() })
   ),
   keel: z.object({
     x: z.number().int().nonnegative(),
@@ -351,6 +352,7 @@ export function validateWorld(world: WorldDef): string[] {
     }
   }
   for (const m of world.milestones) {
+    checkGoods(`milestone ${m.id} reward`, m.reward?.goods ?? {});
     if (m.tier >= world.defs.rules.tiers.length) issues.push(`world: milestone ${m.id} is for a tier that does not exist`);
   }
   return issues;

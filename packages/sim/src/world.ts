@@ -55,6 +55,19 @@ export interface WorldRules {
   shipBuildSeconds: number;
   /** Seconds an island takes to sail one unit of distance home. */
   sailSeconds: number;
+  /**
+   * What the best Shipyard anywhere does for every ship, by its level (index 0
+   * is level 1): a multiplier on what ships carry, and on how long trips take.
+   */
+  shipyardCapacity: number[];
+  shipyardTime: number[];
+}
+
+export interface MilestoneReward {
+  /** Landed at home, even past what its storage holds. */
+  goods?: Goods;
+  /** More crews for clearing, at home. */
+  crews?: number;
 }
 
 export interface MilestoneDef {
@@ -62,6 +75,7 @@ export interface MilestoneDef {
   /** Tier index and how many citizens of it, across all islands. */
   tier: number;
   count: number;
+  reward?: MilestoneReward;
 }
 
 export interface WorldDef {
@@ -126,6 +140,8 @@ export interface World {
   sailing: Sailing | null;
   /** The most recent island to join home, and when, for the interface to announce. */
   lastJoin: { islandId: string; at: number } | null;
+  /** Milestones whose reward has been claimed. */
+  claimed: readonly string[];
 }
 
 export interface Sailing {
@@ -149,7 +165,9 @@ export type WorldAction =
    * Rig an island and sail it home, to be joined on at the given side. It keeps
    * working on the way. There is no turning back and no moving it afterwards.
    */
-  | { type: 'sail'; islandId: string; side: Side; offset: number };
+  | { type: 'sail'; islandId: string; side: Side; offset: number }
+  /** Take the reward for a milestone your people have reached. */
+  | { type: 'claim'; milestoneId: string };
 
 export type WorldError =
   | ActionError
@@ -167,7 +185,10 @@ export type WorldError =
   | 'keel-unrigged'
   | 'home-unrigged'
   | 'already-sailing'
-  | 'bad-berth';
+  | 'bad-berth'
+  | 'no-such-milestone'
+  | 'not-reached'
+  | 'already-claimed';
 
 export type WorldResult = { ok: true; world: World } | { ok: false; error: WorldError };
 
@@ -257,11 +278,46 @@ function isRigged(world: World, islandId: string): boolean {
   return (world.islands[islandId]?.keelRiggedAt ?? null) !== null;
 }
 
+/** The level of the best Shipyard on any island you hold. 0 without one. */
+export function shipyardLevel(def: WorldDef, world: World): number {
+  let best = 0;
+  for (const id in world.islands) {
+    for (const b of world.islands[id]!.buildings) {
+      if (def.defs.buildings[b.type]?.kind === 'shipyard' && b.level > best) best = b.level;
+    }
+  }
+  return best;
+}
+
+function yardFactor(table: number[], level: number): number {
+  return level <= 0 ? 1 : table[Math.min(level, table.length) - 1] ?? 1;
+}
+
+/** What one ship carries, with the best Shipyard's improvements. */
+export function shipCapacity(def: WorldDef, world: World): number {
+  return Math.floor(def.rules.shipCapacity * yardFactor(def.rules.shipyardCapacity, shipyardLevel(def, world)));
+}
+
+/** Seconds per unit of distance, with the best Shipyard's improvements. */
+function unitSeconds(def: WorldDef, world: World): number {
+  return def.rules.travelSeconds * yardFactor(def.rules.shipyardTime, shipyardLevel(def, world));
+}
+
 /** One-way travel time between two islands. Unrigged Keelstones make ships slow. */
 export function travelSeconds(def: WorldDef, world: World, a: string, b: string): number {
   const units = Math.max(1, distanceOf(def, a) + distanceOf(def, b));
   const slow = isRigged(world, a) && isRigged(world, b) ? 1 : def.rules.unriggedFactor;
-  return Math.ceil(units * def.rules.travelSeconds * slow);
+  return Math.ceil(units * unitSeconds(def, world) * slow);
+}
+
+/** How many citizens of each tier there are across every island. */
+export function peopleCount(def: WorldDef, world: World): number[] {
+  const counts = def.defs.rules.tiers.map(() => 0);
+  for (const id in world.islands) {
+    const citizens = world.islands[id]!.citizens;
+    for (let tier = 0; tier < counts.length; tier++) counts[tier] = (counts[tier] ?? 0) + Math.floor(citizens[tier] ?? 0);
+  }
+  return counts;
 }
 
 export function shipPrice(def: WorldDef, world: World): Goods {
@@ -281,7 +337,7 @@ export function scoutCost(def: WorldDef, range: number): Goods {
 /** How long a scouting trip of this range takes, out and back. */
 export function scoutSeconds(def: WorldDef, world: World, home: string, range: number): number {
   const slow = isRigged(world, home) ? 1 : def.rules.unriggedFactor;
-  return Math.ceil(2 * range * def.rules.travelSeconds * slow);
+  return Math.ceil(2 * range * unitSeconds(def, world) * slow);
 }
 
 function hasDock(def: WorldDef, run: Run): boolean {
@@ -303,6 +359,7 @@ export function createWorld(def: WorldDef, seed: number): World {
     lastScout: null,
     sailing: null,
     lastJoin: null,
+    claimed: [],
   };
 }
 
@@ -415,7 +472,7 @@ export function applyWorldAction(def: WorldDef, world: World, action: WorldActio
       if (!canAfford(home.goods, target.landingKit)) return fail('cannot-afford');
       // The target's Keelstone is unrigged, so this trip is always a slow one.
       const units = Math.max(1, distanceOf(def, ship.home) + target.distance);
-      const arrivesAt = world.time + Math.ceil(units * def.rules.travelSeconds * def.rules.unriggedFactor);
+      const arrivesAt = world.time + Math.ceil(units * unitSeconds(def, world) * def.rules.unriggedFactor);
       return {
         ok: true,
         world: withShip(
@@ -434,7 +491,7 @@ export function applyWorldAction(def: WorldDef, world: World, action: WorldActio
       const known = (good: string) => def.defs.goods.some(g => g.id === good);
       if (!known(action.good) || (action.returnGood !== undefined && !known(action.returnGood))) return fail('bad-route');
 
-      const loaded = load(from, action.good, def.rules.shipCapacity);
+      const loaded = load(from, action.good, shipCapacity(def, world));
       const sailing = loaded.amount > 0;
       return {
         ok: true,
@@ -469,6 +526,25 @@ export function applyWorldAction(def: WorldDef, world: World, action: WorldActio
         if (run) next = withIsland(next, origin, { ...run, goods: add(run.goods, { [task.cargoGood]: task.cargo }) });
       }
       return { ok: true, world: next };
+    }
+
+    case 'claim': {
+      const milestone = def.milestones.find(m => m.id === action.milestoneId);
+      if (!milestone) return fail('no-such-milestone');
+      if ((world.claimed ?? []).includes(milestone.id)) return fail('already-claimed');
+      if ((peopleCount(def, world)[milestone.tier] ?? 0) < milestone.count) return fail('not-reached');
+      const home = world.islands[def.home.id];
+      if (!home) return fail('no-such-island');
+      const reward = milestone.reward ?? {};
+      const paid: Run = {
+        ...home,
+        goods: reward.goods ? add(home.goods, reward.goods) : home.goods,
+        crews: reward.crews ? [...home.crews, ...new Array<null>(reward.crews).fill(null)] : home.crews,
+      };
+      return {
+        ok: true,
+        world: { ...withIsland(world, def.home.id, paid), claimed: [...(world.claimed ?? []), milestone.id] },
+      };
     }
 
     case 'sail': {
@@ -567,7 +643,7 @@ function resolveShip(def: WorldDef, world: World, ship: Ship): World {
   const fromCtx = ctxOf(def, task.from, from);
   const toCtx = ctxOf(def, task.to, to);
   if (!fromCtx || !toCtx || !from || !to) return withShip(world, { ...ship, task: { kind: 'idle' } });
-  const capacity = def.rules.shipCapacity;
+  const capacity = shipCapacity(def, world);
 
   if (task.leg === 'out') {
     // Arrived at the far end: unload, and take the return good if there is room aboard.
@@ -709,7 +785,9 @@ export interface PeopleView {
 export interface WorldView {
   islands: Record<string, View>;
   people: PeopleView[];
-  milestones: { id: string; tier: number; count: number; reached: boolean }[];
+  milestones: { id: string; tier: number; count: number; reached: boolean; claimed: boolean; reward: MilestoneReward }[];
+  /** What one ship carries now. */
+  shipCapacity: number;
   shipPrice: Goods;
   /** Islands with a Skydock, where a ship can be built. */
   docks: string[];
@@ -748,7 +826,15 @@ export function deriveWorld(def: WorldDef, world: World): WorldView {
   return {
     islands,
     people,
-    milestones: def.milestones.map(m => ({ ...m, reached: (people[m.tier]?.count ?? 0) >= m.count })),
+    milestones: def.milestones.map(m => ({
+      id: m.id,
+      tier: m.tier,
+      count: m.count,
+      reached: (people[m.tier]?.count ?? 0) >= m.count,
+      claimed: (world.claimed ?? []).includes(m.id),
+      reward: m.reward ?? {},
+    })),
+    shipCapacity: shipCapacity(def, world),
     shipPrice: shipPrice(def, world),
     docks,
     sightings: world.sighted.map(id => {

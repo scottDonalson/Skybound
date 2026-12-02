@@ -14,9 +14,10 @@ import {
   storageCaps,
   workforceDemand,
   workforceSupply,
+  workforceNeeded,
   workforceTier,
 } from './rules';
-import type { Clearing, Ctx, Goods, Run, Tile } from './types';
+import type { Clearing, Ctx, GameDefs, Goods, Run, Tile } from './types';
 
 export type StallReason = 'storage-full' | 'no-input' | 'no-workers' | 'paused';
 
@@ -30,6 +31,8 @@ export interface Tally {
   output: Record<number, number>;
   /** Per citizen tier. */
   staffing: number[];
+  /** Per tier: how fully the workplaces that are not vital are staffed. See vitalGoods. */
+  restStaffing: number[];
   workforceSupply: number[];
   workforceDemand: number[];
 }
@@ -40,15 +43,45 @@ interface Producer {
   out: string;
   /** Per second at full staffing, before layout bonuses. */
   outPerSecond: number;
+  /** Makes something people live on, or an input to it: staffed before anything else. */
+  vital: boolean;
   /** 1 + layout bonus. Applies to output only. */
   bonus: number;
   inputs: { good: string; perSecond: number }[];
+}
+
+const vitalCache = new WeakMap<GameDefs, Set<string>>();
+
+/**
+ * What people live on: every good any tier needs, and everything those are
+ * made from. When there are too few workers to go round, the buildings making
+ * these are staffed first. Without that, a shortage feeds itself: short of
+ * water, people leave; with fewer people, less water is made.
+ */
+export function vitalGoods(defs: GameDefs): Set<string> {
+  let vital = vitalCache.get(defs);
+  if (vital) return vital;
+  vital = new Set<string>();
+  const queue: string[] = defs.rules.tiers.flatMap(t => t.needs.map(n => n.good));
+  while (queue.length > 0) {
+    const good = queue.pop()!;
+    if (vital.has(good)) continue;
+    vital.add(good);
+    for (const id in defs.buildings) {
+      const def = defs.buildings[id]!;
+      if (def.produces?.good === good) for (const input of def.consumes ?? []) queue.push(input.good);
+    }
+  }
+  vitalCache.set(defs, vital);
+  return vital;
 }
 
 /** Things that do not change while time passes, computed once per advance. */
 interface Frame {
   caps: Goods;
   demand: number[];
+  /** The part of `demand` that comes from vital workplaces. */
+  vitalDemand: number[];
   capacity: number[];
   producers: Producer[];
 }
@@ -57,6 +90,8 @@ function buildFrame(ctx: Ctx, run: Run): Frame {
   const { rules } = ctx.defs;
   const bonuses = outputBonuses(ctx, run);
   const producers: Producer[] = [];
+  const vital = vitalGoods(ctx.defs);
+  const vitalDemand = new Array<number>(rules.tiers.length).fill(0);
   // Extractors first, then processors, each in build order: deterministic, and
   // a processor can use what was extracted in the same second.
   for (const kind of ['extractor', 'processor'] as const) {
@@ -69,9 +104,13 @@ function buildFrame(ctx: Ctx, run: Run): Frame {
       }
       const mult = outputMultiplier(ctx, b.level);
       const advanced = b.level >= rules.advancedLevel ? def.advanced : undefined;
+      const isVital = vital.has(def.produces.good);
+      const tier = workforceTier(ctx, b);
+      if (isVital && tier < vitalDemand.length) vitalDemand[tier] = (vitalDemand[tier] ?? 0) + workforceNeeded(ctx, b);
       producers.push({
         id: b.id,
-        tier: workforceTier(ctx, b),
+        tier,
+        vital: isVital,
         out: def.produces.good,
         outPerSecond: (def.produces.perMinute / 60) * mult * (advanced?.outputFactor ?? 1),
         bonus: 1 + (bonuses[b.id] ?? 0),
@@ -85,6 +124,7 @@ function buildFrame(ctx: Ctx, run: Run): Frame {
   return {
     caps: storageCaps(ctx, run.buildings),
     demand: workforceDemand(ctx, run.buildings),
+    vitalDemand,
     capacity: housingCapacity(ctx, run.buildings),
     producers,
   };
@@ -113,15 +153,26 @@ function stepSecond(ctx: Ctx, frame: Frame, w: Working, foreground: boolean, tal
     const need = frame.demand[tier] ?? 0;
     return need <= 0 ? 1 : Math.min(1, have / need);
   });
+  // Vital workplaces take the workers they need first; the rest share what is left.
+  const vitalStaffing = supply.map((have, tier) => {
+    const need = frame.vitalDemand[tier] ?? 0;
+    return need <= 0 ? 1 : Math.min(1, have / need);
+  });
+  const restStaffing = supply.map((have, tier) => {
+    const vitalNeed = frame.vitalDemand[tier] ?? 0;
+    const need = (frame.demand[tier] ?? 0) - vitalNeed;
+    return need <= 0 ? 1 : Math.max(0, Math.min(1, (have - vitalNeed) / need));
+  });
   if (tally) {
     tally.staffing = staffing;
+    tally.restStaffing = restStaffing;
     tally.workforceSupply = supply;
     tally.workforceDemand = frame.demand.slice();
   }
 
   // Production.
   for (const p of frame.producers) {
-    const staffed = staffing[p.tier] ?? 0;
+    const staffed = (p.vital ? vitalStaffing[p.tier] : restStaffing[p.tier]) ?? 0;
     const full = p.outPerSecond * staffed * p.bonus;
     if (full <= 0) {
       if (tally) tally.stalled[p.id] = 'no-workers';
@@ -228,7 +279,7 @@ function stepSecond(ctx: Ctx, frame: Frame, w: Working, foreground: boolean, tal
 }
 
 function emptyTally(): Tally {
-  return { produced: {}, consumed: {}, stalled: {}, output: {}, staffing: [], workforceSupply: [], workforceDemand: [] };
+  return { produced: {}, consumed: {}, stalled: {}, output: {}, staffing: [], restStaffing: [], workforceSupply: [], workforceDemand: [] };
 }
 
 function workingCopy(run: Run): Working {

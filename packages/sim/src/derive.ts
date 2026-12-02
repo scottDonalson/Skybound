@@ -53,6 +53,8 @@ export interface TierView {
   supply: number;
   demand: number;
   staffing: number;
+  /** How fully workplaces that do not make what people live on are staffed. Those that do come first. */
+  restStaffing: number;
 }
 
 export interface View {
@@ -112,7 +114,12 @@ function findBottleneck(ctx: Ctx, run: Run, view: Partial): { text: string; key:
     const pct = Math.round(t.staffing * 100);
     const where = t.tier === 0 ? 'Your buildings' : `Workplaces for ${t.name}`;
     // Say the link out loud: citizens are the workers, so a shortage of one is a shortage of the other.
-    const lead = `${where} need ${t.demand} workers and have ${t.supply}, so they run at ${pct}%.`;
+    const rest = Math.round(t.restStaffing * 100);
+    // What people live on is staffed first, so a shortage of workers falls on everything else.
+    const lead =
+      rest < pct
+        ? `${where} need ${t.demand} workers and have ${t.supply}. Food and water come first, so everything else runs at ${rest}%.`
+        : `${where} need ${t.demand} workers and have ${t.supply}, so they run at ${pct}%.`;
     const link = `Each of your ${t.name} is one worker`;
     if (t.unmet.length > 0) {
       const names = t.unmet.map(g => goodName(ctx, g)).join(' and ');
@@ -204,6 +211,7 @@ export function derive(ctx: Ctx, run: Run): View {
       supply: tally.workforceSupply[tier] ?? 0,
       demand: tally.workforceDemand[tier] ?? 0,
       staffing: tally.staffing[tier] ?? 1,
+      restStaffing: tally.restStaffing[tier] ?? 1,
     };
   });
 

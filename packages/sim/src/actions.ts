@@ -25,6 +25,7 @@ import {
   tradeRate,
   upgradeCost,
   demolishRefund,
+  landCount,
 } from './rules';
 import { previewSecond } from './step';
 import type { Action, ActionError, ActionResult, Building, Ctx, CrateReward, Goods, Run } from './types';
@@ -166,6 +167,7 @@ function promote(ctx: Ctx, run: Run, action: Extract<Action, { type: 'promote' }
   const tier = building.tier ?? 0;
   const next = tier + 1;
   if (next > ctx.island.maxTier || next >= ctx.defs.rules.tiers.length) return fail('max-tier');
+  if (landCount(run) < (ctx.defs.rules.tiers[next]?.minLand ?? 0)) return fail('island-too-small');
   // Only a household whose needs are met is ready to move up.
   if ((run.satisfaction[tier] ?? 0) < 0.99) return fail('needs-unmet');
 

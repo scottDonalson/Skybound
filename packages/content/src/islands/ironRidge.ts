@@ -47,8 +47,13 @@ export const ironRidge = islandFromMaps({
     'tradingPost',
     'observatory',
     'dock',
+    'resinTap',
+    'lampworks',
+    'grainTerrace',
+    'bakehouse',
+    'shipyard',
   ],
-  maxTier: 1,
+  maxTier: 2,
   start: {
     // Stock comes from the landing kit.
     goods: {},
@@ -57,7 +62,7 @@ export const ironRidge = islandFromMaps({
     // The landing party. They need no housing and no supplies.
     baseWorkforce: 6,
   },
-  baseCaps: { driftwood: 400, water: 200, berries: 150, ore: 200, ingots: 150, cotton: 100, cloth: 100, tools: 60 },
+  baseCaps: { driftwood: 400, water: 200, berries: 150, ore: 200, ingots: 150, cotton: 100, cloth: 100, tools: 60, resin: 100, lamps: 60, grain: 100, bread: 100 },
   costScale: 2,
   timeScale: 4,
 });

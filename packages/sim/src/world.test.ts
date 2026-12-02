@@ -35,7 +35,7 @@ const defs: GameDefs = {
     richFindFactor: 3,
     tiers: [
       { id: 'drifters', name: 'Drifters', needs: [{ good: 'water', perMinute: 6 }], promotionCost: {} },
-      { id: 'riggers', name: 'Riggers', needs: [{ good: 'water', perMinute: 6 }], promotionCost: { driftwood: 20 } },
+      { id: 'riggers', name: 'Riggers', needs: [{ good: 'water', perMinute: 6 }], promotionCost: { driftwood: 20 }, minLand: 18 },
     ],
     arrivalSeconds: 10,
     departureSeconds: 10,
@@ -60,7 +60,9 @@ const defs: GameDefs = {
     collector: { id: 'collector', name: 'Collector', kind: 'extractor', baseCost: { driftwood: 10 }, produces: { good: 'driftwood', perMinute: 60 } },
     mine: { id: 'mine', name: 'Mine', kind: 'extractor', baseCost: { driftwood: 10 }, requiresNode: 'oreVein', produces: { good: 'ore', perMinute: 60 } },
     dwelling: { id: 'dwelling', name: 'Roost', kind: 'dwelling', baseCost: { driftwood: 10 } },
+    well: { id: 'well', name: 'Well', kind: 'extractor', baseCost: { driftwood: 10 }, produces: { good: 'water', perMinute: 60 } },
     dock: { id: 'dock', name: 'Skydock', kind: 'dock', baseCost: { driftwood: 20 } },
+    yard: { id: 'yard', name: 'Shipyard', kind: 'shipyard', baseCost: { driftwood: 20 } },
   },
   blockers: {
     cloud: { id: 'cloud', name: 'Cloud', family: 'cloudbank', baseCost: { driftwood: 5 }, baseSeconds: 3 },
@@ -85,7 +87,7 @@ function island(id: string, ground: string[], nodes: string[], caps: Record<stri
     gridSize: ground.length,
     tiles,
     keel: { ...keel, stages: [{ driftwood: 5 }] },
-    buildable: ['collector', 'mine', 'dwelling', 'dock'],
+    buildable: ['collector', 'mine', 'dwelling', 'dock', 'yard', 'well'],
     maxTier: 1,
     start: { goods: {}, buildings: [], crews: 1, baseWorkforce: 4 },
     baseCaps: caps,
@@ -125,9 +127,11 @@ const def: WorldDef = {
     maxScoutRange: 3,
     loadRetrySeconds: 15,
     shipBuildSeconds: 0,
+    shipyardCapacity: [2, 3],
+    shipyardTime: [0.5, 0.25],
     sailSeconds: 100,
   },
-  milestones: [{ id: 'first', tier: 0, count: 4 }],
+  milestones: [{ id: 'first', tier: 0, count: 4, reward: { goods: { ore: 500 }, crews: 1 } }],
 };
 
 function act(world: World, action: WorldAction): World {
@@ -552,5 +556,71 @@ describe('taking a building down', () => {
     world = act(world, onHome({ type: 'demolish', id: 1 }));
     world = advanceWorld(def, world, 60);
     expect(world.islands.home!.citizens[0]).toBe(0);
+  });
+});
+
+describe('milestones', () => {
+  it('pay out once, when claimed, and only when reached', () => {
+    let world = stock(createWorld(def, 1), 'home', { driftwood: 100, water: 100 });
+    expect(errorOf(world, { type: 'claim', milestoneId: 'nope' })).toBe('no-such-milestone');
+    expect(errorOf(world, { type: 'claim', milestoneId: 'first' })).toBe('not-reached');
+    world = act(world, onHome({ type: 'build', building: 'dwelling', x: 0, y: 0 }));
+    world = advanceWorld(def, world, 60);
+    expect(deriveWorld(def, world).milestones[0]).toMatchObject({ reached: true, claimed: false, reward: { crews: 1 } });
+    world = act(world, { type: 'claim', milestoneId: 'first' });
+    // Goods land even past the cap of 100, and home has another crew.
+    expect(world.islands.home!.goods.ore).toBe(500);
+    expect(world.islands.home!.crews).toHaveLength(2);
+    expect(deriveWorld(def, world).milestones[0]!.claimed).toBe(true);
+    expect(errorOf(world, { type: 'claim', milestoneId: 'first' })).toBe('already-claimed');
+  });
+});
+
+describe('a bigger home', () => {
+  it('is what some people need before they will settle', () => {
+    let world = stock(readyToSail(), 'home', { driftwood: 200, water: 100 });
+    world = act(world, onHome({ type: 'build', building: 'dwelling', x: 1, y: 1 }));
+    world = advanceWorld(def, world, 60, { viewing: 'home' });
+    // Nine tiles of land: Riggers want eighteen.
+    expect(errorOf(world, onHome({ type: 'promote', id: 2 }))).toBe('island-too-small');
+    world = act(world, { type: 'sail', islandId: 'ridge', side: 'east', offset: 0 });
+    world = stock(advanceWorld(def, world, 100, { viewing: 'home' }), 'home', { driftwood: 200, water: 100 });
+    world = advanceWorld(def, world, 5, { viewing: 'home' });
+    expect(errorOf(world, onHome({ type: 'promote', id: 2 }))).toBeNull();
+  });
+});
+
+describe('a Shipyard', () => {
+  it('makes every ship carry more and travel faster, by its level', () => {
+    let world = stock(twoIslands(), 'home', { driftwood: 400 });
+    expect(travelSeconds(def, world, 'home', 'ridge')).toBe(20);
+    expect(deriveWorld(def, world).shipCapacity).toBe(20);
+    world = act(world, onHome({ type: 'build', building: 'yard', x: 1, y: 1 }));
+    expect(travelSeconds(def, world, 'home', 'ridge')).toBe(10);
+    expect(scoutSeconds(def, world, 'home', 1)).toBe(20);
+    expect(deriveWorld(def, world).shipCapacity).toBe(40);
+    world = stock(world, 'ridge', { ore: 100 });
+    world = act(world, { type: 'setRoute', shipId: 1, from: 'ridge', to: 'home', good: 'ore' });
+    expect(world.islands.ridge!.goods.ore).toBe(60);
+    world = act(world, onHome({ type: 'build', building: 'yard', x: 2, y: 1 }));
+    world = act(world, onHome({ type: 'merge', sourceId: 3, targetId: 2 }));
+    expect(deriveWorld(def, world).shipCapacity).toBe(60);
+  });
+});
+
+describe('too few workers', () => {
+  it('go first to what people live on, so a shortage cannot feed itself', () => {
+    // Four in the landing party; a Well and two Collectors want six.
+    let world = stock(createWorld(def, 1), 'home', { driftwood: 100 });
+    world = act(world, onHome({ type: 'build', building: 'well', x: 0, y: 0 }));
+    world = act(world, onHome({ type: 'build', building: 'collector', x: 1, y: 0 }));
+    world = act(world, onHome({ type: 'build', building: 'collector', x: 0, y: 1 }));
+    const view = deriveWorld(def, world).islands.home!;
+    expect(view.tiers[0]).toMatchObject({ supply: 4, demand: 6, restStaffing: 0.5 });
+    // Water is something people need: the Well runs flat out. The Collectors share the other two workers.
+    expect(view.output[1]).toBeCloseTo(60);
+    expect(view.output[2]).toBeCloseTo(30);
+    expect(view.output[3]).toBeCloseTo(30);
+    expect(view.bottleneck).toContain('Food and water come first, so everything else runs at 50%');
   });
 });

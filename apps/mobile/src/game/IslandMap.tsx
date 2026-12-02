@@ -36,7 +36,7 @@ import {
 } from 'react-native-gesture-handler';
 import { useDerivedValue, useSharedValue } from 'react-native-reanimated';
 import { scheduleOnRN } from 'react-native-worklets';
-import { keelIndex, landBounds, type Building, type GameDefs, type IslandDef, type Run, type View } from '@skybound/sim';
+import { NODE_KINDS, keelIndex, landBounds, type Building, type GameDefs, type IslandDef, type Run, type View } from '@skybound/sim';
 import {
   KEEL,
   BLOCKER_LOOK,
@@ -365,8 +365,7 @@ export const IslandMap: React.FC<IslandMapProps> = ({
   const typeIds = useMemo(() => Object.keys(defs.buildings), [defs]);
 
   useEffect(() => {
-    const nodeCode = (node: string | null | undefined) =>
-      node === 'oreVein' ? 1 : node === 'fertileSoil' ? 2 : node === 'mistMeadow' ? 3 : 0;
+    const nodeCode = (node: string | null | undefined) => NODE_KINDS.indexOf(node as (typeof NODE_KINDS)[number]) + 1;
     const count = grid * grid;
     const occ = new Array<number>(count).fill(0);
     const req = new Array<number>(count).fill(0);
@@ -584,21 +583,20 @@ export const IslandMap: React.FC<IslandMapProps> = ({
 
   const ground = useMemo(() => {
     const plain = Skia.PathBuilder.Make();
-    const soil = Skia.PathBuilder.Make();
-    const vein = Skia.PathBuilder.Make();
-    const meadow = Skia.PathBuilder.Make();
+    const special = new Map(NODE_KINDS.map(kind => [kind, Skia.PathBuilder.Make()]));
     const all = Skia.PathBuilder.Make();
     run.tiles.forEach((tile, i) => {
       if (tile.gap) return;
       const c = centre(i);
       diamond(all, c.x, c.y, HALF_W, halfH);
       if (tile.blocker !== null) return;
-      if (tile.node === 'fertileSoil') diamond(soil, c.x, c.y, HALF_W, halfH);
-      else if (tile.node === 'oreVein') diamond(vein, c.x, c.y, HALF_W, halfH);
-      else if (tile.node === 'mistMeadow') diamond(meadow, c.x, c.y, HALF_W, halfH);
-      else diamond(plain, c.x, c.y, HALF_W, halfH);
+      diamond((tile.node && special.get(tile.node)) || plain, c.x, c.y, HALF_W, halfH);
     });
-    return { plain: plain.build(), soil: soil.build(), vein: vein.build(), meadow: meadow.build(), all: all.build() };
+    return {
+      plain: plain.build(),
+      special: NODE_KINDS.map(kind => ({ kind, path: special.get(kind)!.build() })),
+      all: all.build(),
+    };
   }, [run.tiles, centre, halfH]);
 
   const sprites = useMemo(() => {
@@ -678,9 +676,9 @@ export const IslandMap: React.FC<IslandMapProps> = ({
           <Group transform={worldTransform}>
             <Path path={ground.all} color="#5E6B7A" />
             <Path path={ground.plain} color={GROUND.plain} />
-            <Path path={ground.soil} color={GROUND.fertileSoil} />
-            <Path path={ground.vein} color={GROUND.oreVein} />
-            <Path path={ground.meadow} color={GROUND.mistMeadow} />
+            {ground.special.map(s => (
+              <Path key={s.kind} path={s.path} color={GROUND[s.kind]} />
+            ))}
             <Path path={ground.all} color={GROUND.line} style="stroke" strokeWidth={1} opacity={0.5} />
 
             {selectedTransform && (

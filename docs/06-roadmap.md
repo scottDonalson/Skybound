@@ -45,11 +45,11 @@ Built: tiles, blockers with a frontier and hints, a crew, buildings with levels,
 
 Those three findings are why M2 is what it is. M1's original exit test (a week of wanting to keep playing) was not met and is carried forward to M2, where it belongs.
 
-## M2. The world — built, not yet played
+## M2. The world — done
 
 **Goal:** find out whether the real game is worth playing: raising Drifters into Riggers across islands you find, take and supply.
 
-**Built (in the `m2` branch, uncommitted):**
+**Built:**
 
 - [x] Upgrades that raise output, cost goods and need more workers
 - [x] A find under every blocker, visible before clearing
@@ -65,39 +65,46 @@ Those three findings are why M2 is what it is. M1's original exit test (a week o
 - [x] Joining: an island whose Keelstone is rigged can be fitted with sails, sailed home and stitched onto the home island's grid at an edge the player picks
 - [x] The map can be looked at straight down as well as from an angle
 - [x] The Beacon replaced by the Keelstone; Wisps replaced by Driftwood; top-level upgrades need Ingots; later ships need Ingots, then Sailcloth, then Rigging
-- [x] 90 unit tests; scripted runs through the whole path and through a join; bundles for Android
-
-**Not done:**
-
+- [x] Buildings can be taken down, for half the base cost as far as storage has room
 - [x] A bot that plays the whole world (`npm run balance:world`), comparing leaving home early, late and never
 - [x] A first-time guide: one suggestion at a time, never required, can be switched off
 - [x] Playtest shortcuts: fill storage, rig a Keelstone, bring a sailing island in
 - [x] Pacing through all current content: the world bot lands on Iron Ridge at about 2 hours, joins it at about 18, and joins Mist Meadow at about 44. Ships take an hour to build, islands sail for 8 hours per unit of distance, and Mist Meadow's landing kit needs Ingots
 - [x] Finds only pay out goods the island could make itself
 - [x] The world bot plays the whole chain: ships what each island cannot make, raises Riggers, and brings both islands home
-- [ ] After the second join there is nothing left to do: about two days of content for a player who never stops
-- [ ] Tuning: the upgrade fee looks too low; nothing about ships, kits or the new islands has been tuned
-- [ ] Milestones pay nothing
-- [ ] Joining has not been seen on a phone. Sail prices and crossing times are first guesses.
+- [x] 94 unit tests; scripted runs through the whole path and through a join; bundles for Android
+
+**Not done:**
+
+- [ ] Joining, the join planner and the top-down view have not been seen on a phone
+- [ ] The upgrade fee still looks too low. Pacing between islands is tuned; this is not.
+- [ ] Milestones pay nothing (moved to M3 with the rest of rewards)
 
 **Exit test**
 
-- The owner plays for a week on their phone and wants to keep going.
 - They can say why they are playing, and it is about their people.
 - Expanding felt like their decision: they can describe a moment of choosing between going and staying.
-- The world bot shows neither expand-early nor build-up-first is clearly faster.
+- The world bot shows neither expand-early nor build-up-first is clearly faster. **Met:** they finish within about 3% of each other.
 
-**If it fails:** change the rules and repeat. Do not build M3 on hope.
+The owner dropped the week-of-play requirement on 2026-12-02 and moved on to M3. What playing turns up is fixed as it is reported.
 
 ## M3. Depth and direction
 
 **Goal:** enough game to last weeks, and a clear sense of where it is going.
 
 **Scope**
-- Windwrights and their chain; a Shipyard for better ships.
-- More sky: south and west, and a far island.
-- Milestone rewards, and whatever replaces the tech tree (to be designed: `01-game-design.md`, section 15).
-- A first-time guide for the first hour.
+- [x] Windwrights and their chain (Amber to Lanterns, Skygrain to Flatbread); a Shipyard that improves every ship.
+- [x] More sky: Amber Hollow to the south and Windrow Terraces to the far west.
+- [x] Milestone rewards, claimed on the World screen: goods, or another crew.
+- [x] What a bigger home unlocks: Windwrights only settle on a home of three islands or more.
+- [ ] Whatever replaces the tech tree (to be designed: `01-game-design.md`, section 15).
+- [ ] Windwrights arrive at the very end. They need both new islands, so there is almost nothing left to do once they exist. They need something to build toward.
+- [x] The shortage spiral is closed: when workers are short, buildings that make what people live on (and the inputs to it) are staffed first. In the bot's runs populations no longer collapse.
+- [ ] The world bot is not dependable with five islands. Both strategies now land on all four islands by about 22 hours and join three by about 57, within 10% of each other, but neither brings the last island home or raises Windwrights within a week. An earlier version of the bot did both at about 107 hours. Whether the last stretch is too hard or the bot too weak is not known, and pacing past the second join is not tuned.
+- What a bigger home unlocks: joining islands should open something beyond more room, such as tiers or buildings that need a home of a certain size (to be designed).
+- Past the content ceiling: the world bot finishes everything in about two days of continuous play, with both islands joined and nothing left to do. The new tier and the new islands are what lift it; the target is weeks.
+- The first-time guide, proven on a new player. A first version shipped in M2.
+- The world bot taught each new tier and island as it is added, so pacing is tuned as content lands.
 - The People view as a proper screen.
 - Optional partial information from scouting.
 

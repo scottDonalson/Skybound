@@ -12,7 +12,8 @@
 export type GoodId = string;
 export type Goods = Readonly<Record<GoodId, number>>;
 
-export type NodeKind = 'oreVein' | 'fertileSoil' | 'mistMeadow';
+export type NodeKind = 'oreVein' | 'fertileSoil' | 'mistMeadow' | 'amberGrove' | 'terrace';
+export const NODE_KINDS: readonly NodeKind[] = ['oreVein', 'fertileSoil', 'mistMeadow', 'amberGrove', 'terrace'];
 export type BuildingKind =
   | 'extractor'
   | 'processor'
@@ -20,7 +21,8 @@ export type BuildingKind =
   | 'warehouse'
   | 'tradingPost'
   | 'observatory'
-  | 'dock';
+  | 'dock'
+  | 'shipyard';
 export type BlockerFamily = 'cloudbank' | 'overgrowth' | 'rockfall' | 'ruin' | 'stormwall';
 
 export interface Flow {
@@ -69,6 +71,11 @@ export interface TierDef {
   needs: Flow[];
   /** Cost to promote a Dwelling into this tier. Empty for the first tier. */
   promotionCost: Goods;
+  /**
+   * Tiles of land an island needs before anyone of this tier will live there.
+   * This is what joining islands is for: some people only settle on a big home.
+   */
+  minLand?: number;
 }
 
 export interface RulesDef {
@@ -305,6 +312,7 @@ export type ActionError =
   | 'cannot-pause'
   | 'not-a-dwelling'
   | 'max-tier'
+  | 'island-too-small'
   | 'needs-unmet'
   | 'no-trading-post'
   | 'bad-trade'

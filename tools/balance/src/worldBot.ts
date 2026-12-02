@@ -135,6 +135,7 @@ export function runWorldBot(
 ): WorldBotResult {
   const home = def.home.id;
   const dockDef = Object.values(def.defs.buildings).find(b => b.kind === 'dock');
+  const yardDef = Object.values(def.defs.buildings).find(b => b.kind === 'shipyard');
   const tierNeeds = def.defs.rules.tiers[0]?.needs.map(n => n.good) ?? [];
 
   let world: World = createWorld(def, 1);
@@ -175,7 +176,12 @@ export function runWorldBot(
     if ((homeRun.goods['ingots'] ?? 0) >= 1) mark('Ingots at home');
     if (joined >= 1) mark('first join');
     if (joined >= 2) mark('second join');
+    if (joined >= 3) mark('third join');
+    if (joined >= 4) mark('fourth join');
+    if (colonies.length + joined >= 3) mark('third landing');
+    if (colonies.length + joined >= 4) mark('fourth landing');
     if ((view.people[1]?.count ?? 0) >= 1) mark(`first ${view.people[1]!.name}`);
+    if ((view.people[2]?.count ?? 0) >= 1) mark(`first ${view.people[2]!.name}`);
     for (const id in world.islands) {
       if (world.islands[id]!.buildings.some(b => b.level >= 3)) mark('a level 3 building');
     }
@@ -279,7 +285,9 @@ export function runWorldBot(
     const homeMakes = made(home);
     const homeShort = needsOf(home).filter(good => !homeMakes.has(good));
     const jobs: { id: string; out: string; back: string | null }[] = [];
-    for (let round = 0; round < 2; round++) {
+    // With few islands apart, each can have more ships.
+    const rounds = Math.max(2, Math.ceil(4 / Math.max(1, colonies.length)));
+    for (let round = 0; round < rounds; round++) {
       for (const id of colonies) {
         const colonyMakes = made(id);
         const unmet = new Set(view.islands[id]!.tiers.flatMap(t => t.unmet));
@@ -337,6 +345,22 @@ export function runWorldBot(
       if (world.ships.length < fleet && hasDock && Object.keys(holding[home] ?? {}).length === 0) {
         want[home] = { ...(want[home] ?? {}), ...shortOf(homeRun, view.shipPrice) };
         if (canAfford(world.islands[home]!.goods, view.shipPrice)) act({ type: 'buildShip', islandId: home });
+      }
+    }
+
+    // --- Rewards, and a Shipyard once there is anyone to work in it -----------
+    for (const m of view.milestones) if (m.reached && !m.claimed) act({ type: 'claim', milestoneId: m.id });
+    if (yardDef && (homeView.tiers[yardDef.workforceTier ?? 0]?.count ?? 0) > 0) {
+      const now = world.islands[home]!;
+      if (!now.buildings.some(b => b.type === yardDef.id)) {
+        const price = buildingPrice(homeCtx, now, yardDef);
+        want[home] = { ...(want[home] ?? {}), ...shortOf(now, price) };
+        const tile = emptyGround(homeCtx, now);
+        if (tile !== null && canAfford(now.goods, price)) {
+          if (act({ type: 'island', islandId: home, action: { type: 'build', building: yardDef.id, x: tile % now.gridSize, y: Math.floor(tile / now.gridSize) } })) {
+            mark('Shipyard');
+          }
+        }
       }
     }
 
