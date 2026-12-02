@@ -315,6 +315,21 @@ export function validateWorld(world: WorldDef): string[] {
   }
   if ((dock?.workforceTier ?? 0) !== 0) issues.push('world: the Skydock must be staffed by the first tier');
 
+  // Stock stops a little short of a full store, so a price equal to the cap can
+  // never be paid. The first steps away from home must fit with room to spare.
+  const nearest = [...world.sky].sort((a, b) => a.distance - b.distance)[0];
+  for (const [what, bag] of [
+    ['a ship', world.rules.shipCost],
+    ['a Skydock', dock?.baseCost ?? {}],
+    ['the nearest landing kit', nearest?.landingKit ?? {}],
+  ] as const) {
+    for (const good in bag) {
+      if ((bag[good] ?? 0) > (world.home.baseCaps[good] ?? 0) * 0.9) {
+        issues.push(`world: ${what} costs ${bag[good]} ${good}, too close to what home can store (${world.home.baseCaps[good] ?? 0})`);
+      }
+    }
+  }
+
   // Across the whole sky: every node a building needs exists, and every need can be made.
   const nodes = new Set(all.flatMap(i => i.tiles.map(t => t.node)));
   for (const def of Object.values(world.defs.buildings)) {

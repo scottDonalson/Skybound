@@ -163,6 +163,12 @@ interface Plan {
   reserve: Goods;
   /** Upgrade the producers of a good instead of building another, when there is no room. */
   upgradeFor: ((good: string) => Action | null) | null;
+  /**
+   * With nothing else to do, house more people. The single-island bots stop at
+   * the Keelstone and do not need this; a bot playing the whole game does,
+   * because more people is what the game is for.
+   */
+  growPeople?: boolean;
 }
 
 function cheapestBlocker(view: View): number | null {
@@ -328,9 +334,17 @@ function wantBuild(ctx: Ctx, run: Run, view: View, plan: Plan): Action | null {
     def.kind === 'dwelling' || (spare[def.workforceTier ?? 0] ?? 0) >= crewSize;
 
   /** Build a producer, or first whatever it is waiting on: an input, a node, workers. */
+  const canMake = (good: string, depth = 0): boolean => {
+    const producer = producerOf(ctx, good);
+    if (!producer || depth > 6) return false;
+    if (producer.requiresNode && !run.tiles.some(t => t.node === producer.requiresNode && !t.gap)) return false;
+    return (producer.consumes ?? []).every(c => canMake(c.good, depth + 1));
+  };
+
   const grow = (good: string, inputSlack: number): Action | null => {
     const producer = producerOf(ctx, good);
-    if (!producer) return null;
+    // Something this island has no ground for has to come from elsewhere.
+    if (!producer || !canMake(good)) return null;
     for (const input of producer.consumes ?? []) {
       const rate = view.rates[input.good];
       if (rate && rate.net <= inputSlack * input.perMinute && (run.goods[input.good] ?? 0) < 40) {
@@ -435,6 +449,15 @@ function wantBuild(ctx: Ctx, run: Run, view: View, plan: Plan): Action | null {
       if (action) return action;
     }
   }
+
+  // 5. Nothing pressing: room for more people, as long as the ones here are looked after.
+  if (plan.growPeople) {
+    const first = view.tiers[0];
+    if (first && first.unmet.length === 0 && first.count >= first.capacity) {
+      const action = tryBuild(dwelling);
+      if (action) return action;
+    }
+  }
   return null;
 }
 
@@ -442,7 +465,27 @@ export function decideForTrace(ctx: Ctx, run: Run, view: View, policy: Policy): 
   return decide(ctx, run, view, policy);
 }
 
-function decide(ctx: Ctx, run: Run, view: View, policy: Policy): Action | null {
+/**
+ * Decide for one island of a larger world, while keeping some goods back for
+ * something the island itself knows nothing about (a ship, a landing kit).
+ *
+ * `hold` is never spent: the island is played as if it did not have it. `want`
+ * is what the island should try to make more of, on top of its own plans.
+ */
+export function decideHolding(ctx: Ctx, run: Run, policy: Policy, hold: Goods, want: Goods = {}): Action | null {
+  const goods: Record<string, number> = { ...run.goods };
+  const wanted: Record<string, number> = { ...want };
+  for (const good in hold) {
+    const have = goods[good] ?? 0;
+    const kept = hold[good] ?? 0;
+    goods[good] = Math.max(0, have - kept);
+    if (kept > have) wanted[good] = (wanted[good] ?? 0) + (kept - have);
+  }
+  const held: Run = { ...run, goods };
+  return decide(ctx, held, derive(ctx, held), policy, wanted, true);
+}
+
+function decide(ctx: Ctx, run: Run, view: View, policy: Policy, want: Goods = {}, growPeople = false): Action | null {
   if (view.crate.ready && policy.crates !== false) return { type: 'openCrate' };
 
   const delivery = wantDelivery(ctx, run, view);
@@ -463,7 +506,7 @@ function decide(ctx: Ctx, run: Run, view: View, policy: Policy): Action | null {
     if (action) return action;
   }
 
-  const plan: Plan = { target: null, reserve: {}, upgradeFor: null };
+  const plan: Plan = { target: null, reserve: {}, upgradeFor: null, growPeople };
   const crewFree = view.freeCrews > 0;
   if (crewFree) {
     plan.target = neededBlocker(ctx, run, view);
@@ -493,6 +536,11 @@ function decide(ctx: Ctx, run: Run, view: View, policy: Policy): Action | null {
   if (plan.target !== null) {
     const entry = view.frontier.find(f => f.tile === plan.target);
     if (entry) plan.reserve = entry.cost;
+  }
+  if (Object.keys(want).length > 0) {
+    const reserve: Record<string, number> = { ...plan.reserve };
+    for (const good in want) reserve[good] = (reserve[good] ?? 0) + (want[good] ?? 0);
+    plan.reserve = reserve;
   }
   // A weighing player also upgrades the producers of a good that has nowhere left to be built.
   if (policy.merge === 'weigh') plan.upgradeFor = good => upgrade({ spare, making: good });

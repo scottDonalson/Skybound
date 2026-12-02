@@ -30,8 +30,8 @@ export const ironRidge = islandFromMaps({
     'f......',
   ],
   keelStages: [
-    { ingots: 60 },
-    { ingots: 200, water: 100 },
+    { ingots: 3000 },
+    { ingots: 15000, water: 6000 },
   ],
   buildable: [
     'driftNet',
@@ -59,5 +59,5 @@ export const ironRidge = islandFromMaps({
   },
   baseCaps: { driftwood: 400, water: 200, berries: 150, ore: 200, ingots: 150, cotton: 100, cloth: 100, tools: 60 },
   costScale: 2,
-  timeScale: 2,
+  timeScale: 4,
 });

@@ -52,10 +52,20 @@ On top of the prices above:
 | Second ship | 40 Ingots |
 | Third ship | 60 Ingots, 40 Sailcloth |
 | Every ship after | 80 Ingots, 60 Sailcloth, 30 Rigging |
-| Sails for Iron Ridge | 300 Driftwood, 100 Ingots, from its own stock |
-| Sails for Mist Meadow | 400 Driftwood, 100 Sailcloth, from its own stock |
+| Sails for Iron Ridge | 400 Driftwood, 150 Ingots, from its own stock |
+| Sails for Mist Meadow | 500 Driftwood, 150 Sailcloth, from its own stock |
 
-All first guesses.
+### Time between islands
+
+| What | How long |
+|---|---|
+| Building a ship | 1 hour |
+| Travel, per unit of distance, one way | 7m 30s (twice that while either Keelstone is unrigged) |
+| An island under sail, per unit of distance | 8 hours |
+| Landing kit for Iron Ridge | 350 Driftwood, 170 Water, 120 Berries |
+| Landing kit for Mist Meadow | 600 Driftwood, 250 Water, 200 Berries, 300 Ingots |
+
+Tuned against the world bot (`npm run balance:world`), which plays without a break and knows the map: it lands on Iron Ridge at about 2 hours, on Mist Meadow at about 5, joins Iron Ridge at about 18 and Mist Meadow at about 44. A person will be slower. Leaving home early and building up first end within a few percent of each other.
 
 ## 3. Islands
 

@@ -20,9 +20,9 @@ export const world: WorldDef = {
       island: ironRidge,
       sector: 'east',
       distance: 1,
-      landingKit: { driftwood: 200, water: 80, berries: 60 },
+      landingKit: { driftwood: 350, water: 170, berries: 120 },
       // Rigged with its own metal.
-      sailCost: { driftwood: 300, ingots: 100 },
+      sailCost: { driftwood: 400, ingots: 150 },
     },
     {
       // Further out. The only Mist Meadow, so the only Mistcotton, so the only
@@ -30,27 +30,29 @@ export const world: WorldDef = {
       island: mistMeadow,
       sector: 'north',
       distance: 2,
-      landingKit: { driftwood: 300, water: 120, berries: 100 },
+      // The kit needs metal: Iron Ridge has to be working before Mist Meadow can be taken.
+      landingKit: { driftwood: 600, water: 250, berries: 200, ingots: 300 },
       // Rigged with its own cloth.
-      sailCost: { driftwood: 400, cloth: 100 },
+      sailCost: { driftwood: 500, cloth: 150 },
     },
   ],
   rules: {
-    travelSeconds: 45,
+    travelSeconds: 450,
     unriggedFactor: 2,
     // Basic goods only, so a first ship can be afforded from home alone, by
     // going without everything else for a while.
-    shipCost: { driftwood: 250, water: 60, berries: 40 },
+    shipCost: { driftwood: 350, water: 150, berries: 100 },
     shipPriceGrowth: 1.6,
     // The first ship is driftwood and stores. A second needs metal, so it waits
     // for Iron Ridge. After that they need Sailcloth, and then Rigging.
     shipFittings: [{}, { ingots: 40 }, { ingots: 60, cloth: 40 }, { ingots: 80, cloth: 60, tools: 30 }],
-    shipCapacity: 40,
-    scoutSupplies: { water: 30, berries: 20 },
+    shipCapacity: 120,
+    scoutSupplies: { water: 60, berries: 40 },
     maxScoutRange: 3,
     loadRetrySeconds: 30,
-    // An island is slow: ten minutes for each unit of distance.
-    sailSeconds: 600,
+    shipBuildSeconds: 3600,
+    // An island is slow: eight hours for each unit of distance.
+    sailSeconds: 8 * 60 * 60,
   },
   milestones: [
     { id: 'drifters-10', tier: 0, count: 10 },

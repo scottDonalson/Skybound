@@ -132,6 +132,7 @@ export function WorldSheet({ visible, onClose, def, world, view, viewing, act }:
     const t = s.task;
     if (t.kind === 'idle') return `Idle at ${nameOf(s.home)}`;
     if (t.kind === 'scout') return `Scouting ${t.sector}, back in ${formatDuration(t.returnsAt - world.time)}`;
+    if (t.kind === 'building') return `Being built at ${nameOf(s.home)}, ready in ${formatDuration(t.readyAt - world.time)}`;
     if (t.kind === 'landing') return `Carrying a landing party to ${nameOf(t.islandId)}, ${formatDuration(t.arrivesAt - world.time)}`;
     const what = `${GOOD_ICON[t.good] ?? t.good}${t.returnGood ? ` ⇄ ${GOOD_ICON[t.returnGood] ?? t.returnGood}` : ''}`;
     if (t.leg === 'loading') return `${nameOf(t.from)} → ${nameOf(t.to)} ${what}: waiting for cargo`;

@@ -30,7 +30,7 @@ export const defs: GameDefs = {
     richFindFactor: 3,
     priceGrowth: 1.15,
     ringCostGrowth: 1.25,
-    ringTimeGrowth: 1.3,
+    ringTimeGrowth: 1.5,
     cancelRefund: 0.5,
     demolishRefund: 0.5,
     tiers: [

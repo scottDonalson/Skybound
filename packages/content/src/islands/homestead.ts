@@ -32,8 +32,8 @@ export const homestead = islandFromMaps({
     '.......',
   ],
   keelStages: [
-    { water: 60 },
-    { water: 120, berries: 60 },
+    { water: 400 },
+    { water: 1200, berries: 800 },
   ],
   buildable: [
     'driftNet',

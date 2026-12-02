@@ -124,6 +124,7 @@ const def: WorldDef = {
     scoutSupplies: { water: 5 },
     maxScoutRange: 3,
     loadRetrySeconds: 15,
+    shipBuildSeconds: 0,
     sailSeconds: 100,
   },
   milestones: [{ id: 'first', tier: 0, count: 4 }],
@@ -176,6 +177,28 @@ describe('ships', () => {
     expect(shipPrice(def, world)).toEqual({ driftwood: 80, ore: 3 });
     expect(world.ships).toEqual([{ id: 1, home: 'home', task: { kind: 'idle' } }]);
     expect(errorOf(stock(world, 'home', { driftwood: 10 }), { type: 'buildShip', islandId: 'home' })).toBe('cannot-afford');
+  });
+});
+
+describe('a new ship', () => {
+  it('spends time on the slip before it can be sent anywhere', () => {
+    const slow: WorldDef = { ...def, rules: { ...def.rules, shipBuildSeconds: 30 } };
+    let world = stock(createWorld(slow, 1), 'home', { driftwood: 400, water: 100 });
+    const go = (action: WorldAction) => {
+      const result = applyWorldAction(slow, world, action);
+      if (!result.ok) return result.error;
+      world = result.world;
+      return null;
+    };
+    go(onHome({ type: 'build', building: 'dock', x: 0, y: 0 }));
+    expect(go({ type: 'buildShip', islandId: 'home' })).toBeNull();
+    expect(world.ships[0]!.task).toEqual({ kind: 'building', readyAt: 30 });
+    expect(go({ type: 'scout', shipId: 1, sector: 'east', range: 1 })).toBe('ship-busy');
+    world = advanceWorld(slow, world, 29);
+    expect(world.ships[0]!.task.kind).toBe('building');
+    world = advanceWorld(slow, world, 1);
+    expect(world.ships[0]!.task).toEqual({ kind: 'idle' });
+    expect(go({ type: 'scout', shipId: 1, sector: 'east', range: 1 })).toBeNull();
   });
 });
 

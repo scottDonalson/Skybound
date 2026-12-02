@@ -5,6 +5,7 @@
   "description": "Headless bots and pacing reports.",
   "scripts": {
     "start": "tsx src/index.ts",
+    "world": "tsx src/world.ts",
     "typecheck": "tsc --noEmit"
   },
   "dependencies": {

@@ -51,6 +51,8 @@ export interface WorldRules {
   maxScoutRange: number;
   /** A ship with nothing to load waits this long before trying again. */
   loadRetrySeconds: number;
+  /** Seconds a new ship spends being built before it can be given anything to do. */
+  shipBuildSeconds: number;
   /** Seconds an island takes to sail one unit of distance home. */
   sailSeconds: number;
 }
@@ -79,6 +81,8 @@ export type ShipTask =
   | { kind: 'idle' }
   | { kind: 'scout'; sector: string; range: number; returnsAt: number }
   | { kind: 'landing'; islandId: string; arrivesAt: number }
+  /** Still on the slip at its Skydock. */
+  | { kind: 'building'; readyAt: number }
   | {
       kind: 'route';
       from: string;
@@ -362,7 +366,12 @@ export function applyWorldAction(def: WorldDef, world: World, action: WorldActio
       if (!hasDock(def, run)) return fail('no-dock');
       const price = shipPrice(def, world);
       if (!canAfford(run.goods, price)) return fail('cannot-afford');
-      const ship: Ship = { id: world.nextShipId, home: action.islandId, task: { kind: 'idle' } };
+      const wait = def.rules.shipBuildSeconds;
+      const ship: Ship = {
+        id: world.nextShipId,
+        home: action.islandId,
+        task: wait > 0 ? { kind: 'building', readyAt: world.time + Math.ceil(wait) } : { kind: 'idle' },
+      };
       return {
         ok: true,
         world: {
@@ -501,6 +510,8 @@ function eventTime(ship: Ship): number | null {
       return null;
     case 'scout':
       return ship.task.returnsAt;
+    case 'building':
+      return ship.task.readyAt;
     case 'landing':
       return ship.task.arrivesAt;
     case 'route':
@@ -511,6 +522,8 @@ function eventTime(ship: Ship): number | null {
 /** Something a ship did while time passed. For the interface to announce. */
 function resolveShip(def: WorldDef, world: World, ship: Ship): World {
   const task = ship.task;
+
+  if (task.kind === 'building') return withShip(world, { ...ship, task: { kind: 'idle' } });
 
   if (task.kind === 'scout') {
     // The nearest island in that sector, within range, that is not already known.

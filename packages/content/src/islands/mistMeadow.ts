@@ -30,8 +30,8 @@ export const mistMeadow = islandFromMaps({
     '......m',
   ],
   keelStages: [
-    { cotton: 150 },
-    { cloth: 120, water: 150 },
+    { cotton: 2000 },
+    { cloth: 3000, water: 3000 },
   ],
   buildable: [
     'driftNet',
@@ -57,5 +57,5 @@ export const mistMeadow = islandFromMaps({
   },
   baseCaps: { driftwood: 500, water: 250, berries: 200, ore: 100, ingots: 100, cotton: 250, cloth: 150, tools: 60 },
   costScale: 2.5,
-  timeScale: 3,
+  timeScale: 6,
 });

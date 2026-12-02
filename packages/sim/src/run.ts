@@ -5,13 +5,37 @@ import type { Building, Ctx, Goods, Run, Tile } from './types';
 /**
  * Decide what every blocker hides. A find is worth a share of what the blocker
  * costs to clear, paid in a different good from the ones it costs, so clearing
- * turns what you have plenty of into something else. Seeded, so an island's
+ * turns what you have plenty of into something else the island makes. Seeded, so an island's
  * finds are the same every time it is rebuilt from its log.
  */
+/**
+ * The goods this island could make for itself: what its buildings produce,
+ * given the ground it has, following chains from raw goods up.
+ */
+function makeableHere(ctx: Ctx): Set<string> {
+  const nodes = new Set(ctx.island.tiles.map(t => t.node));
+  const made = new Set<string>();
+  for (let changed = true; changed; ) {
+    changed = false;
+    for (const id of ctx.island.buildable) {
+      const def = ctx.defs.buildings[id];
+      if (!def?.produces || made.has(def.produces.good)) continue;
+      if (def.requiresNode && !nodes.has(def.requiresNode)) continue;
+      if ((def.consumes ?? []).some(c => !made.has(c.good))) continue;
+      made.add(def.produces.good);
+      changed = true;
+    }
+  }
+  return made;
+}
+
 function placeFinds(ctx: Ctx, tiles: Tile[], seed: number): number {
   const { rules, goods } = ctx.defs;
   const value = (id: string) => goods.find(g => g.id === id)?.value ?? 0;
-  const usable = goods.filter(g => (g.value ?? 0) > 0 && (ctx.island.baseCaps[g.id] ?? 0) > 0);
+  // Only what the island could make anyway. A find speeds things up; it must
+  // not hand over metal on an island with no ore, or there is no reason to leave.
+  const local = makeableHere(ctx);
+  const usable = goods.filter(g => (g.value ?? 0) > 0 && (ctx.island.baseCaps[g.id] ?? 0) > 0 && local.has(g.id));
   let state = seedRng(seed);
 
   for (let i = 0; i < tiles.length; i++) {

@@ -69,10 +69,14 @@ Those three findings are why M2 is what it is. M1's original exit test (a week o
 
 **Not done:**
 
-- [ ] Run on a phone. Nothing since the first prototype has been launched on a device.
-- [ ] A bot that plays the world, to check that expanding early and building up first are both viable
+- [x] A bot that plays the whole world (`npm run balance:world`), comparing leaving home early, late and never
+- [x] A first-time guide: one suggestion at a time, never required, can be switched off
+- [x] Playtest shortcuts: fill storage, rig a Keelstone, bring a sailing island in
+- [x] Pacing through all current content: the world bot lands on Iron Ridge at about 2 hours, joins it at about 18, and joins Mist Meadow at about 44. Ships take an hour to build, islands sail for 8 hours per unit of distance, and Mist Meadow's landing kit needs Ingots
+- [x] Finds only pay out goods the island could make itself
+- [x] The world bot plays the whole chain: ships what each island cannot make, raises Riggers, and brings both islands home
+- [ ] After the second join there is nothing left to do: about two days of content for a player who never stops
 - [ ] Tuning: the upgrade fee looks too low; nothing about ships, kits or the new islands has been tuned
-- [ ] A first-time guide. A new player is told nothing about ships or why they would want one.
 - [ ] Milestones pay nothing
 - [ ] Joining has not been seen on a phone. Sail prices and crossing times are first guesses.
 

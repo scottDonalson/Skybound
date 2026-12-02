@@ -12,6 +12,8 @@ import {
   advanceWorld,
   applyWorldAction,
   createWorld,
+  ctxOf,
+  deriveWorld,
   type Action,
   type ScoutReport,
   type World,
@@ -58,6 +60,8 @@ interface Saved {
   lastWall: number;
   /** The island on screen. */
   viewing: string;
+  /** Whether the first-time guide is shown. */
+  guide: boolean;
 }
 
 interface GameState extends Saved {
@@ -75,8 +79,15 @@ interface GameState extends Saved {
   resume: (now: number) => void;
   dismissSummary: () => void;
   restart: (now: number) => void;
+  setGuide: (on: boolean) => void;
   /** Testing aid: jump forward as if the app had been closed. */
   debugSkip: (seconds: number) => void;
+  /** Testing aid: fill the storage of the island on screen. */
+  debugFill: () => void;
+  /** Testing aid: rig the Keelstone of the island on screen without paying for it. */
+  debugRig: () => void;
+  /** Testing aid: bring the island under sail home now. */
+  debugLandfall: () => void;
 }
 
 function newSeed(now: number): number {
@@ -170,7 +181,7 @@ function stillViewing(world: World, viewing: string): string {
   return world.islands[viewing] ? viewing : worldDef.home.id;
 }
 
-const fresh: Saved = { world: null, lastWall: 0, viewing: worldDef.home.id };
+const fresh: Saved = { world: null, lastWall: 0, viewing: worldDef.home.id, guide: true };
 
 export const useGame = create<GameState>()(
   persist(
@@ -237,6 +248,35 @@ export const useGame = create<GameState>()(
 
       dismissSummary: () => set({ summary: null }),
 
+      setGuide: on => set({ guide: on }),
+
+      debugFill: () => {
+        const { world, viewing } = get();
+        const run = world?.islands[viewing];
+        if (!world || !run) return;
+        const caps = deriveWorld(worldDef, world).islands[viewing]?.caps ?? {};
+        const goods: Record<string, number> = { ...run.goods };
+        for (const good in caps) goods[good] = Math.max(goods[good] ?? 0, caps[good] ?? 0);
+        set({ world: { ...world, islands: { ...world.islands, [viewing]: { ...run, goods } } } });
+      },
+
+      debugRig: () => {
+        const { world, viewing } = get();
+        const run = world?.islands[viewing];
+        const ctx = run ? ctxOf(worldDef, viewing, run) : undefined;
+        if (!world || !run || !ctx || run.keelRiggedAt !== null) return;
+        const rigged = { ...run, keelStage: ctx.island.keel.stages.length, keelDelivered: {}, keelRiggedAt: run.time };
+        set({ world: { ...world, islands: { ...world.islands, [viewing]: rigged } } });
+      },
+
+      debugLandfall: () => {
+        const { world, viewing } = get();
+        if (!world?.sailing) return;
+        const soon = { ...world, sailing: { ...world.sailing, arrivesAt: world.time + 1 } };
+        const after = advanceWorld(worldDef, soon, 1, { viewing });
+        set({ world: after, viewing: stillViewing(after, viewing) });
+      },
+
       restart: now =>
         set({ world: createWorld(worldDef, newSeed(now)), lastWall: now, viewing: worldDef.home.id, summary: null }),
 
@@ -251,14 +291,14 @@ export const useGame = create<GameState>()(
       name: SAVE_KEY,
       version: SAVE_VERSION,
       storage,
-      partialize: state => ({ world: state.world, lastWall: state.lastWall, viewing: state.viewing }),
+      partialize: state => ({ world: state.world, lastWall: state.lastWall, viewing: state.viewing, guide: state.guide }),
       // Older saves start over, except the one version that only differs in names.
       migrate: (saved, version) => {
         if (version !== 3) return { ...fresh };
         try {
           let text = JSON.stringify(saved);
           for (const [from, to] of RENAMED_SINCE_3) text = text.replace(from, to);
-          return JSON.parse(text) as Saved;
+          return { ...fresh, ...(JSON.parse(text) as Partial<Saved>) };
         } catch {
           return { ...fresh };
         }

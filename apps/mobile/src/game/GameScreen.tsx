@@ -22,6 +22,7 @@ import { buildingAt, ctxOf, deriveWorld, type Action, type WorldAction } from '@
 import { IslandMap } from './IslandMap';
 import { Hud, Panel } from './Panels';
 import { WorldSheet } from './WorldSheet';
+import { suggest } from './guide';
 import { flushSave, useGame, worldDef } from './gameStore';
 import { ERROR_TEXT, GOOD_ICON, formatDuration, formatGoods } from './look';
 
@@ -45,6 +46,7 @@ export const GameScreen: React.FC = () => {
   const world = useGame(s => s.world);
   const viewing = useGame(s => s.viewing);
   const summary = useGame(s => s.summary);
+  const guideOn = useGame(s => s.guide);
 
   const [selected, setSelected] = useState<number | null>(null);
   const [toast, setToast] = useState<string | null>(null);
@@ -87,6 +89,11 @@ export const GameScreen: React.FC = () => {
   // Joining moves every tile, so a selection made before it points somewhere else now.
   useEffect(() => setSelected(null), [gridSize]);
   const view = worldView?.islands[viewing] ?? null;
+
+  const suggestion = useMemo(
+    () => (guideOn && world && worldView && ctx ? suggest(worldDef, world, worldView, viewing, ctx) : null),
+    [guideOn, world, worldView, viewing, ctx]
+  );
 
   const say = useCallback((message: string) => {
     if (!message) return;
@@ -197,6 +204,15 @@ export const GameScreen: React.FC = () => {
       </View>
 
       <Hud ctx={ctx} run={run} view={view} onMenu={() => setMenuOpen(true)} />
+
+      {suggestion ? (
+        <View style={styles.guide}>
+          <Text style={styles.guideText}>💡 {suggestion.text}</Text>
+          <TouchableOpacity onPress={() => useGame.getState().setGuide(false)} hitSlop={10}>
+            <Text style={styles.guideClose}>✕</Text>
+          </TouchableOpacity>
+        </View>
+      ) : null}
 
       <View style={styles.map}>
         <IslandMap
@@ -327,6 +343,23 @@ export const GameScreen: React.FC = () => {
                 <Text style={styles.cardButtonText}>{option.label}</Text>
               </TouchableOpacity>
             ))}
+            {[
+              { label: 'Fill this island’s storage', run: () => useGame.getState().debugFill() },
+              { label: 'Rig this island’s Keelstone', run: () => useGame.getState().debugRig() },
+              ...(world.sailing ? [{ label: 'Bring the sailing island in now', run: () => useGame.getState().debugLandfall() }] : []),
+              { label: guideOn ? 'Hide the guide' : 'Show the guide', run: () => useGame.getState().setGuide(!guideOn) },
+            ].map(option => (
+              <TouchableOpacity
+                key={option.label}
+                style={[styles.cardButton, styles.cardButtonQuiet]}
+                onPress={() => {
+                  setMenuOpen(false);
+                  option.run();
+                }}
+              >
+                <Text style={styles.cardButtonText}>{option.label}</Text>
+              </TouchableOpacity>
+            ))}
             <TouchableOpacity
               style={[styles.cardButton, styles.cardButtonDanger]}
               onPress={() => {
@@ -358,6 +391,15 @@ const styles = StyleSheet.create({
   worldButton: { paddingHorizontal: 12, paddingVertical: 7, borderRadius: 8, backgroundColor: '#FFD166', marginLeft: 4 },
   worldButtonText: { color: '#1F2430', fontSize: 13, fontWeight: '800' },
   map: { flex: 1 },
+  guide: {
+    flexDirection: 'row',
+    alignItems: 'flex-start',
+    backgroundColor: '#24415F',
+    paddingHorizontal: 12,
+    paddingVertical: 8,
+  },
+  guideText: { color: '#F2F7FB', fontSize: 13, lineHeight: 18, flex: 1 },
+  guideClose: { color: '#9FB2C6', fontSize: 16, marginLeft: 10 },
   loading: { flex: 1, alignItems: 'center', justifyContent: 'center', backgroundColor: '#152232' },
   loadingText: { color: '#FFFFFF', fontSize: 24, fontWeight: '700' },
   toast: {
