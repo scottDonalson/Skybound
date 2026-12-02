@@ -100,7 +100,7 @@ The owner dropped the week-of-play requirement on 2026-12-02 and moved on to M3.
 - [x] Needs that begin once a tier has grown: twenty Windwrights expect Flatbread as well.
 - [x] Farhaven, the far island: 9 by 9, found only with a Shipyard.
 - [x] Rewards never pay out metal: a milestone was letting a player who never left home reach level 3.
-- [ ] Whatever replaces the tech tree (to be designed: `01-game-design.md`, section 15).
+- [x] Renown replaces the tech tree: earned from passing ships and from bringing islands home, spent on lasting perks.
 - [ ] Windwrights can now arrive after the second join and have Farhaven to work toward, but the bot shows neither: it raises them only at about 88 hours and never reaches Farhaven in a week. Untested by play.
 - [x] The shortage spiral is closed: when workers are short, buildings that make what people live on (and the inputs to it) are staffed first. In the bot's runs populations no longer collapse.
 - [ ] The world bot is not dependable late on. It now upgrades when building gets too dear, and one strategy joins all four nearer islands at about 85 hours with Windwrights and a Shipyard soon after; the other stalls with three joined and home short of Water and Berries. Pacing past the second join is not tuned.
@@ -111,8 +111,11 @@ The owner dropped the week-of-play requirement on 2026-12-02 and moved on to M3.
 - The world bot taught each new tier and island as it is added, so pacing is tuned as content lands.
 - [x] The People screen: every tier's numbers, needs and whether each is met on each island, where they live, what they work in, how to raise the next tier, and milestones to claim.
 - [x] Passing ships: traders every three hours who take a surplus and pay more than it is worth in something home is short of. The first of the evergreen loops.
-- [ ] The other evergreen loops: an endless sky of generated islands (needs an answer to how large one home may grow), and timed Expeditions (M4 onward). No prestige reset: decided 2026-12-02.
-- Optional partial information from scouting.
+- [x] The endless sky: once the charts are exhausted, a scout at full reach always finds a new generated island, each further and harder than the last. No cap on how large home may grow (decided 2026-12-02).
+- [ ] A very large home has never been drawn on a phone. The map draws every tile of a joined island every time it changes; past some size that will need tiles off screen left out.
+- [ ] Prices in the endless sky, Renown costs and perk strengths are first guesses. The world bot does not play past the charted islands.
+- [ ] Timed Expeditions (M4 onward). No prestige reset: decided 2026-12-02.
+- [x] Partial information from scouting: a scout that sweeps past an island finds it without learning its ground. Sending one exactly that far, or landing, settles it.
 
 **Exit test:** a new player reaches Riggers without help, and the owner is still finding decisions in week three.
 

@@ -122,6 +122,8 @@ What differs between islands is their size, their nodes, and how costly their bl
 - A sighting tells you what the island's ground is good for, how far it is, and what landing there will take.
 - Islands are on their own paths around the Heart. What is in reach is a fact about now, which is why Expedition islands pass and are gone.
 
+A scout finds the nearest unknown island within its range, but only sees what its ground is good for if it turns back right where the island lies. A long sweep is the cheap way to learn that something is out there; a second trip at the right distance, or a landing made blind, is what it costs to know what.
+
 ## 9. Taking and holding an island
 
 Nothing forbids going to a sighted island. Three costs stand in the way:
@@ -184,6 +186,21 @@ Traders drift past home every few hours and wait most of a day. Each asks for a 
 - Two wait at most. One you have no use for can be sent away to make room.
 
 This is the daily reason to come back once the chains are built, and it keeps working however large the world gets, because orders grow with production. There is no reset anywhere in the game: the world and the people in it are kept.
+
+### Renown
+
+Renown is what the long game is played for: earned a little at a time, spent on things that are kept for good.
+
+- **Earned** by serving a passing ship (1) and by bringing an island home (3).
+- **Spent** on perks, each with several levels that cost more each time: another clearing crew at home, ships that carry more, ships that travel faster, passing ships that pay more, and room for more passing ships to wait.
+
+This replaces the tech tree of the first version of the game. There are no branches to choose between and nothing is locked out: only an order to buy things in.
+
+### The endless sky
+
+The charted islands run out; the sky does not. Once every charted island has been found, a scout sent as far as it can go always finds another, which nobody made by hand. Each is further out, more heavily blocked and asks more of its Keelstone than the last. They can be landed on, worked and brought home like any other, and there is no limit to how large home may grow.
+
+The same world always holds the same islands, in the same order.
 
 ## 11. Expeditions
 

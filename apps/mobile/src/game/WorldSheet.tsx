@@ -10,6 +10,7 @@ import {
   berthHolds,
   berthOffsets,
   canAfford,
+  islandName,
   landBounds,
   sailCost,
   sailSeconds,
@@ -105,7 +106,7 @@ function BerthPreview({ host, guest, at, holds }: { host: Run; guest: Run; at: {
 
 export function WorldSheet({ visible, onClose, def, world, view, viewing, act }: Props) {
   const held = Object.keys(world.islands);
-  const nameOf = (id: string) => (id === def.home.id ? def.home.name : def.sky.find(s => s.island.id === id)?.island.name ?? id);
+  const nameOf = (id: string) => islandName(def, id);
   const goods = def.defs.goods;
 
   const [shipId, setShipId] = useState<number | null>(null);
@@ -163,6 +164,43 @@ export function WorldSheet({ visible, onClose, def, world, view, viewing, act }:
             </Text>
           ))}
           <Text style={styles.note}>Needs, homes and milestones are on the People screen (👥, top right of the map).</Text>
+
+          {/* Renown */}
+          <Text style={styles.section}>Renown: {view.renown}</Text>
+          <Text style={styles.note}>
+            Earned by serving passing ships ({def.rules.renownPerDeal} each) and bringing islands home ({def.rules.renownPerJoin}
+            each). What it buys is kept for good.
+          </Text>
+          {view.perks.map(perk => {
+            const effect =
+              perk.nextValue === null
+                ? ''
+                : perk.kind === 'crew'
+                  ? `another clearing crew at ${nameOf(def.home.id)}`
+                  : perk.kind === 'shipCapacity'
+                    ? `ships carry ×${perk.nextValue}`
+                    : perk.kind === 'shipTime'
+                      ? `trips take ×${perk.nextValue} as long`
+                      : perk.kind === 'traderProfit'
+                        ? `passing ships pay +${Math.round(perk.nextValue * 100)}% more`
+                        : `${perk.nextValue} more passing ${perk.nextValue === 1 ? 'ship' : 'ships'} can wait`;
+            return (
+              <View key={perk.id} style={styles.milestone}>
+                <Text style={[styles.note, styles.perk]}>
+                  {perk.name} {'●'.repeat(perk.level)}
+                  {'○'.repeat(perk.levels - perk.level)}
+                  {effect ? `  ·  next: ${effect}` : '  ·  as good as it gets'}
+                </Text>
+                {perk.nextCost !== null ? (
+                  <Button
+                    label={`${perk.nextCost} Renown`}
+                    disabled={view.renown < perk.nextCost}
+                    onPress={() => act({ type: 'buyPerk', perkId: perk.id })}
+                  />
+                ) : null}
+              </View>
+            );
+          })}
 
           {/* Passing ships */}
           <Text style={styles.section}>Passing ships</Text>
@@ -340,7 +378,10 @@ export function WorldSheet({ visible, onClose, def, world, view, viewing, act }:
             <>
               {/* Scout */}
               <Text style={styles.section}>Scout with ship {ship.id}</Text>
-              <Text style={styles.note}>The sky is unknown. Pick a direction and how far to look.</Text>
+              <Text style={styles.note}>
+                The sky is unknown. Pick a direction and how far to look. A scout finds the nearest island within reach,
+                but only sees its ground clearly if it turns back right where the island lies.
+              </Text>
               <View style={styles.chips}>
                 {def.sectors.map(s => (
                   <Chip key={s} label={cap(s)} on={sector === s} onPress={() => setSector(s)} />
@@ -356,6 +397,12 @@ export function WorldSheet({ visible, onClose, def, world, view, viewing, act }:
                   />
                 ))}
               </View>
+              {view.endless ? (
+                <Text style={styles.note}>
+                  Everything on the charts has been found. A scout sent as far as it can go will always find somewhere
+                  nobody has charted, each further and harder than the last.
+                </Text>
+              ) : null}
               {view.scoutReach <= def.rules.maxScoutRange ? (
                 <Text style={styles.note}>A Shipyard would let scouts look further than Far.</Text>
               ) : null}
@@ -377,10 +424,18 @@ export function WorldSheet({ visible, onClose, def, world, view, viewing, act }:
                   <Text style={styles.line}>
                     🏝 {s.name} · {cap(s.sector)}, {s.distance === 1 ? 'near' : s.distance === 2 ? 'further out' : s.distance === 3 ? 'far' : 'beyond'}
                   </Text>
-                  <Text style={styles.note}>
-                    Ground: {s.nodes.map(n => NODE_NAME[n as keyof typeof NODE_NAME] ?? n).join(', ') || 'nothing special'}.
-                    Almost all of it is blocked.
-                  </Text>
+                  {s.surveyed ? (
+                    <Text style={styles.note}>
+                      Ground: {s.nodes.map(n => NODE_NAME[n as keyof typeof NODE_NAME] ?? n).join(', ') || 'nothing special'}.
+                      Almost all of it is blocked.
+                    </Text>
+                  ) : (
+                    <Text style={styles.note}>
+                      Seen from a long way off: nobody could tell what its ground is good for. Send a scout {cap(s.sector)},{' '}
+                      {s.distance === 1 ? 'Near' : s.distance === 2 ? 'Further' : s.distance === 3 ? 'Far' : 'Beyond'}, for a
+                      closer look, or land and find out.
+                    </Text>
+                  )}
                   <View style={styles.row}>
                     <Button
                       label="Send a landing party"
@@ -444,7 +499,9 @@ export function WorldSheet({ visible, onClose, def, world, view, viewing, act }:
           {world.lastScout ? (
             <Text style={styles.note}>
               Last scout ({world.lastScout.sector}):{' '}
-              {world.lastScout.found ? `found ${nameOf(world.lastScout.found)}.` : 'found nothing that far out.'}
+              {world.lastScout.found
+                ? `found ${nameOf(world.lastScout.found)}${world.lastScout.clear === false ? ', from too far off to see its ground' : ''}.`
+                : 'found nothing that far out.'}
             </Text>
           ) : null}
         </ScrollView>
@@ -464,7 +521,8 @@ const styles = StyleSheet.create({
   note: { color: '#9FB2C6', fontSize: 13, marginTop: 3 },
   reached: { color: '#7BE0A1' },
   milestones: { marginTop: 4 },
-  milestone: { flexDirection: 'row', alignItems: 'center', justifyContent: 'space-between', minHeight: 30 },
+  milestone: { flexDirection: 'row', alignItems: 'center', justifyContent: 'space-between', minHeight: 30, marginTop: 4 },
+  perk: { flex: 1, marginRight: 8 },
   ship: { padding: 8, borderRadius: 8, marginTop: 6, backgroundColor: '#1D2D40' },
   shipOn: { borderWidth: 1, borderColor: '#3A86FF' },
   sighting: { padding: 8, borderRadius: 8, marginTop: 6, backgroundColor: '#1D2D40' },

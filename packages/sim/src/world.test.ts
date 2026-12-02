@@ -136,6 +136,15 @@ const def: WorldDef = {
     traderMinutes: 1,
     traderMinimum: 10,
     traderProfit: 1.5,
+    renownPerDeal: 1,
+    renownPerJoin: 3,
+    perks: [
+      { id: 'hands', name: 'More hands', kind: 'crew', costs: [1, 2], values: [1, 2] },
+      { id: 'holds', name: 'Bigger holds', kind: 'shipCapacity', costs: [2], values: [1.5] },
+      { id: 'sails', name: 'Trimmed sails', kind: 'shipTime', costs: [2], values: [0.5] },
+      { id: 'name', name: 'A good name', kind: 'traderProfit', costs: [1], values: [0.5] },
+      { id: 'roads', name: 'Busy roads', kind: 'traderMax', costs: [1], values: [1] },
+    ],
     sailSeconds: 100,
   },
   milestones: [{ id: 'first', tier: 0, count: 4, reward: { goods: { ore: 500 }, crews: 1 } }],
@@ -225,7 +234,7 @@ describe('scouting', () => {
     expect(world.sighted).toEqual([]);
     world = advanceWorld(def, world, 1);
     expect(world.sighted).toEqual(['ridge']);
-    expect(world.lastScout).toEqual({ sector: 'east', range: 1, found: 'ridge', at: 40 });
+    expect(world.lastScout).toEqual({ sector: 'east', range: 1, found: 'ridge', clear: true, at: 40 });
     expect(world.ships[0]!.task).toEqual({ kind: 'idle' });
     expect(deriveWorld(def, world).sightings[0]).toMatchObject({ islandId: 'ridge', distance: 1, nodes: ['oreVein'] });
   });
@@ -737,5 +746,195 @@ describe('passing ships', () => {
     const { traders: _t, nextTraderAt: _n, nextTraderId: _i, tradersServed: _s, traderRng: _r, lastTraderAt: _a, lastDeal: _d, ...old } = start;
     const revived = advanceWorld(trading, old as World, 60);
     expect(revived.traders).toHaveLength(1);
+  });
+});
+
+describe('a wide sweep', () => {
+  it('finds an island without learning its ground; a scout sent exactly that far does', () => {
+    // The ridge is one unit east. Sweeping two units finds it, from too far off to tell much.
+    let world = act(withShip(), { type: 'scout', shipId: 1, sector: 'east', range: 2 });
+    world = advanceWorld(def, world, 80);
+    expect(world.sighted).toEqual(['ridge']);
+    expect(world.lastScout).toMatchObject({ found: 'ridge', clear: false });
+    expect(deriveWorld(def, world).sightings[0]).toMatchObject({ surveyed: false, nodes: [] });
+    // It can be landed on blind, or looked at again from the right distance.
+    expect(errorOf(world, { type: 'land', shipId: 1, islandId: 'ridge' })).toBeNull();
+    world = act(world, { type: 'scout', shipId: 1, sector: 'east', range: 1 });
+    world = advanceWorld(def, world, 40);
+    expect(world.sighted).toEqual(['ridge']);
+    expect(world.lastScout).toMatchObject({ found: 'ridge', clear: true });
+    expect(deriveWorld(def, world).sightings[0]).toMatchObject({ surveyed: true, nodes: ['oreVein'] });
+  });
+
+  it('is settled by landing', () => {
+    let world = act(withShip(), { type: 'scout', shipId: 1, sector: 'east', range: 3 });
+    world = advanceWorld(def, world, 120);
+    expect(world.glimpsed).toEqual(['ridge']);
+    world = advanceWorld(def, act(world, { type: 'land', shipId: 1, islandId: 'ridge' }), 20);
+    expect(world.glimpsed).toEqual([]);
+    expect(world.islands.ridge).toBeDefined();
+  });
+});
+
+describe('Renown', () => {
+  const trading: WorldDef = { ...def, rules: { ...def.rules, traderIntervalSeconds: 50 } };
+  const go = (world: World, action: WorldAction): World => {
+    const result = applyWorldAction(trading, world, action);
+    if (!result.ok) throw new Error(`${action.type} failed: ${result.error}`);
+    return result.world;
+  };
+  /** Home with a ship, a ridge to trade with, and some Renown in hand. */
+  const famous = (renown: number): World => ({ ...twoIslands(), renown });
+
+  it('is earned by serving passing ships and by bringing islands home', () => {
+    let world = stock(createWorld(trading, 1), 'home', { driftwood: 100 });
+    world = go(world, onHome({ type: 'build', building: 'collector', x: 0, y: 0 }));
+    world = go(world, onHome({ type: 'build', building: 'well', x: 1, y: 0 }));
+    world = advanceWorld(trading, world, 50);
+    const trader = world.traders[0]!;
+    world = go(stock(world, 'home', { [trader.good]: 500 }), { type: 'supply', traderId: trader.id });
+    expect(world.renown).toBe(1);
+
+    let joining = stock(readyToSail(), 'home', { driftwood: 200 });
+    joining = act(joining, { type: 'sail', islandId: 'ridge', side: 'east', offset: 0 });
+    expect(advanceWorld(def, joining, 100).renown).toBe(3);
+  });
+
+  it('buys perks a level at a time, and refuses what it cannot cover', () => {
+    let world = famous(3);
+    expect(errorOf(world, { type: 'buyPerk', perkId: 'nope' })).toBe('no-such-perk');
+    world = act(world, { type: 'buyPerk', perkId: 'hands' });
+    expect(world.renown).toBe(2);
+    expect(world.islands.home!.crews).toHaveLength(2);
+    world = act(world, { type: 'buyPerk', perkId: 'hands' });
+    expect(world.islands.home!.crews).toHaveLength(3);
+    expect(errorOf({ ...world, renown: 9 }, { type: 'buyPerk', perkId: 'hands' })).toBe('perk-maxed');
+    expect(errorOf(world, { type: 'buyPerk', perkId: 'holds' })).toBe('not-enough-renown');
+    expect(deriveWorld(def, world).perks[0]).toMatchObject({ id: 'hands', level: 2, levels: 2, nextCost: null });
+  });
+
+  it('makes ships carry more and travel faster, on top of a Shipyard', () => {
+    let world = famous(4);
+    expect(deriveWorld(def, world).shipCapacity).toBe(20);
+    expect(travelSeconds(def, world, 'home', 'ridge')).toBe(20);
+    world = act(act(world, { type: 'buyPerk', perkId: 'holds' }), { type: 'buyPerk', perkId: 'sails' });
+    expect(deriveWorld(def, world).shipCapacity).toBe(30);
+    expect(travelSeconds(def, world, 'home', 'ridge')).toBe(10);
+  });
+
+  it('makes passing ships pay more, and lets another wait', () => {
+    let world = stock(createWorld(trading, 1), 'home', { driftwood: 100 });
+    world = go(world, onHome({ type: 'build', building: 'collector', x: 0, y: 0 }));
+    world = go(world, onHome({ type: 'build', building: 'well', x: 1, y: 0 }));
+    const plain = advanceWorld(trading, world, 50).traders[0]!;
+    world = go(go({ ...world, renown: 2 }, { type: 'buyPerk', perkId: 'name' }), { type: 'buyPerk', perkId: 'roads' });
+    const better = advanceWorld(trading, world, 50).traders[0]!;
+    // Same order, paid at 2.0 where it was 1.5.
+    expect(better.amount).toBe(plain.amount);
+    const paid = (t: typeof plain) => Object.values(t.pays)[0]!;
+    expect(paid(better) / paid(plain)).toBeCloseTo(2 / 1.5, 1);
+    // Arriving every 30 and staying 100, three would overlap: only with the perk do all three wait.
+    const busy: WorldDef = { ...trading, rules: { ...trading.rules, traderIntervalSeconds: 30 } };
+    const hurry = (w: World) => advanceWorld(busy, { ...w, nextTraderAt: 30 }, 95).traders.length;
+    expect(hurry(stock(createWorld(busy, 1), 'home', { driftwood: 100 }))).toBe(0);
+    expect(hurry({ ...world, perks: { name: 1 } })).toBe(2);
+    expect(hurry(world)).toBe(3);
+  });
+});
+
+describe('the endless sky', () => {
+  const endless: WorldDef = {
+    ...def,
+    endless: {
+      gridSize: 5,
+      baseDistance: 4,
+      islandsPerDistance: 2,
+      blockers: { near: ['cloud'], mid: ['cloud'], far: ['cloud'] },
+      buildable: ['collector', 'mine', 'dwelling', 'dock', 'yard', 'well'],
+      maxTier: 1,
+      baseCaps: { driftwood: 500, water: 200, ore: 200 },
+      crews: 1,
+      baseWorkforce: 4,
+      costScale: 2,
+      costScaleStep: 1,
+      timeScale: 2,
+      timeScaleStep: 1,
+      kit: { driftwood: 60 },
+      kitStep: { driftwood: 20 },
+      sail: { driftwood: 30 },
+      sailYield: 10,
+      keelAmount: 100,
+      keelGrowth: 2,
+      mainNodes: 3,
+      sideNodes: 0,
+      names: { oreVein: ['Slate', 'Iron'] },
+      places: ['Reach', 'Spur'],
+    },
+  };
+  const go = (world: World, action: WorldAction): World => {
+    const result = applyWorldAction(endless, world, action);
+    if (!result.ok) throw new Error(`${action.type} failed: ${result.error}`);
+    return result.world;
+  };
+  /** Every charted island found: the ridge held, the far one sighted. */
+  function charted(): World {
+    let world = stock(twoIslands(), 'home', { water: 100 });
+    world = go(world, { type: 'scout', shipId: 1, sector: 'north', range: 3 });
+    return stock(advanceWorld(endless, world, 200), 'home', { water: 100, driftwood: 400 });
+  }
+
+  it('is closed while anything charted is still unfound', () => {
+    let world = stock(twoIslands(), 'home', { water: 100 });
+    expect(deriveWorld(endless, world).endless).toBe(false);
+    world = advanceWorld(endless, go(world, { type: 'scout', shipId: 1, sector: 'south', range: 3 }), 200);
+    expect(world.lastScout).toMatchObject({ found: null });
+  });
+
+  it('gives a scout at full reach a new island every time, each further and harder than the last', () => {
+    let world = charted();
+    expect(deriveWorld(endless, world).endless).toBe(true);
+    // Short of full reach finds nothing.
+    world = advanceWorld(endless, go(world, { type: 'scout', shipId: 1, sector: 'south', range: 2 }), 200);
+    expect(world.lastScout).toMatchObject({ found: null });
+    world = advanceWorld(endless, go(world, { type: 'scout', shipId: 1, sector: 'south', range: 3 }), 200);
+    const first = world.lastScout!.found!;
+    expect(first).toBe('far:1:0:south');
+    world = stock(world, 'home', { water: 100 });
+    world = advanceWorld(endless, go(world, { type: 'scout', shipId: 1, sector: 'west', range: 3 }), 200);
+    world = stock(world, 'home', { water: 100 });
+    world = advanceWorld(endless, go(world, { type: 'scout', shipId: 1, sector: 'south', range: 3 }), 200);
+    expect(world.generated).toBe(3);
+    const sightings = deriveWorld(endless, world).sightings.filter(s => s.islandId.startsWith('far:'));
+    expect(sightings.map(s => s.distance)).toEqual([4, 4, 5]);
+    expect(sightings.map(s => s.landingKit.driftwood)).toEqual([60, 80, 100]);
+    expect(sightings.every(s => s.surveyed && s.nodes.includes('oreVein') && s.name.length > 3)).toBe(true);
+  });
+
+  it('holds islands that can be landed on, worked, and brought home like any other', () => {
+    let world = charted();
+    world = advanceWorld(endless, go(world, { type: 'scout', shipId: 1, sector: 'south', range: 3 }), 200);
+    const id = world.lastScout!.found!;
+    world = go(stock(world, 'home', { driftwood: 400 }), { type: 'land', shipId: 1, islandId: id });
+    world = advanceWorld(endless, world, 200);
+    const run = world.islands[id]!;
+    expect(run.gridSize).toBe(5);
+    expect(run.goods.driftwood).toBe(60);
+    // Seven open tiles to land on, and the rest to clear.
+    expect(run.tiles.filter(t => t.blocker === null)).toHaveLength(8);
+    expect(deriveWorld(endless, world).islands[id]!.frontier.length).toBeGreaterThan(0);
+    // The same id always means the same island.
+    const again = advanceWorld(endless, go(stock(charted(), 'home', { driftwood: 400 }), { type: 'scout', shipId: 1, sector: 'south', range: 3 }), 200);
+    expect(again.lastScout!.found).toBe(id);
+
+    // Rig both Keelstones by hand, then sail it home.
+    const rig = (w: World, island: string): World => ({
+      ...w,
+      islands: { ...w.islands, [island]: { ...w.islands[island]!, keelRiggedAt: 1, keelStage: 9, goods: { ...w.islands[island]!.goods, driftwood: 100, ore: 100 } } },
+    });
+    world = go(rig(rig(world, 'home'), id), { type: 'sail', islandId: id, side: 'south', offset: 0 });
+    world = advanceWorld(endless, world, 100 * 4);
+    expect(world.islands[id]).toBeUndefined();
+    expect(world.islands.home!.parts!.map(p => p.islandId)).toEqual(['home', id]);
+    expect(deriveWorld(endless, world).islands.home!.caps.driftwood).toBe(1000);
   });
 });

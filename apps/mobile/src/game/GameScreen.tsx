@@ -18,7 +18,7 @@ import {
   View,
 } from 'react-native';
 import { GestureHandlerRootView } from 'react-native-gesture-handler';
-import { buildingAt, ctxOf, deriveWorld, type Action, type WorldAction } from '@skybound/sim';
+import { buildingAt, ctxOf, deriveWorld, islandName as nameOfIsland, type Action, type WorldAction } from '@skybound/sim';
 import { IslandMap } from './IslandMap';
 import { Hud, Panel } from './Panels';
 import { PeopleSheet } from './PeopleSheet';
@@ -39,8 +39,7 @@ function useSaveLoaded(): boolean {
   return loaded;
 }
 
-const islandName = (id: string) =>
-  id === worldDef.home.id ? worldDef.home.name : worldDef.sky.find(s => s.island.id === id)?.island.name ?? id;
+const islandName = (id: string) => nameOfIsland(worldDef, id);
 
 export const GameScreen: React.FC = () => {
   const loaded = useSaveLoaded();
@@ -156,7 +155,7 @@ export const GameScreen: React.FC = () => {
     else if (lit && !before.lit) say('The Keelstone is rigged. This island holds steady now, and ships find it at full speed.');
     else if (islandCount > before.islands) say('A landing party has made landfall. A new island is yours to work.');
     else if (scoutAt !== before.scoutAt && world.lastScout) {
-      say(world.lastScout.found ? `Scout: sighted ${islandName(world.lastScout.found)}.` : 'Scout: nothing found that far out.');
+      say(world.lastScout.found ? `Scout: sighted ${islandName(world.lastScout.found)}${world.lastScout.clear === false ? ', from a long way off' : ''}.` : 'Scout: nothing found that far out.');
     }
     // Only the values above decide when to speak.
     // eslint-disable-next-line react-hooks/exhaustive-deps

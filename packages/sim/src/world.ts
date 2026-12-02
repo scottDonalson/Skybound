@@ -10,6 +10,7 @@
 import { applyAction } from './actions';
 import { derive, type View } from './derive';
 import { EPSILON, add, canAfford, housingCapacity, powInt, storageCaps, subtract } from './rules';
+import { endlessId, endlessSky, type EndlessDef } from './endless';
 import { SIDES, berth, berthHolds, stitch, type Side } from './join';
 import { nextFloat, seedRng } from './rng';
 import { createRun } from './run';
@@ -78,6 +79,31 @@ export interface WorldRules {
   traderMinimum: number;
   /** What they pay is worth this many times what they take. */
   traderProfit: number;
+  /** Renown earned for each passing ship served and each island brought home. */
+  renownPerDeal: number;
+  renownPerJoin: number;
+  /** What Renown buys. */
+  perks: PerkDef[];
+}
+
+/**
+ * A lasting improvement bought with Renown. Each has levels; `costs` and
+ * `values` have one entry per level, and the value in force is the one for the
+ * level owned.
+ */
+export interface PerkDef {
+  id: string;
+  name: string;
+  /**
+   * - crew: another clearing crew at home, per level.
+   * - shipCapacity: ships carry this many times as much.
+   * - shipTime: trips take this many times as long.
+   * - traderProfit: added to what passing ships pay.
+   * - traderMax: more passing ships can wait at once.
+   */
+  kind: 'crew' | 'shipCapacity' | 'shipTime' | 'traderProfit' | 'traderMax';
+  costs: number[];
+  values: number[];
 }
 
 export interface MilestoneReward {
@@ -102,6 +128,8 @@ export interface WorldDef {
   sectors: string[];
   rules: WorldRules;
   milestones: MilestoneDef[];
+  /** Islands past the charted ones, generated as they are found. Leave out for a sky that ends. */
+  endless?: EndlessDef;
 }
 
 // ---------------------------------------------------------------------------
@@ -139,6 +167,8 @@ export interface ScoutReport {
   range: number;
   /** Island found, or null when the trip turned up nothing. */
   found: string | null;
+  /** Whether the scout got close enough to see what the island's ground is good for. */
+  clear: boolean;
   at: number;
 }
 
@@ -150,6 +180,12 @@ export interface World {
   islands: Readonly<Record<string, Run>>;
   /** Islands seen by a scout and not yet landed on. */
   sighted: readonly string[];
+  /**
+   * Sighted islands seen only from a distance: where they are is known, what
+   * their ground is good for is not. A scout sent exactly as far as the island
+   * lies sees it clearly; one sweeping further sees only that it is there.
+   */
+  glimpsed: readonly string[];
   ships: readonly Ship[];
   nextShipId: number;
   lastScout: ScoutReport | null;
@@ -168,6 +204,11 @@ export interface World {
   /** The most recent arrival and the most recent completed deal, for the interface to announce. */
   lastTraderAt: number;
   lastDeal: { pays: Goods; at: number } | null;
+  /** Renown not yet spent, and the level owned of each perk. */
+  renown: number;
+  perks: Readonly<Record<string, number>>;
+  /** How many islands of the endless sky have been found. */
+  generated: number;
 }
 
 /** A passing ship waiting off home for a delivery. */
@@ -209,7 +250,9 @@ export type WorldAction =
   /** Give a passing ship what it asks for, from home's stock. Part deliveries count. */
   | { type: 'supply'; traderId: number }
   /** Send a passing ship on its way, to make room for another. */
-  | { type: 'dismiss'; traderId: number };
+  | { type: 'dismiss'; traderId: number }
+  /** Spend Renown on the next level of a perk. */
+  | { type: 'buyPerk'; perkId: string };
 
 export type WorldError =
   | ActionError
@@ -231,7 +274,10 @@ export type WorldError =
   | 'no-such-milestone'
   | 'not-reached'
   | 'already-claimed'
-  | 'no-such-trader';
+  | 'no-such-trader'
+  | 'no-such-perk'
+  | 'perk-maxed'
+  | 'not-enough-renown';
 
 export type WorldResult = { ok: true; world: World } | { ok: false; error: WorldError };
 
@@ -241,9 +287,19 @@ const fail = (error: WorldError): WorldResult => ({ ok: false, error });
 // Lookups
 // ---------------------------------------------------------------------------
 
+/** An island out in the sky, charted or generated, with where it lies and what reaching it costs. */
+export function skyOf(def: WorldDef, islandId: string): SkyIslandDef | undefined {
+  for (const s of def.sky) if (s.island.id === islandId) return s;
+  return endlessSky(def, islandId);
+}
+
 export function islandDef(def: WorldDef, islandId: string): IslandDef | undefined {
   if (def.home.id === islandId) return def.home;
-  return def.sky.find(s => s.island.id === islandId)?.island;
+  return skyOf(def, islandId)?.island;
+}
+
+export function islandName(def: WorldDef, islandId: string): string {
+  return islandDef(def, islandId)?.name ?? islandId;
 }
 
 const composites = new WeakMap<WorldDef, Map<string, IslandDef>>();
@@ -296,6 +352,11 @@ export function ctxOf(def: WorldDef, islandId: string, run?: Run): Ctx | undefin
   return { defs: def.defs, island };
 }
 
+/** True once every charted island has been sighted, landed on or brought home. */
+export function chartedSkyKnown(def: WorldDef, world: World): boolean {
+  return def.sky.every(s => world.sighted.includes(s.island.id) || s.island.id in world.islands || isJoined(world, s.island.id));
+}
+
 /** True once an island has been joined onto another and is no longer a place of its own. */
 export function isJoined(world: World, islandId: string): boolean {
   for (const id in world.islands) {
@@ -310,15 +371,28 @@ export function sailSeconds(def: WorldDef, islandId: string): number {
 }
 
 export function sailCost(def: WorldDef, islandId: string): Goods {
-  return def.sky.find(s => s.island.id === islandId)?.sailCost ?? {};
+  return skyOf(def, islandId)?.sailCost ?? {};
 }
 
 function distanceOf(def: WorldDef, islandId: string): number {
-  return def.sky.find(s => s.island.id === islandId)?.distance ?? 0;
+  return skyOf(def, islandId)?.distance ?? 0;
 }
 
 function isRigged(world: World, islandId: string): boolean {
   return (world.islands[islandId]?.keelRiggedAt ?? null) !== null;
+}
+
+/** The value in force of a kind of perk: the fallback when none is owned. Several of a kind multiply or add. */
+function perkValue(def: WorldDef, world: World, kind: PerkDef['kind'], fallback: number, combine: 'times' | 'plus'): number {
+  let value = fallback;
+  for (const perk of def.rules.perks) {
+    if (perk.kind !== kind) continue;
+    const level = world.perks?.[perk.id] ?? 0;
+    if (level <= 0) continue;
+    const owned = perk.values[Math.min(level, perk.values.length) - 1] ?? 0;
+    value = combine === 'times' ? value * owned : value + owned;
+  }
+  return value;
 }
 
 /** The level of the best Shipyard on any island you hold. 0 without one. */
@@ -345,12 +419,14 @@ export function scoutReach(def: WorldDef, world: World): number {
 
 /** What one ship carries, with the best Shipyard's improvements. */
 export function shipCapacity(def: WorldDef, world: World): number {
-  return Math.floor(def.rules.shipCapacity * yardFactor(def.rules.shipyardCapacity, shipyardLevel(def, world)));
+  const yard = yardFactor(def.rules.shipyardCapacity, shipyardLevel(def, world));
+  return Math.floor(perkValue(def, world, 'shipCapacity', def.rules.shipCapacity * yard, 'times'));
 }
 
 /** Seconds per unit of distance, with the best Shipyard's improvements. */
 function unitSeconds(def: WorldDef, world: World): number {
-  return def.rules.travelSeconds * yardFactor(def.rules.shipyardTime, shipyardLevel(def, world));
+  const yard = yardFactor(def.rules.shipyardTime, shipyardLevel(def, world));
+  return perkValue(def, world, 'shipTime', def.rules.travelSeconds * yard, 'times');
 }
 
 /** One-way travel time between two islands. Unrigged Keelstones make ships slow. */
@@ -404,6 +480,7 @@ export function createWorld(def: WorldDef, seed: number): World {
     time: 0,
     islands: { [def.home.id]: createRun({ defs: def.defs, island: def.home }, seed) },
     sighted: [],
+    glimpsed: [],
     ships: [],
     nextShipId: 1,
     lastScout: null,
@@ -417,6 +494,9 @@ export function createWorld(def: WorldDef, seed: number): World {
     traderRng: seedRng(seed + 7331),
     lastTraderAt: -1,
     lastDeal: null,
+    renown: 0,
+    perks: {},
+    generated: 0,
   };
 }
 
@@ -522,7 +602,7 @@ export function applyWorldAction(def: WorldDef, world: World, action: WorldActio
       const ship = world.ships.find(s => s.id === action.shipId);
       if (!ship) return fail('no-such-ship');
       if (ship.task.kind !== 'idle') return fail('ship-busy');
-      const target = def.sky.find(s => s.island.id === action.islandId);
+      const target = skyOf(def, action.islandId);
       if (!target || !world.sighted.includes(action.islandId)) return fail('not-sighted');
       const home = world.islands[ship.home];
       if (!home) return fail('no-such-island');
@@ -622,6 +702,7 @@ export function applyWorldAction(def: WorldDef, world: World, action: WorldActio
             ? world.traders.filter(t => t.id !== trader.id)
             : world.traders.map(t => (t.id === trader.id ? { ...t, delivered: t.delivered + give } : t)),
           tradersServed: (world.tradersServed ?? 0) + (done ? 1 : 0),
+          renown: (world.renown ?? 0) + (done ? def.rules.renownPerDeal : 0),
           lastDeal: done ? { pays: trader.pays, at: world.time } : world.lastDeal ?? null,
         },
       };
@@ -632,11 +713,29 @@ export function applyWorldAction(def: WorldDef, world: World, action: WorldActio
       return { ok: true, world: { ...world, traders: world.traders.filter(t => t.id !== action.traderId) } };
     }
 
+    case 'buyPerk': {
+      const perk = def.rules.perks.find(k => k.id === action.perkId);
+      if (!perk) return fail('no-such-perk');
+      const level = world.perks?.[perk.id] ?? 0;
+      const cost = perk.costs[level];
+      if (cost === undefined) return fail('perk-maxed');
+      if ((world.renown ?? 0) < cost) return fail('not-enough-renown');
+      let next: World = { ...world, renown: (world.renown ?? 0) - cost, perks: { ...(world.perks ?? {}), [perk.id]: level + 1 } };
+      if (perk.kind === 'crew') {
+        // Crews are people, so this one takes effect by adding them, at home.
+        const home = next.islands[def.home.id];
+        const before = level > 0 ? perk.values[level - 1] ?? 0 : 0;
+        const extra = Math.max(0, Math.round((perk.values[level] ?? 0) - before));
+        if (home && extra > 0) next = withIsland(next, def.home.id, { ...home, crews: [...home.crews, ...new Array<null>(extra).fill(null)] });
+      }
+      return { ok: true, world: next };
+    }
+
     case 'sail': {
       const guest = world.islands[action.islandId];
       const host = world.islands[def.home.id];
       if (!guest || !host) return fail('no-such-island');
-      const sky = def.sky.find(s => s.island.id === action.islandId);
+      const sky = skyOf(def, action.islandId);
       if (!sky) return fail('is-home');
       if ((world.sailing ?? null) !== null) return fail('already-sailing');
       if (guest.keelRiggedAt === null) return fail('keel-unrigged');
@@ -687,7 +786,19 @@ function resolveShip(def: WorldDef, world: World, ship: Ship): World {
   if (task.kind === 'building') return withShip(world, { ...ship, task: { kind: 'idle' } });
 
   if (task.kind === 'scout') {
-    // The nearest island in that sector, within range, that is not already known.
+    const glimpsed = world.glimpsed ?? [];
+    // A closer look: an island already glimpsed in this sector, at exactly this range.
+    const again = def.sky.find(
+      s => s.sector === task.sector && s.distance === task.range && glimpsed.includes(s.island.id)
+    );
+    if (again) {
+      return {
+        ...withShip(world, { ...ship, task: { kind: 'idle' } }),
+        glimpsed: glimpsed.filter(id => id !== again.island.id),
+        lastScout: { sector: task.sector, range: task.range, found: again.island.id, clear: true, at: world.time },
+      };
+    }
+    // Otherwise the nearest island in that sector, within range, that is not already known.
     const candidates = def.sky
       .filter(
         s =>
@@ -698,16 +809,27 @@ function resolveShip(def: WorldDef, world: World, ship: Ship): World {
           !isJoined(world, s.island.id)
       )
       .sort((a, b) => a.distance - b.distance);
-    const found = candidates[0]?.island.id ?? null;
+    let found = candidates[0]?.island.id ?? null;
+    // Seen clearly only if the scout turned back right where the island lies.
+    let clear = candidates[0] !== undefined && candidates[0].distance === task.range;
+    let generated = world.generated ?? 0;
+    // Nothing charted left to find anywhere: a scout at the limit of its reach finds what nobody has charted.
+    if (found === null && def.endless && task.range >= scoutReach(def, world) && chartedSkyKnown(def, world)) {
+      found = endlessId(world.seed, generated, task.sector);
+      clear = true;
+      generated += 1;
+    }
     return {
       ...withShip(world, { ...ship, task: { kind: 'idle' } }),
       sighted: found ? [...world.sighted, found] : world.sighted,
-      lastScout: { sector: task.sector, range: task.range, found, at: world.time },
+      glimpsed: found && !clear ? [...glimpsed, found] : glimpsed,
+      generated,
+      lastScout: { sector: task.sector, range: task.range, found, clear, at: world.time },
     };
   }
 
   if (task.kind === 'landing') {
-    const target = def.sky.find(s => s.island.id === task.islandId);
+    const target = skyOf(def, task.islandId);
     if (!target || task.islandId in world.islands || isJoined(world, task.islandId)) {
       return withShip(world, { ...ship, task: { kind: 'idle' } });
     }
@@ -718,6 +840,7 @@ function resolveShip(def: WorldDef, world: World, ship: Ship): World {
       ...withShip(world, { ...ship, task: { kind: 'idle' } }),
       islands: { ...world.islands, [task.islandId]: landed },
       sighted: world.sighted.filter(id => id !== task.islandId),
+      glimpsed: (world.glimpsed ?? []).filter(id => id !== task.islandId),
     };
   }
 
@@ -784,7 +907,7 @@ function resolveSailing(def: WorldDef, world: World): World {
   const home = def.home.id;
   const host = world.islands[home];
   const guest = world.islands[sailing.islandId];
-  const sky = def.sky.find(s => s.island.id === sailing.islandId);
+  const sky = skyOf(def, sailing.islandId);
   if (!host || !guest || !sky) return { ...world, sailing: null };
 
   let joined = stitch(host, guest, sky.island, berth(host, guest, sailing.side, sailing.offset));
@@ -805,7 +928,14 @@ function resolveSailing(def: WorldDef, world: World): World {
   const islands: Record<string, Run> = {};
   for (const id in world.islands) if (id !== sailing.islandId) islands[id] = world.islands[id]!;
   islands[home] = joined;
-  return { ...world, islands, ships, sailing: null, lastJoin: { islandId: sailing.islandId, at: world.time } };
+  return {
+    ...world,
+    islands,
+    ships,
+    sailing: null,
+    lastJoin: { islandId: sailing.islandId, at: world.time },
+    renown: (world.renown ?? 0) + def.rules.renownPerJoin,
+  };
 }
 
 // ---------------------------------------------------------------------------
@@ -840,7 +970,7 @@ function makeableOn(ctx: Ctx, run: Run): Set<string> {
 function traderArrives(def: WorldDef, world: World): World {
   const { rules } = def;
   const next: World = { ...world, nextTraderAt: world.time + rules.traderIntervalSeconds };
-  if (world.traders.length >= rules.traderMax) return next;
+  if (world.traders.length >= perkValue(def, world, 'traderMax', rules.traderMax, 'plus')) return next;
   const home = world.islands[def.home.id];
   const homeCtx = home ? ctxOf(def, def.home.id, home) : undefined;
   if (!home || !homeCtx) return next;
@@ -882,7 +1012,8 @@ function traderArrives(def: WorldDef, world: World): World {
     }
   }
   if (payGood === null) return { ...next, traderRng: rng };
-  const pays = Math.max(1, Math.round((amount * value(good) * rules.traderProfit) / value(payGood)));
+  const profit = perkValue(def, world, 'traderProfit', rules.traderProfit, 'plus');
+  const pays = Math.max(1, Math.round((amount * value(good) * profit) / value(payGood)));
 
   return {
     ...next,
@@ -990,12 +1121,18 @@ export interface WorldView {
   shipCapacity: number;
   /** How far a scout can be sent now. */
   scoutReach: number;
+  /** Unspent Renown, and each perk with the level owned and what the next costs (null at the top). */
+  renown: number;
+  perks: { id: string; name: string; kind: PerkDef['kind']; level: number; levels: number; nextCost: number | null; nextValue: number | null }[];
+  /** True once the charted sky is all found and scouts at full reach find new islands without end. */
+  endless: boolean;
   /** Passing ships waiting, and whether home has anything to give each. */
   traders: (Trader & { canGive: number })[];
   shipPrice: Goods;
   /** Islands with a Skydock, where a ship can be built. */
   docks: string[];
-  sightings: { islandId: string; name: string; sector: string; distance: number; landingKit: Goods; nodes: string[] }[];
+  /** `nodes` is empty while an island has only been glimpsed. */
+  sightings: { islandId: string; name: string; sector: string; distance: number; landingKit: Goods; surveyed: boolean; nodes: string[] }[];
 }
 
 export function deriveWorld(def: WorldDef, world: World): WorldView {
@@ -1040,6 +1177,20 @@ export function deriveWorld(def: WorldDef, world: World): WorldView {
     })),
     shipCapacity: shipCapacity(def, world),
     scoutReach: scoutReach(def, world),
+    renown: world.renown ?? 0,
+    perks: def.rules.perks.map(perk => {
+      const level = world.perks?.[perk.id] ?? 0;
+      return {
+        id: perk.id,
+        name: perk.name,
+        kind: perk.kind,
+        level,
+        levels: perk.costs.length,
+        nextCost: perk.costs[level] ?? null,
+        nextValue: perk.values[level] ?? null,
+      };
+    }),
+    endless: def.endless !== undefined && chartedSkyKnown(def, world),
     traders: (world.traders ?? []).map(t => ({
       ...t,
       canGive: Math.min(t.amount - t.delivered, Math.floor(world.islands[def.home.id]?.goods[t.good] ?? 0)),
@@ -1047,7 +1198,7 @@ export function deriveWorld(def: WorldDef, world: World): WorldView {
     shipPrice: shipPrice(def, world),
     docks,
     sightings: world.sighted.map(id => {
-      const sky = def.sky.find(s => s.island.id === id)!;
+      const sky = skyOf(def, id)!;
       const nodes = [...new Set(sky.island.tiles.map(t => t.node).filter((n): n is NonNullable<typeof n> => !!n))];
       return {
         islandId: id,
@@ -1055,7 +1206,8 @@ export function deriveWorld(def: WorldDef, world: World): WorldView {
         sector: sky.sector,
         distance: sky.distance,
         landingKit: sky.landingKit,
-        nodes,
+        surveyed: !(world.glimpsed ?? []).includes(id),
+        nodes: (world.glimpsed ?? []).includes(id) ? [] : nodes,
       };
     }),
   };

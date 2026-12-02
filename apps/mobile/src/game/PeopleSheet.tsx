@@ -7,7 +7,7 @@
 
 import React from 'react';
 import { Modal, ScrollView, StyleSheet, Text, TouchableOpacity, View } from 'react-native';
-import { landCount, type World, type WorldAction, type WorldDef, type WorldView } from '@skybound/sim';
+import { islandName, landCount, type World, type WorldAction, type WorldDef, type WorldView } from '@skybound/sim';
 import { GOOD_ICON, formatGoods } from './look';
 
 interface Props {
@@ -23,7 +23,7 @@ interface Props {
 
 export function PeopleSheet({ visible, onClose, def, world, view, act, goTo }: Props) {
   const { tiers } = def.defs.rules;
-  const nameOf = (id: string) => (id === def.home.id ? def.home.name : def.sky.find(s => s.island.id === id)?.island.name ?? id);
+  const nameOf = (id: string) => islandName(def, id);
   const goodName = (id: string) => def.defs.goods.find(g => g.id === id)?.name ?? id;
   const icon = (id: string) => GOOD_ICON[id] ?? '';
   const held = Object.keys(world.islands);

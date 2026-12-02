@@ -1,4 +1,5 @@
 import { describe, expect, it } from 'vitest';
+import { endlessId, endlessSky } from '@skybound/sim';
 import { blockerCost, createRun, storageCaps } from '@skybound/sim';
 import { ctxFor, defs, islandFromMaps, islands, validateDefs, validateIsland, validateWorld, world } from './index';
 
@@ -45,6 +46,28 @@ describe('content', () => {
     for (const node of ['amberGrove', 'mistMeadow', 'oreVein', 'terrace']) {
       expect(near.filter(i => nodesOf(i.tiles).has(node))).toHaveLength(1);
     }
+  });
+
+  it('the endless sky makes sound islands, the same ones every time', () => {
+    const names = new Set<string>();
+    for (let index = 0; index < 16; index++) {
+      for (const sector of world.sectors) {
+        const sky = endlessSky(world, endlessId(12345, index, sector))!;
+        expect(validateIsland(defs, sky.island)).toEqual([]);
+        expect(endlessSky(world, endlessId(12345, index, sector))!.island).toEqual(sky.island);
+        // Somewhere to stand, and a Keelstone that asks for something the island yields.
+        expect(sky.island.tiles.filter(t => !t.blocker)).toHaveLength(8);
+        expect(Object.keys(sky.island.keel.stages[0]!)).toHaveLength(1);
+        names.add(sky.island.name);
+      }
+    }
+    // An island is made from the world's seed and its place in the order found, so sixteen places give sixteen islands.
+    expect(names.size).toBeGreaterThan(10);
+    const near = endlessSky(world, endlessId(1, 0, 'east'))!;
+    const far = endlessSky(world, endlessId(1, 9, 'east'))!;
+    expect(far.distance).toBeGreaterThan(near.distance);
+    expect(far.island.costScale).toBeGreaterThan(near.island.costScale);
+    expect(Object.values(far.island.keel.stages[0]!)[0]!).toBeGreaterThan(Object.values(near.island.keel.stages[0]!)[0]!);
   });
 
   it('catches a ship that home could not pay for', () => {

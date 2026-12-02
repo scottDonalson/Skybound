@@ -58,7 +58,8 @@ import {
 
 const TILE_W = 64;
 const HALF_W = TILE_W / 2;
-const MIN_SCALE = 0.4;
+// A home made of many islands is far wider than one: let the view pull right back.
+const MIN_SCALE = 0.12;
 const MAX_SCALE = 3;
 const DRAG_LIFT = 14;
 const TAP_SLOP = 8;
@@ -606,11 +607,15 @@ export const IslandMap: React.FC<IslandMapProps> = ({
     for (const c of run.crews) if (c) clearing.set(c.tile, 1 - c.remaining / Math.max(1, c.total));
     const byTile = new Map(run.buildings.map(b => [b.y * grid + b.x, b]));
 
-    const order = run.tiles.map((_, i) => i).sort((a, b) => {
-      const da = (a % grid) + Math.floor(a / grid);
-      const db = (b % grid) + Math.floor(b / grid);
-      return da - db || a - b;
-    });
+    // Open sky inside a joined island's grid is never drawn: leave it out before sorting.
+    const order = run.tiles
+      .map((_, i) => i)
+      .filter(i => !run.tiles[i]!.gap)
+      .sort((a, b) => {
+        const da = (a % grid) + Math.floor(a / grid);
+        const db = (b % grid) + Math.floor(b / grid);
+        return da - db || a - b;
+      });
 
     const out: React.ReactNode[] = [];
     for (const i of order) {

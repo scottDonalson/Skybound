@@ -46,6 +46,7 @@ export {
   workforceSupply,
   workforceTier,
 } from './rules';
+export { endlessId, endlessSky, parseEndless, type EndlessDef } from './endless';
 export {
   SIDES,
   berth,
@@ -64,7 +65,10 @@ export {
   ctxOf,
   deriveWorld,
   isJoined,
+  chartedSkyKnown,
   islandDef,
+  islandName,
+  skyOf,
   peopleCount,
   sailCost,
   sailSeconds,
@@ -77,6 +81,7 @@ export {
   travelSeconds,
   type AdvanceWorldOptions,
   type MilestoneDef,
+  type PerkDef,
   type MilestoneReward,
   type PeopleView,
   type Sailing,

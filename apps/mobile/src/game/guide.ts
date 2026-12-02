@@ -160,7 +160,9 @@ export function suggest(def: WorldDef, world: World, worldView: WorldView, viewi
       ? null
       : {
           key: 'land',
-          text: 'Your scout sighted an island. Open World to see what its ground is good for, then send a landing party when you can spare the kit.',
+          text: worldView.sightings.some(s => !s.surveyed)
+            ? 'Your scout sighted an island from a long way off. Open World: you can send a landing party blind, or scout again at the right distance to see its ground first.'
+            : 'Your scout sighted an island. Open World to see what its ground is good for, then send a landing party when you can spare the kit.',
         };
   }
 
