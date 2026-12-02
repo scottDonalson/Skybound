@@ -25,10 +25,10 @@ export interface AchievementProgress {
   notified: boolean; // whether player has seen the unlock notification
 }
 
-export type AchievementId = keyof typeof ACHIEVEMENTS;
+export type AchievementId = keyof typeof ACHIEVEMENT_DEFS;
 
 // Achievement definitions
-export const ACHIEVEMENTS = {
+const ACHIEVEMENT_DEFS = {
   // Resource achievements
   firstWisps: {
     id: 'firstWisps',
@@ -450,6 +450,9 @@ export const ACHIEVEMENTS = {
     reward: { type: 'essence' as const, amount: 5 },
   },
 } as const;
+
+// Typed view of the table, so optional fields like `reward` are readable on any entry
+export const ACHIEVEMENTS: Record<AchievementId, Achievement> = ACHIEVEMENT_DEFS;
 
 // Helper to get achievement by id
 export function getAchievement(id: AchievementId): Achievement {

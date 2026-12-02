@@ -197,6 +197,8 @@ export const calculateOfflineProgress = (
       metalIngots: Math.floor(ingots),
       cloudCotton: Math.floor(cotton),
       cloth: Math.floor(cloth),
+      // Farms are not simulated here, so berries carry over unchanged
+      skyBerries: currentResources.skyBerries,
     },
     citizens: Math.floor(citizens),
     ticksProcessed: ticksToProcess,
