@@ -134,6 +134,13 @@ Two further rules give merging weight:
 - Clear times scale with distance from the landing area: seconds at the edge, hours near the Beacon on late islands.
 - The goods are paid when the clear starts. Cancelling refunds half.
 
+### Drift Crates
+
+- The timer counts only time with the app in the foreground and pauses while a crate is waiting.
+- Reward size is tied to current production so crates stay relevant on late islands without outgrowing them.
+- A session of ten minutes yields at most six crates. If bots that open every crate finish an island more than about 15% faster than bots that open none, crates are too strong.
+- In Expeditions crates work the same way for everyone. Their value there needs separate tuning, because time spent with the app open becomes a competitive advantage.
+
 ### Storage
 
 - Each good has an island cap. Warehouses raise all caps; a Warehouse's level multiplies its contribution.
@@ -153,6 +160,8 @@ These are goals to tune toward.
 | A session | Two to ten minutes, with at least one D1 to D5 decision |
 | Sessions per day for an engaged player | Four to six |
 | Offline cap | 8 hours base |
+| Drift Crate interval | 90 seconds of open-app time, one waiting at a time |
+| Drift Crate value | About 2 to 3 minutes of the island's current production |
 | Expedition | About 72 hours; a committed free player finishes roughly 70% of the milestone track |
 
 ### Growth curve

@@ -2,7 +2,7 @@
 
 A merge-idle strategy game for phones, set on floating islands. Build production chains to feed your citizens, merge buildings to fit a small grid, choose which blockers to break through, and compete in timed Expeditions.
 
-**Status (2026-12-01):** a working web prototype of an earlier design, plus the foundations for the reworked design (milestone M0 in the roadmap: workspace, simulation and content packages, tests, CI, and a Skia map spike). M0's exit test still has to be run on a real phone. No game rules for the new design exist yet; they start in M1.
+**Status (2026-12-01):** a working web prototype of an earlier design, plus the foundations for the reworked design (milestone M0 in the roadmap: workspace, simulation and content packages, tests, CI, and a Skia map spike). M0's exit test passed on the author's phone. No game rules for the new design exist yet; they start in M1.
 
 ## Documentation
 
@@ -39,8 +39,10 @@ npm install
 | `npm run typecheck` | Type-check only |
 | `npm run balance` | Run the headless balance tool |
 | `npm run web` | The current prototype in a browser |
-| `npm run mobile` | Expo development server for a phone |
+| `npm run mobile` | Expo development server for a phone (port 8082) |
 | `npm run spike` | The M0 map spike (Skia, pan, zoom, drag-to-merge) on a phone |
+
+The Expo scripts use port 8082 because the default, 8081, is taken on the author's machine by the PostgreSQL tools' web server. The project tracks the latest stable Expo SDK (currently 58); see `docs/05-technical-architecture.md`.
 
 The web screen (`apps/mobile/src/screens/IslandScreen.web.tsx`) is the up-to-date prototype. The native screen is far behind and is rebuilt in M1.
 

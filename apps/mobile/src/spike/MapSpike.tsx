@@ -15,8 +15,14 @@
 
 import React, { useCallback, useEffect, useMemo, useState } from 'react';
 import { LayoutChangeEvent, StyleSheet, Text, View } from 'react-native';
-import { Canvas, Circle, Group, Path, Skia, type SkPath } from '@shopify/react-native-skia';
-import { Gesture, GestureDetector, GestureHandlerRootView } from 'react-native-gesture-handler';
+import { Canvas, Circle, Group, Path, Skia, type SkPathBuilder } from '@shopify/react-native-skia';
+import {
+  GestureDetector,
+  GestureHandlerRootView,
+  usePanGesture,
+  usePinchGesture,
+  useSimultaneousGestures,
+} from 'react-native-gesture-handler';
 import { useDerivedValue, useFrameCallback, useSharedValue } from 'react-native-reanimated';
 import { scheduleOnRN } from 'react-native-worklets';
 import { spikeIsland } from '@skybound/content';
@@ -40,7 +46,7 @@ function tileCentre(x: number, y: number) {
   return { x: (x - y) * HALF_W, y: (x + y) * HALF_H };
 }
 
-function diamond(path: SkPath, cx: number, cy: number) {
+function diamond(path: SkPathBuilder, cx: number, cy: number) {
   path.moveTo(cx, cy - HALF_H);
   path.lineTo(cx + HALF_W, cy);
   path.lineTo(cx, cy + HALF_H);
@@ -52,53 +58,98 @@ function diamond(path: SkPath, cx: number, cy: number) {
 // Static paths, built once.
 // ---------------------------------------------------------------------------
 
-const openTilesPath = Skia.Path.Make();
-const blockedTilesPath = Skia.Path.Make();
-const blockerTopsPath = Skia.Path.Make();
+const openTilesBuilder = Skia.PathBuilder.Make();
+const blockedTilesBuilder = Skia.PathBuilder.Make();
+const blockerTopsBuilder = Skia.PathBuilder.Make();
 for (let y = 0; y < GRID; y++) {
   for (let x = 0; x < GRID; x++) {
     const c = tileCentre(x, y);
     if (spikeIsland.tiles[y * GRID + x] === 'open') {
-      diamond(openTilesPath, c.x, c.y);
+      diamond(openTilesBuilder, c.x, c.y);
     } else {
-      diamond(blockedTilesPath, c.x, c.y);
-      diamond(blockerTopsPath, c.x, c.y - 10);
+      diamond(blockedTilesBuilder, c.x, c.y);
+      diamond(blockerTopsBuilder, c.x, c.y - 10);
     }
   }
 }
 
-const highlightPath = Skia.Path.Make();
-diamond(highlightPath, 0, 0);
+const openTilesPath = openTilesBuilder.build();
+const blockedTilesPath = blockedTilesBuilder.build();
+const blockerTopsPath = blockerTopsBuilder.build();
+
+const highlightBuilder = Skia.PathBuilder.Make();
+diamond(highlightBuilder, 0, 0);
+const highlightPath = highlightBuilder.build();
+
+const BOX_INSET = 0.72;
+const BOX_W = HALF_W * BOX_INSET;
+const BOX_H = HALF_H * BOX_INSET;
+const BOX_BASE_HEIGHT = 10;
+const BOX_HEIGHT_PER_LEVEL = 7;
+
+/**
+ * Which building is under a point, judged by what is drawn rather than by the
+ * ground tile.
+ *
+ * A building's top sits above its own tile, over the tile behind it, and its
+ * base can be hidden by the building in front. So the tile under the finger is
+ * the wrong test. Instead, walk the buildings front to back and return the
+ * first one whose drawn outline contains the point.
+ *
+ * @param occupancy per tile: type index * 10 + level, or 0 when empty
+ * @returns tile index, or -1
+ */
+function pickBuilding(wx: number, wy: number, occupancy: number[]): number {
+  'worklet';
+  for (let depth = 2 * (GRID - 1); depth >= 0; depth--) {
+    for (let x = Math.min(depth, GRID - 1); x >= 0; x--) {
+      const y = depth - x;
+      if (y >= GRID) break;
+      const tile = y * GRID + x;
+      const code = occupancy[tile] ?? 0;
+      if (code === 0) continue;
+      const dx = wx - (x - y) * HALF_W;
+      const dy = wy - (x + y) * HALF_H;
+      const ax = Math.abs(dx);
+      if (ax > BOX_W) continue;
+      // The outline of the box at this column: from the top face's upper edge
+      // down to the base's lower edge.
+      const slope = BOX_H * (1 - ax / BOX_W);
+      const height = BOX_BASE_HEIGHT + (code % 10) * BOX_HEIGHT_PER_LEVEL;
+      if (dy >= -height - slope && dy <= slope) return tile;
+    }
+  }
+  return -1;
+}
 
 /** A box standing on a tile: top, left face, right face. Taller per level. */
 function boxPaths(level: number) {
-  const inset = 0.72;
-  const w = HALF_W * inset;
-  const h = HALF_H * inset;
-  const height = 10 + level * 7;
+  const w = BOX_W;
+  const h = BOX_H;
+  const height = BOX_BASE_HEIGHT + level * BOX_HEIGHT_PER_LEVEL;
 
-  const top = Skia.Path.Make();
+  const top = Skia.PathBuilder.Make();
   top.moveTo(0, -h - height);
   top.lineTo(w, -height);
   top.lineTo(0, h - height);
   top.lineTo(-w, -height);
   top.close();
 
-  const left = Skia.Path.Make();
+  const left = Skia.PathBuilder.Make();
   left.moveTo(-w, -height);
   left.lineTo(0, h - height);
   left.lineTo(0, h);
   left.lineTo(-w, 0);
   left.close();
 
-  const right = Skia.Path.Make();
+  const right = Skia.PathBuilder.Make();
   right.moveTo(w, -height);
   right.lineTo(0, h - height);
   right.lineTo(0, h);
   right.lineTo(w, 0);
   right.close();
 
-  return { top, left, right, height };
+  return { top: top.build(), left: left.build(), right: right.build(), height };
 }
 
 const BOXES = [1, 2, 3, 4].map(boxPaths);
@@ -178,6 +229,10 @@ export const MapSpike: React.FC<MapSpikeProps> = ({ onMerge }) => {
   const dragY = useSharedValue(0);
   const hover = useSharedValue(-1); // tile index under the finger
   const hoverState = useSharedValue(0); // 0 none, 1 move, 2 merge, 3 invalid
+  // Offset from the finger to the building's base, fixed at pick-up, so a
+  // building grabbed by its roof does not jump under the finger.
+  const grabX = useSharedValue(0);
+  const grabY = useSharedValue(0);
 
   // Per-tile mirror of the building list for hit-testing on the UI thread.
   // Encoded as type index * 10 + level, or 0 when empty.
@@ -237,33 +292,36 @@ export const MapSpike: React.FC<MapSpikeProps> = ({ onMerge }) => {
 
   // --- Gestures -------------------------------------------------------------
 
-  const pan = Gesture.Pan()
-    .maxPointers(1)
-    .onBegin(e => {
+  const pan = usePanGesture({
+    maxPointers: 1,
+    onBegin: e => {
       'worklet';
       const wx = (e.x - tx.value) / scale.value;
       const wy = (e.y - ty.value) / scale.value;
-      const gx = Math.round((wx / HALF_W + wy / HALF_H) / 2);
-      const gy = Math.round((wy / HALF_H - wx / HALF_W) / 2);
-      if (gx < 0 || gy < 0 || gx >= GRID || gy >= GRID) return;
-      const tile = gy * GRID + gx;
-      if ((occupancy.value[tile] ?? 0) === 0) return;
+      const tile = pickBuilding(wx, wy, occupancy.value);
+      if (tile < 0) return;
+      const baseX = ((tile % GRID) - Math.floor(tile / GRID)) * HALF_W;
+      const baseY = ((tile % GRID) + Math.floor(tile / GRID)) * HALF_H;
+      grabX.value = baseX - wx;
+      grabY.value = baseY - wy;
       dragFrom.value = tile;
-      dragX.value = wx;
-      dragY.value = wy;
+      dragX.value = baseX;
+      dragY.value = baseY;
       hover.value = tile;
       hoverState.value = 0;
       scheduleOnRN(startDrag, tile);
-    })
-    .onChange(e => {
+    },
+    onUpdate: e => {
       'worklet';
       if (dragFrom.value < 0) {
         tx.value += e.changeX;
         ty.value += e.changeY;
         return;
       }
-      const wx = (e.x - tx.value) / scale.value;
-      const wy = (e.y - ty.value) / scale.value;
+      // Follow the finger, keeping the pick-up offset. The drop target is the
+      // tile under the building's base, which the highlight shows.
+      const wx = (e.x - tx.value) / scale.value + grabX.value;
+      const wy = (e.y - ty.value) / scale.value + grabY.value;
       dragX.value = wx;
       dragY.value = wy;
       const gx = Math.round((wx / HALF_W + wy / HALF_H) / 2);
@@ -286,8 +344,8 @@ export const MapSpike: React.FC<MapSpikeProps> = ({ onMerge }) => {
       } else {
         hoverState.value = target === source && source % 10 < MAX_LEVEL ? 2 : 3;
       }
-    })
-    .onFinalize(() => {
+    },
+    onFinalize: () => {
       'worklet';
       if (dragFrom.value < 0) return;
       const from = dragFrom.value;
@@ -297,19 +355,22 @@ export const MapSpike: React.FC<MapSpikeProps> = ({ onMerge }) => {
       hover.value = -1;
       hoverState.value = 0;
       scheduleOnRN(endDrag, from, gx, gy);
-    });
+    },
+  });
 
-  const pinch = Gesture.Pinch().onChange(e => {
-    'worklet';
+  const pinch = usePinchGesture({
+    onUpdate: e => {
+      'worklet';
     const next = Math.min(MAX_SCALE, Math.max(MIN_SCALE, scale.value * e.scaleChange));
     const ratio = next / scale.value;
     // Keep the point under the fingers fixed.
-    tx.value = e.focalX - (e.focalX - tx.value) * ratio;
-    ty.value = e.focalY - (e.focalY - ty.value) * ratio;
-    scale.value = next;
+      tx.value = e.focalX - (e.focalX - tx.value) * ratio;
+      ty.value = e.focalY - (e.focalY - ty.value) * ratio;
+      scale.value = next;
+    },
   });
 
-  const gesture = Gesture.Simultaneous(pan, pinch);
+  const gesture = useSimultaneousGestures(pan, pinch);
 
   // --- Values Skia reads on the UI thread ----------------------------------
 

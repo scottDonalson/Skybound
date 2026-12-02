@@ -8,7 +8,7 @@ Describes the target architecture and how to get there from the code as it stand
 
 ## 1. Where the code is today
 
-- One Expo app in `apps/mobile` (Expo 54, React Native 0.81, React 19, TypeScript, Zustand).
+- One Expo app in `apps/mobile` (Expo SDK 58, React Native 0.88, React 19.3, TypeScript 6, Zustand). Upgraded from SDK 54 on 2026-12-01.
 - All game state and logic in `src/stores/gameStore.ts` (about 2,500 lines), persisted to AsyncStorage.
 - Content defined as data in `src/config/`.
 - Two screens: `IslandScreen.web.tsx` (current) and `IslandScreen.tsx` (native, far behind).
@@ -21,6 +21,7 @@ Describes the target architecture and how to get there from the code as it stand
 2. **Content is data.** Islands, buildings, blockers, tech, relics and events are files validated against a schema. Adding an event should not require a code change.
 3. **Phone first.** The native app is the product. Web is a development convenience.
 4. **Nothing competitive trusts the client.**
+5. **Stay on the latest stable Expo SDK.** Expo Go on a phone only runs the current SDK, so falling behind stops the app from opening. Upgrade when a new SDK is released, and let `npx expo install --fix` choose the versions of React Native and the native libraries: those are the versions tested together. Being behind the newest release of an individual library is expected and fine. Everything outside Expo's set (test runner, schema library, tooling) tracks its own latest stable release.
 
 ## 3. Target layout
 
@@ -99,6 +100,7 @@ Zustand stays, reduced to a thin holder for `{ profile, run, eventRun }` and UI 
 - While open: on a timer, call `advance(run, elapsedSinceLast)`.
 - On resume or cold start: wait for the save to load, then `advance` by the time away, capped at the offline cap, and show the return summary from the difference.
 - Negative elapsed time (clock set backwards) is treated as zero.
+- Drift Crates: `advance` takes a flag saying whether the time passed with the app in the foreground. Only foreground time moves the crate timer, and the timer stops while a crate is waiting. Offline catch-up always passes false.
 
 Loading must finish before the first `advance`. The current native path calls `initializeGame` on mount without waiting for storage; fix this in M0.
 
@@ -106,6 +108,9 @@ Loading must finish before the first `advance`. The current native path calls `i
 
 - Move the map to `@shopify/react-native-skia`. One canvas, sprites drawn from atlases, far fewer nodes than the current SVG tree.
 - Gestures with `react-native-gesture-handler`, animation with `react-native-reanimated`: drag to move, drag onto a twin to merge, tap for details, pinch and pan on large grids.
+- Touch picks what is drawn, not the ground tile. Buildings are tested front to back against their drawn outline, so a building can be grabbed by its roof even when its base is hidden behind another. The first spike tested the ground tile and players had to guess where a hidden base was (found on device, 2026-12-01).
+- A dragged building keeps the offset it was grabbed at; the drop target is the tile under its base, shown by a highlight (green merge, yellow move, red invalid).
+- A one-finger drag that starts on a building picks it up; starting on empty ground pans the map.
 - Panels, menus and the return summary stay ordinary React Native views.
 - The existing SVG sprites are reference art; their shapes can be redrawn in Skia or exported to an atlas.
 

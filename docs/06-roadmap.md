@@ -49,8 +49,11 @@ A milestone is done when its exit test passes, not when its scope list is ticked
 - [x] Skia spike: 9×9 grid, pan and pinch-zoom (`apps/mobile/src/spike/MapSpike.tsx`)
 - [x] Gesture spike: drag a building onto its twin; merge callback fires
 - [x] Save loading awaited before the first tick (`useStoreHydrated`)
-- [ ] Native development build on the author's phone
-- [ ] Exit test run on the phone: frame rate with the full grid, and the merge callback
+- [x] Upgraded to Expo SDK 58 so the app opens in the current Expo Go
+- [x] Exit test run on the author's Android phone in Expo Go (2026-12-01): 61 fps with all 36 buildings on the 9×9 grid and up to 121 fps on the 120 Hz display; pan, zoom, move and 21 merges worked
+- [ ] Native development build: deferred. Expo Go is enough until a native module outside it is needed (purchases, in M7 at the latest)
+
+**M0 exit test: passed.**
 
 ## M1. Core loop prototype
 
@@ -82,6 +85,7 @@ A milestone is done when its exit test passes, not when its scope list is ticked
 - Breakpoint `advance` and the equivalence test.
 - Content: Cotton Fields, Tinker's Reach, Drift Market.
 - `derive` drives a bottleneck display ("Looms are short of Cotton").
+- Drift Crates.
 
 **Exit test:** each island's bottleneck moves at least twice during a bot run, and the author can say what the hard decision on each island was.
 

@@ -26,7 +26,7 @@ export const useGameLoop = () => {
 
     // Handle app state changes (background/foreground)
     const subscription = AppState.addEventListener('change', (nextAppState: AppStateStatus) => {
-      if (appState.current.match(/inactive|background/) && nextAppState === 'active') {
+      if (appState.current?.match(/inactive|background/) && nextAppState === 'active') {
         // App came to foreground - process offline progress
         processOfflineProgress();
       }

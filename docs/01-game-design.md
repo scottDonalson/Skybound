@@ -53,6 +53,7 @@ The original design leaned on Crusader Kings for a dynasty simulation. That is c
 | **Era** | A set of islands with a shared theme and a capstone. |
 | **Expedition** | A timed competitive event on a temporary island. |
 | **Aether** | Premium currency (see `04-events-and-monetization.md`). |
+| **Drift Crate** | A small bonus that arrives about every 90 seconds, only while the app is open, one at a time. |
 
 ## 5. Core loop
 
@@ -142,6 +143,16 @@ Every building needs Workforce. Understaffed buildings run proportionally slower
 - Storage caps stop accumulation, so what you set up before leaving matters.
 - Crews keep clearing while away. A finished clear waits for you; it does not start the next one.
 - Returning shows a summary: goods gained, clears finished, what stalled and why.
+
+### Drift Crates: a reward for staying
+
+Idle progress rewards leaving. Drift Crates reward the opposite, and are taken directly from the cannon in Gold and Goblins.
+
+- While the app is open, a crate drifts in on a balloon about every 90 seconds and lands on the island.
+- Only one crate can be waiting. The timer for the next one does not start until the current crate is opened.
+- The timer does not run while the app is closed. Crates are never part of offline progress.
+- Opening a crate is a tap. It gives a small, immediately useful reward scaled to the island: a burst of the good you are shortest of, a few minutes off the current clear, or a short production boost. Rarely, a little Aether.
+- Crates must stay small next to real decisions. They are a reason to keep the app open while planning, not a way to progress.
 
 ## 8. Meta progression
 

@@ -1,8 +1,6 @@
-import { Audio } from 'expo-av';
 import { Platform } from 'react-native';
 
-// Simple achievement unlock sound using Web Audio API for web
-// and expo-av for native platforms
+// Simple achievement unlock sound using the Web Audio API. Web only for now.
 
 let audioContext: AudioContext | null = null;
 
@@ -50,17 +48,9 @@ export async function playAchievementSound(): Promise<void> {
         oscillator.start(now + i * 0.1);
         oscillator.stop(now + i * 0.1 + 0.4);
       });
-    } else {
-      // Native platforms - use expo-av
-      const { sound } = await Audio.Sound.createAsync(
-        // Use a built-in system sound or a bundled asset
-        // For now, we'll generate a simple tone
-        { uri: '' }, // Placeholder - would need actual sound file
-        { shouldPlay: false }
-      );
-      // Since we don't have a sound file bundled, skip on native for now
-      // In production, you'd bundle an actual sound file
     }
+    // Native: no sound yet. Add a bundled sound file and play it with expo-audio
+    // when audio is done properly (roadmap M5).
   } catch (error) {
     // Silently fail - sound is not critical
     console.log('Sound playback failed:', error);

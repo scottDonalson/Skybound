@@ -89,6 +89,7 @@ Opt-in only, never interrupting play:
 - Double an offline collection.
 - A 30-minute production boost, limited per day.
 - One free time skip per day.
+- Double the contents of a Drift Crate (see `01-game-design.md`, section 7).
 
 ### Promises that are kept
 
