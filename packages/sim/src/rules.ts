@@ -483,6 +483,47 @@ export function haulFor(ctx: Ctx, buildings: readonly Building[], building: Buil
   return worst;
 }
 
+export interface HaulRoute {
+  /** The building the goods come from, and the one they go to. */
+  from: number;
+  to: number;
+  good: string;
+  tiles: number;
+}
+
+/**
+ * Every path goods are carried along: for each input of each workplace, the
+ * nearest building it can be fetched from. This is what haulFor measures, laid
+ * out for drawing. The first of several equally near wins, so the paths do not
+ * jump about.
+ */
+export function haulRoutes(ctx: Ctx, buildings: readonly Building[]): HaulRoute[] {
+  const { defs } = ctx;
+  const out: HaulRoute[] = [];
+  if (!defs.rules.haul) return out;
+  for (const b of buildings) {
+    const def = defs.buildings[b.type];
+    if (!def?.produces || !def.consumes) continue;
+    for (const input of def.consumes) {
+      let from = -1;
+      let nearest = -1;
+      for (const other of buildings) {
+        if (other.id === b.id) continue;
+        const otherDef = defs.buildings[other.type];
+        const source = otherDef?.produces?.good === input.good || otherDef?.kind === 'warehouse' || otherDef?.kind === 'dock';
+        if (!source) continue;
+        const tiles = tilesApart(defs, b, other);
+        if (nearest < 0 || tiles < nearest) {
+          nearest = tiles;
+          from = other.id;
+        }
+      }
+      if (from >= 0) out.push({ from, to: b.id, good: input.good, tiles: nearest });
+    }
+  }
+  return out;
+}
+
 /** Building id to how far its inputs are carried, for every building that loses output to it. */
 export function haulLosses(ctx: Ctx, run: Pick<Run, 'buildings'>): Record<number, Haul> {
   const out: Record<number, Haul> = {};

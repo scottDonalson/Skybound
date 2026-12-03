@@ -18,6 +18,7 @@ import { LayoutChangeEvent, Platform, StyleSheet, View as RNView } from 'react-n
 import {
   Canvas,
   Circle,
+  DashPathEffect,
   LinearGradient,
   RadialGradient,
   RoundedRect,
@@ -38,7 +39,7 @@ import {
   usePinchGesture,
   useSimultaneousGestures,
 } from 'react-native-gesture-handler';
-import { useDerivedValue, useSharedValue, withTiming } from 'react-native-reanimated';
+import { Easing, useDerivedValue, useSharedValue, withRepeat, withTiming } from 'react-native-reanimated';
 import { scheduleOnRN } from 'react-native-worklets';
 import { NODE_KINDS, buildingAt, keelIndex, landBounds, serviceReach, sizeOf, type Building, type GameDefs, type IslandDef, type Run, type View } from '@skybound/sim';
 import {
@@ -84,6 +85,8 @@ const KEEL_HEIGHT = 46;
 const UNDERSIDE = 26;
 /** Above this many tiles of land, only what is near the screen is drawn. */
 const CULL_ABOVE = 140;
+/** Distance between one carrier and the next along a road. */
+const CARRIER_GAP = 16;
 
 function diamond(path: SkPathBuilder, cx: number, cy: number, w: number, h: number) {
   path.moveTo(cx, cy - h);
@@ -1218,6 +1221,54 @@ export const IslandMap: React.FC<IslandMapProps> = ({
     const c = centre(selectedBuilding ? selectedBuilding.y * grid + selectedBuilding.x : selectedTile);
     return [{ translateX: c.x }, { translateY: c.y }];
   }, [selectedTile, selectedBuilding, grid, centre]);
+  // Roads the game lays for itself: a worn path from every workplace back to whatever it fetches
+  // from, bending once along the grid. Red where the distance is costing output. Nothing is
+  // decided by them; they show what haul distance is doing.
+  const roads = useMemo(() => {
+    const fine = Skia.PathBuilder.Make();
+    const long = Skia.PathBuilder.Make();
+    const busy = Skia.PathBuilder.Make();
+    const byId = new Map(run.buildings.map(b => [b.id, b]));
+    const middle = (b: Building) => {
+      const { w, h } = sizeOf(defs, b.type, b.turned);
+      return { x: b.x + (w - 1) / 2, y: b.y + (h - 1) / 2 };
+    };
+    const seen = new Set<string>();
+    let any = false;
+    for (const route of view.routes) {
+      const from = byId.get(route.from);
+      const to = byId.get(route.to);
+      if (!from || !to || from.id === dragging?.id || to.id === dragging?.id) continue;
+      const key = `${route.from}>${route.to}`;
+      if (seen.has(key)) continue;
+      seen.add(key);
+      const a = middle(from);
+      const b = middle(to);
+      const points = [a, { x: b.x, y: a.y }, b];
+      const draw = (path: SkPathBuilder) => {
+        points.forEach((p, i) => {
+          const sx = (p.x - p.y) * HALF_W;
+          const sy = (p.x + p.y) * halfH;
+          if (i === 0) path.moveTo(sx, sy);
+          else path.lineTo(sx, sy);
+        });
+      };
+      draw(view.haul[to.id] ? long : fine);
+      // Something is only being carried while the workplace is working.
+      if (view.stalled[to.id] === undefined) draw(busy);
+      any = true;
+    }
+    return any ? { fine: fine.build(), long: long.build(), busy: busy.build() } : null;
+  }, [view.routes, view.haul, view.stalled, run.buildings, defs, halfH, dragging]);
+
+  // One clock moves every carrier: the dashes of the busy paths slide along them.
+  const march = useSharedValue(0);
+  useEffect(() => {
+    march.value = 0;
+    march.value = withRepeat(withTiming(1, { duration: 1400, easing: Easing.linear }), -1, false);
+  }, [march]);
+  const marchPhase = useDerivedValue(() => -march.value * CARRIER_GAP);
+
   // The ground a selected service building reaches: every tile of land within its reach, walking the grid.
   const reachPath = useMemo(() => {
     const reach = selectedBuilding ? serviceReach(defs, selectedBuilding) : 0;
@@ -1274,6 +1325,16 @@ export const IslandMap: React.FC<IslandMapProps> = ({
               <Path key={s.kind} path={s.path} color={GROUND[s.kind]} />
             ))}
             <Path path={ground.all} color={GROUND.line} style="stroke" strokeWidth={1} opacity={0.5} />
+
+            {roads && (
+              <>
+                <Path path={roads.fine} color="#E9DDB8" style="stroke" strokeWidth={5} strokeCap="round" strokeJoin="round" opacity={0.75} />
+                <Path path={roads.long} color="#E8A79B" style="stroke" strokeWidth={5} strokeCap="round" strokeJoin="round" opacity={0.85} />
+                <Path path={roads.busy} color="#6B4F2E" style="stroke" strokeWidth={3.5} strokeCap="round">
+                  <DashPathEffect intervals={[0.5, CARRIER_GAP - 0.5]} phase={marchPhase} />
+                </Path>
+              </>
+            )}
 
             {reachPath && <Path path={reachPath} color="#3A86FF" opacity={0.35} />}
 

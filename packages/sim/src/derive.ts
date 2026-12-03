@@ -12,7 +12,9 @@ import {
   housingCapacity,
   housingBonuses,
   haulLosses,
+  haulRoutes,
   type Haul,
+  type HaulRoute,
   isFrontier,
   isOpen,
   neighbours,
@@ -90,6 +92,8 @@ export interface View {
   bonuses: Record<number, number>;
   /** Building id to how far its inputs are carried, for every building that loses output to it. */
   haul: Record<number, Haul>;
+  /** Every path goods are carried along, for drawing. */
+  routes: HaulRoute[];
   /** Dwelling id to the extra it houses for being in reach of a service building, as a fraction. */
   served: Record<number, number>;
   /** Share of value kept when trading here, or null without a Trading Post. */
@@ -297,6 +301,7 @@ export function derive(ctx: Ctx, run: Run): View {
     bonuses: outputBonuses(ctx, run),
     served: housingBonuses(ctx, run.buildings),
     haul: haulLosses(ctx, run),
+    routes: haulRoutes(ctx, run.buildings),
     tradeRate: tradeRate(ctx, run.buildings),
     crate: {
       ready: run.crate.ready,

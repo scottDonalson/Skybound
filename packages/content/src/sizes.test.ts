@@ -7,6 +7,7 @@ import {
   derive,
   haulFor,
   haulLosses,
+  haulRoutes,
   housingBonuses,
   housingCapacity,
   serviceReach,
@@ -251,6 +252,14 @@ describe('haul distance', () => {
     const made = (run: Run) => derive(oreCtx, { ...run, goods: { ...run.goods, ingots: 0 } }).output[last(run).id] ?? 0;
     expect(made(near)).toBeGreaterThan(0);
     expect(made(far)).toBeLessThan(made(near));
+  });
+
+  it('lays a road from each workplace to the nearest place it can fetch from', () => {
+    let run = build(start(), 'smelter', 5, 5);
+    const smelter = last(run);
+    expect(haulRoutes(oreCtx, run.buildings)).toEqual([{ from: run.buildings[0]!.id, to: smelter.id, good: 'ore', tiles: 10 }]);
+    run = build(run, 'warehouse', 3, 5); // a Hold beside it is nearer than the mine
+    expect(haulRoutes(oreCtx, run.buildings)).toEqual([{ from: last(run).id, to: smelter.id, good: 'ore', tiles: 1 }]);
   });
 
   it('leaves alone a building that uses nothing', () => {
