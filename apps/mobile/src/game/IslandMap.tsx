@@ -19,6 +19,8 @@ import {
   Canvas,
   Circle,
   LinearGradient,
+  RadialGradient,
+  RoundedRect,
   vec,
   Group,
   Path,
@@ -72,8 +74,8 @@ const SQUASH_TOP_DOWN = 1;
 
 const BOX_INSET = 0.72;
 const BOX_W = HALF_W * BOX_INSET;
-const BOX_BASE_HEIGHT = 10;
-const BOX_HEIGHT_PER_LEVEL = 7;
+const BOX_BASE_HEIGHT = 12;
+const BOX_HEIGHT_PER_LEVEL = 3;
 const SLAB_HEIGHT = 10;
 const KEEL_HEIGHT = 46;
 /** How thick the slab of rock under an island looks, at the angled view. */
@@ -435,7 +437,14 @@ const BuildingSprite = React.memo(function BuildingSprite({
   // Looking straight down nothing stands up to tell buildings apart, so they keep a letter.
   const flat = geo.rise < 0.2;
   const letter = type === 'dwelling' ? DWELLING_TIER_LABEL[tier ?? 0] ?? look.label : look.label;
-  const tallest = layers.reduce((top, layer) => Math.min(top, 'path' in layer ? top : layer.cy - layer.r), -box.height - geo.boxH);
+  const tallest = layers.reduce(
+    (top, layer) => Math.min(top, 'path' in layer ? layer.path.getBounds().y : layer.cy - layer.r),
+    -box.height - geo.boxH
+  );
+  const stalled = status ? STATUS_COLOUR[status] ?? null : null;
+  const lead = stalled ? 9 : 0;
+  const tagW = level * 6 + lead + 5;
+  const tagY = flat ? 15 : tallest - 9;
   return (
     <Group opacity={paused ? 0.55 : 1}>
       <Path path={box.left} color={look.colours.left} />
@@ -445,22 +454,18 @@ const BuildingSprite = React.memo(function BuildingSprite({
       {flat && labelFont && (
         <SkiaText font={labelFont} text={letter} x={-labelWidth(letter) / 2} y={4} color="#1F2430" />
       )}
-      {/* Level: one pip for each, in gold when the layout is giving it a bonus. */}
+      {/* A tag over the roof, where nothing in front can hide it: a dot when stalled, then a pip for each level, gold when the layout gives a bonus. */}
+      <RoundedRect x={-tagW / 2} y={tagY - 5} width={tagW} height={10} r={5} color="#1F2430" opacity={0.85} />
+      {stalled && <Circle cx={-tagW / 2 + 6} cy={tagY} r={3.4} color={stalled} />}
       {Array.from({ length: level }, (_, i) => (
         <Circle
           key={i}
-          cx={(i - (level - 1) / 2) * 6.5}
-          cy={geo.boxH + 5}
-          r={2.4}
+          cx={-tagW / 2 + lead + 5.5 + i * 6}
+          cy={tagY}
+          r={2.1}
           color={boosted ? '#FFD166' : '#FFFFFF'}
         />
       ))}
-      {status && STATUS_COLOUR[status] && (
-        <>
-          <Circle cx={0} cy={tallest - 22 * geo.rise - 7} r={5} color="#FFFFFF" />
-          <Circle cx={0} cy={tallest - 22 * geo.rise - 7} r={3.6} color={STATUS_COLOUR[status]} />
-        </>
-      )}
     </Group>
   );
 });
@@ -473,13 +478,13 @@ function blockerArt(blocker: string, geo: Geometry, y: number, top: string, side
     case 'thickCloudbank': {
       const thick = blocker === 'thickCloudbank';
       return [
-        { cx: -13, cy: y + 4, r: 11, color: side },
-        { cx: 13, cy: y + 4, r: 10, color: side },
-        { cx: 0, cy: y + 8, r: 12, color: side },
-        { cx: -11, cy: y + 1, r: 11, color: top },
-        { cx: 12, cy: y + 1, r: 10, color: top },
-        { cx: 1, cy: y - 5 * r - 2, r: thick ? 15 : 13, color: top },
-        { cx: 2, cy: y + 5, r: 11, color: top },
+        { cx: -11, cy: y + 4, r: 9, color: side },
+        { cx: 11, cy: y + 4, r: 8.5, color: side },
+        { cx: 0, cy: y + 7, r: 9, color: side },
+        { cx: -10, cy: y + 1, r: 8.5, color: top },
+        { cx: 10, cy: y + 1, r: 8, color: top },
+        { cx: 0, cy: y - 4 * r - 1, r: thick ? 11.5 : 10.5, color: top },
+        { cx: 1, cy: y + 4, r: 8.5, color: top },
       ];
     }
     case 'overgrowth':
@@ -511,6 +516,19 @@ function blockerArt(blocker: string, geo: Geometry, y: number, top: string, side
 
 const blockerArts = new Map<string, Layer[]>();
 
+const HAZE = [0x8f, 0xa3, 0xb5];
+const hazed = new Map<string, string>();
+/** A colour faded toward the haze of things not yet in reach. */
+function haze(colour: string): string {
+  let out = hazed.get(colour);
+  if (out) return out;
+  const n = parseInt(colour.slice(1), 16);
+  const parts = [(n >> 16) & 255, (n >> 8) & 255, n & 255].map((v, i) => Math.round(v * 0.55 + HAZE[i]! * 0.45));
+  out = '#' + parts.map(v => v.toString(16).padStart(2, '0')).join('');
+  hazed.set(colour, out);
+  return out;
+}
+
 const BlockerSprite = React.memo(function BlockerSprite({
   geo,
   blocker,
@@ -526,16 +544,22 @@ const BlockerSprite = React.memo(function BlockerSprite({
 }) {
   const look = BLOCKER_LOOK[blocker] ?? FALLBACK_BLOCKER;
   const top = -geo.slab.height;
-  const key = `${geo.halfH}|${blocker}`;
+  const key = `${geo.halfH}|${blocker}|${frontier}`;
   let art = blockerArts.get(key);
-  if (!art) blockerArts.set(key, (art = blockerArt(blocker, geo, top, look.top, look.side)));
+  if (!art) {
+    art = blockerArt(blocker, geo, top, look.top, look.side);
+    if (!frontier) art = art.map(layer => ({ ...layer, color: haze(layer.color) }));
+    blockerArts.set(key, art);
+  }
+  const topColour = frontier ? look.top : haze(look.top);
+  const sideColour = frontier ? look.side : haze(look.side);
   return (
-    <Group opacity={frontier ? 1 : 0.55}>
-      <Path path={geo.slab.left} color={look.side} />
-      <Path path={geo.slab.right} color={look.side} />
-      <Path path={geo.slab.top} color={look.top} />
+    <Group>
+      <Path path={geo.slab.left} color={sideColour} />
+      <Path path={geo.slab.right} color={sideColour} />
+      <Path path={geo.slab.top} color={topColour} />
       {/* Straight down there are no sides to tell one slab from the next. */}
-      {geo.rise < 0.2 && <Path path={geo.slab.top} color={look.side} style="stroke" strokeWidth={1.5} />}
+      {geo.rise < 0.2 && <Path path={geo.slab.top} color={sideColour} style="stroke" strokeWidth={1.5} />}
       <Layers layers={art} />
       {hintColour && (
         <>
@@ -1061,9 +1085,14 @@ export const IslandMap: React.FC<IslandMapProps> = ({
               <Rect x={0} y={0} width={size.width} height={size.height}>
                 <LinearGradient start={vec(0, 0)} end={vec(0, size.height)} colors={['#8FD0F0', '#BFE6F5', '#F6E3C5']} />
               </Rect>
-              <Circle cx={size.width * 0.8} cy={size.height * 0.86} r={46} color="#FFD9A0" opacity={0.25} />
-              <Circle cx={size.width * 0.8} cy={size.height * 0.86} r={24} color="#FFE7BF" opacity={0.5} />
-              <Circle cx={size.width * 0.8} cy={size.height * 0.86} r={11} color="#FFF8E7" />
+              <Circle cx={size.width * 0.8} cy={size.height * 0.86} r={80}>
+                <RadialGradient
+                  c={vec(size.width * 0.8, size.height * 0.86)}
+                  r={80}
+                  colors={['rgba(255,250,235,0.95)', 'rgba(255,236,200,0.5)', 'rgba(255,225,175,0)']}
+                  positions={[0, 0.16, 1]}
+                />
+              </Circle>
             </>
           )}
           <Group transform={worldTransform}>
