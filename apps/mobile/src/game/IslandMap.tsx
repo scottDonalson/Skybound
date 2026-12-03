@@ -544,18 +544,22 @@ const BuildingSprite = React.memo(function BuildingSprite({
       {flat && labelFont && (
         <SkiaText font={labelFont} text={letter} x={-labelWidth(letter) / 2} y={4} color="#1F2430" />
       )}
-      {/* A tag over the roof, where nothing in front can hide it: a dot when stalled, then a pip for each level, gold when the layout gives a bonus. */}
-      <RoundedRect x={-tagW / 2} y={tagY - 5} width={tagW} height={10} r={5} color="#1F2430" opacity={0.85} />
-      {stalled && <Circle cx={-tagW / 2 + 6} cy={tagY} r={3.4} color={stalled} />}
-      {Array.from({ length: level }, (_, i) => (
-        <Circle
-          key={i}
-          cx={-tagW / 2 + lead + 5.5 + i * 6}
-          cy={tagY}
-          r={2.1}
-          color={boosted ? '#FFD166' : slowed ? '#F2A29B' : '#FFFFFF'}
-        />
-      ))}
+      {/* A tag over the roof, where nothing in front can hide it: a dot when stalled, then a pip for each level, gold when the layout gives a bonus and red when hauling costs it. A plain level 1 building has nothing to say and gets none. */}
+      {(level > 1 || stalled || boosted || slowed) && (
+        <>
+          <RoundedRect x={-tagW / 2} y={tagY - 5} width={tagW} height={10} r={5} color="#1F2430" opacity={0.85} />
+          {stalled && <Circle cx={-tagW / 2 + 6} cy={tagY} r={3.4} color={stalled} />}
+          {Array.from({ length: level }, (_, i) => (
+            <Circle
+              key={i}
+              cx={-tagW / 2 + lead + 5.5 + i * 6}
+              cy={tagY}
+              r={2.1}
+              color={boosted ? '#FFD166' : slowed ? '#F2A29B' : '#FFFFFF'}
+            />
+          ))}
+        </>
+      )}
     </Group>
   );
 });
@@ -1235,6 +1239,17 @@ export const IslandMap: React.FC<IslandMapProps> = ({
     };
     const seen = new Set<string>();
     let any = false;
+    // Tiles along a straight run that are still blocked, or are open sky.
+    const uncleared = (from: { x: number; y: number }, to: { x: number; y: number }) => {
+      const steps = Math.round(Math.abs(to.x - from.x) + Math.abs(to.y - from.y));
+      let count = 0;
+      for (let i = 0; i <= steps; i++) {
+        const t = steps === 0 ? 0 : i / steps;
+        const tile = run.tiles[Math.round(from.y + (to.y - from.y) * t) * grid + Math.round(from.x + (to.x - from.x) * t)];
+        if (!tile || tile.gap || tile.blocker !== null) count++;
+      }
+      return count;
+    };
     for (const route of view.routes) {
       const from = byId.get(route.from);
       const to = byId.get(route.to);
@@ -1244,7 +1259,11 @@ export const IslandMap: React.FC<IslandMapProps> = ({
       seen.add(key);
       const a = middle(from);
       const b = middle(to);
-      const points = [a, { x: b.x, y: a.y }, b];
+      // Bend whichever way crosses less uncleared ground, so a road is not laid under cloud when it need not be.
+      const points = [{ x: b.x, y: a.y }, { x: a.x, y: b.y }]
+        .map(corner => ({ corner, cost: uncleared(a, corner) + uncleared(corner, b) }))
+        .sort((p, q) => p.cost - q.cost)
+        .map(({ corner }) => [a, corner, b])[0]!;
       const draw = (path: SkPathBuilder) => {
         points.forEach((p, i) => {
           const sx = (p.x - p.y) * HALF_W;
@@ -1259,7 +1278,7 @@ export const IslandMap: React.FC<IslandMapProps> = ({
       any = true;
     }
     return any ? { fine: fine.build(), long: long.build(), busy: busy.build() } : null;
-  }, [view.routes, view.haul, view.stalled, run.buildings, defs, halfH, dragging]);
+  }, [view.routes, view.haul, view.stalled, run.buildings, run.tiles, grid, defs, halfH, dragging]);
 
   // One clock moves every carrier: the dashes of the busy paths slide along them.
   const march = useSharedValue(0);
