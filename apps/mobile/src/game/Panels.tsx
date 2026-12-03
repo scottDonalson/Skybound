@@ -225,7 +225,7 @@ function BuildPanel({ ctx, run, view, tile, act, close, x, y }: PanelProps & { x
           const wastesNode = node !== null && def.requiresNode === undefined;
           // How much ground it takes, and where it would go so that it covers the tile that was tapped.
           const size = sizeOf(ctx.defs, id);
-          const sizeText = size.w * size.h === 1 ? '1 tile' : `${size.w}×${size.h} tiles`;
+          const sizeText = `${size.w}×${size.h}`;
           const spot = wrongGround ? null : anchorFor(ctx, run, id, x, y);
           const noRoom = !wrongGround && spot === null;
           // Each purchase raises the price. Past what storage holds, the way to get more is to upgrade.

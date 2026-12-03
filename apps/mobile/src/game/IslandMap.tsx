@@ -782,32 +782,24 @@ export const IslandMap: React.FC<IslandMapProps> = ({
     const b = landBounds(run);
     return `${b.minX},${b.minY},${b.maxX},${b.maxY}`;
   }, [run]);
-  const halfHRef = useRef(halfH);
+  // Fit the whole island in the view, both ways: looking straight down it is twice as tall as from an angle.
+  // Tilting fits it again, so neither view starts with a corner off the screen.
   useEffect(() => {
     if (size.width === 0) return;
     const [minX = 0, minY = 0, maxX = 0, maxY = 0] = land.split(',').map(Number);
     const across = maxX - minX + 1 + (maxY - minY + 1);
-    const fit = Math.min(1.4, (size.width - 16) / (across * HALF_W));
+    // Room above for what stands on the far tiles and below for the rock under the near ones.
+    const tall = across * halfH + 70 * rise;
+    const fit = Math.min(1.4, (size.width - 16) / (across * HALF_W), (size.height - 16) / tall);
     const midX = (minX + maxX) / 2;
     const midY = (minY + maxY) / 2;
+    const x = size.width / 2 - (midX - midY) * HALF_W * fit;
+    const y = size.height / 2 - ((midX + midY) * halfH - 10 * rise) * fit;
     scale.value = fit;
-    setViewport({
-      tx: size.width / 2 - (midX - midY) * HALF_W * fit,
-      ty: size.height / 2 - (midX + midY) * halfHRef.current * fit,
-      scale: fit,
-    });
-    tx.value = size.width / 2 - (midX - midY) * HALF_W * fit;
-    ty.value = size.height / 2 - (midX + midY) * halfHRef.current * fit;
-  }, [size, land, island.id, scale, tx, ty]);
-
-  // Tilting keeps whatever is in the middle of the screen in the middle.
-  useEffect(() => {
-    const before = halfHRef.current;
-    halfHRef.current = halfH;
-    if (before === halfH || size.height === 0) return;
-    const middle = size.height / 2;
-    ty.value = middle - (middle - ty.value) * (halfH / before);
-  }, [halfH, size.height, ty]);
+    tx.value = x;
+    ty.value = y;
+    setViewport({ tx: x, ty: y, scale: fit });
+  }, [size, land, island.id, halfH, rise, scale, tx, ty]);
 
   // --- JS-side handlers, called from worklets -----------------------------
 
