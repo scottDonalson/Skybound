@@ -113,6 +113,30 @@ export interface MilestoneReward {
   crews?: number;
 }
 
+/** What a challenge asks for. Everything is counted across the whole world, not one island. */
+export type ChallengeGoal =
+  /** This many citizens of a tier. */
+  | { kind: 'people'; tier: number; count: number }
+  /** This many of a building bought. Bought, not standing, so merging two does not undo it. */
+  | { kind: 'build'; building: string; count: number }
+  /** Any building of this level. */
+  | { kind: 'level'; level: number }
+  | { kind: 'ships'; count: number }
+  /** This many islands held or joined, home included. */
+  | { kind: 'islands'; count: number }
+  /** Home's Keelstone rigged. */
+  | { kind: 'keel' };
+
+/**
+ * One step of the opening: a small thing to do next, and what it pays. They are
+ * taken strictly in order, one at a time, and each is paid when claimed.
+ */
+export interface ChallengeDef {
+  id: string;
+  goal: ChallengeGoal;
+  reward: Goods;
+}
+
 export interface MilestoneDef {
   id: string;
   /** Tier index and how many citizens of it, across all islands. */
@@ -128,6 +152,8 @@ export interface WorldDef {
   sectors: string[];
   rules: WorldRules;
   milestones: MilestoneDef[];
+  /** The opening challenges, in the order they are set. */
+  challenges?: ChallengeDef[];
   /** Islands past the charted ones, generated as they are found. Leave out for a sky that ends. */
   endless?: EndlessDef;
 }
@@ -195,6 +221,8 @@ export interface World {
   lastJoin: { islandId: string; at: number } | null;
   /** Milestones whose reward has been claimed. */
   claimed: readonly string[];
+  /** How many of the opening challenges have been claimed. They are taken in order. */
+  challengesDone?: number;
   /** Passing ships waiting now, when the next is due, and how many have been served in all. */
   traders: readonly Trader[];
   nextTraderAt: number;
@@ -247,6 +275,8 @@ export type WorldAction =
   | { type: 'sail'; islandId: string; side: Side; offset: number }
   /** Take the reward for a milestone your people have reached. */
   | { type: 'claim'; milestoneId: string }
+  /** Take the reward for the challenge now set, and move on to the next. */
+  | { type: 'claimChallenge' }
   /** Give a passing ship what it asks for, from home's stock. Part deliveries count. */
   | { type: 'supply'; traderId: number }
   /** Send a passing ship on its way, to make room for another. */
@@ -274,6 +304,7 @@ export type WorldError =
   | 'no-such-milestone'
   | 'not-reached'
   | 'already-claimed'
+  | 'no-challenge'
   | 'no-such-trader'
   | 'no-such-perk'
   | 'perk-maxed'
@@ -530,6 +561,34 @@ function unload(ctx: Ctx, run: Run, good: string | null, amount: number): { run:
   return { run: { ...run, goods: add(run.goods, { [good]: put }) }, left: amount - put };
 }
 
+/** How far along a challenge's goal the world is: `have` of `want`. */
+export function challengeProgress(def: WorldDef, world: World, goal: ChallengeGoal): { have: number; want: number } {
+  const runs = Object.values(world.islands);
+  switch (goal.kind) {
+    case 'people':
+      return { have: Math.floor(peopleCount(def, world)[goal.tier] ?? 0), want: goal.count };
+    case 'build':
+      return { have: runs.reduce((n, run) => n + (run.purchases[goal.building] ?? 0), 0), want: goal.count };
+    case 'level':
+      return { have: runs.reduce((top, run) => run.buildings.reduce((t, b) => Math.max(t, b.level), top), 0), want: goal.level };
+    case 'ships':
+      return { have: world.ships.length, want: goal.count };
+    case 'islands':
+      return { have: runs.reduce((n, run) => n + Math.max(1, run.parts?.length ?? 1), 0), want: goal.count };
+    case 'keel':
+      return { have: world.islands[def.home.id]?.keelRiggedAt != null ? 1 : 0, want: 1 };
+  }
+}
+
+function currentChallenge(def: WorldDef, world: World): WorldView['challenge'] {
+  const index = world.challengesDone ?? 0;
+  const list = def.challenges ?? [];
+  const challenge = list[index];
+  if (!challenge) return null;
+  const { have, want } = challengeProgress(def, world, challenge.goal);
+  return { id: challenge.id, goal: challenge.goal, have: Math.min(have, want), want, done: have >= want, reward: challenge.reward, index, total: list.length };
+}
+
 export function applyWorldAction(def: WorldDef, world: World, action: WorldAction): WorldResult {
   switch (action.type) {
     case 'island': {
@@ -663,6 +722,20 @@ export function applyWorldAction(def: WorldDef, world: World, action: WorldActio
         if (run) next = withIsland(next, origin, { ...run, goods: add(run.goods, { [task.cargoGood]: task.cargo }) });
       }
       return { ok: true, world: next };
+    }
+
+    case 'claimChallenge': {
+      const done = world.challengesDone ?? 0;
+      const challenge = def.challenges?.[done];
+      if (!challenge) return fail('no-challenge');
+      const { have, want } = challengeProgress(def, world, challenge.goal);
+      if (have < want) return fail('not-reached');
+      const home = world.islands[def.home.id];
+      if (!home) return fail('no-such-island');
+      return {
+        ok: true,
+        world: { ...withIsland(world, def.home.id, { ...home, goods: add(home.goods, challenge.reward) }), challengesDone: done + 1 },
+      };
     }
 
     case 'claim': {
@@ -1117,6 +1190,8 @@ export interface WorldView {
   islands: Record<string, View>;
   people: PeopleView[];
   milestones: { id: string; tier: number; count: number; reached: boolean; claimed: boolean; reward: MilestoneReward }[];
+  /** The opening challenge now set, or null once they are all done. */
+  challenge: { id: string; goal: ChallengeGoal; have: number; want: number; done: boolean; reward: Goods; index: number; total: number } | null;
   /** What one ship carries now. */
   shipCapacity: number;
   /** How far a scout can be sent now. */
@@ -1167,6 +1242,7 @@ export function deriveWorld(def: WorldDef, world: World): WorldView {
   return {
     islands,
     people,
+    challenge: currentChallenge(def, world),
     milestones: def.milestones.map(m => ({
       id: m.id,
       tier: m.tier,

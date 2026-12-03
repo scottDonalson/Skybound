@@ -132,6 +132,7 @@ export const ERROR_TEXT: Record<string, string> = {
   'max-tier': 'They cannot rise any higher on this island.',
   'island-too-small': 'They will only settle on a bigger home. Join more islands to it.',
   'no-such-milestone': 'No such milestone.',
+  'no-challenge': 'There is no challenge set.',
   'not-reached': 'Not reached yet.',
   'already-claimed': 'Already claimed.',
   'no-such-trader': 'That ship has moved on.',

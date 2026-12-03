@@ -367,6 +367,16 @@ export function validateWorld(world: WorldDef): string[] {
       }
     }
   }
+  const challengeIds = new Set<string>();
+  for (const c of world.challenges ?? []) {
+    if (challengeIds.has(c.id)) issues.push(`world: two challenges called ${c.id}`);
+    challengeIds.add(c.id);
+    checkGoods(`challenge ${c.id} reward`, c.reward);
+    if (c.goal.kind === 'build' && !world.defs.buildings[c.goal.building]) issues.push(`world: challenge ${c.id} asks for a building that does not exist`);
+    if (c.goal.kind === 'build' && !world.home.buildable.includes(c.goal.building)) issues.push(`world: challenge ${c.id} asks for a building home cannot build`);
+    if (c.goal.kind === 'people' && c.goal.tier >= world.defs.rules.tiers.length) issues.push(`world: challenge ${c.id} is for a tier that does not exist`);
+    if (c.goal.kind === 'level' && c.goal.level > world.defs.rules.maxLevel) issues.push(`world: challenge ${c.id} asks for a level above the maximum`);
+  }
   for (const m of world.milestones) {
     checkGoods(`milestone ${m.id} reward`, m.reward?.goods ?? {});
     if (m.tier >= world.defs.rules.tiers.length) issues.push(`world: milestone ${m.id} is for a tier that does not exist`);

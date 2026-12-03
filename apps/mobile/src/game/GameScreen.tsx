@@ -19,8 +19,9 @@ import {
 } from 'react-native';
 import * as Haptics from 'expo-haptics';
 import { play, playFor } from './sound';
+import { shareProblemReport } from './problemReport';
 import { GestureHandlerRootView } from 'react-native-gesture-handler';
-import { overlapped, ctxOf, deriveWorld, islandName as nameOfIsland, type Action, type WorldAction } from '@skybound/sim';
+import { overlapped, ctxOf, deriveWorld, islandName as nameOfIsland, type Action, type ChallengeGoal, type WorldAction } from '@skybound/sim';
 import { IslandMap } from './IslandMap';
 import { Hud, Panel } from './Panels';
 import { PeopleSheet } from './PeopleSheet';
@@ -43,6 +44,27 @@ function useSaveLoaded(): boolean {
 }
 
 const islandName = (id: string) => nameOfIsland(worldDef, id);
+
+/** A challenge's goal, said as something to do. */
+function challengeText(def: typeof worldDef, goal: ChallengeGoal): string {
+  const { buildings, rules } = def.defs;
+  switch (goal.kind) {
+    case 'people':
+      return `Have ${goal.count} ${rules.tiers[goal.tier]?.name ?? 'people'} living on your islands`;
+    case 'build': {
+      const name = buildings[goal.building]?.name ?? goal.building;
+      return goal.count === 1 ? `Build a ${name}` : `Build ${goal.count} ${name}s`;
+    }
+    case 'level':
+      return `Upgrade a building to level ${goal.level}: drag one onto its twin`;
+    case 'ships':
+      return goal.count === 1 ? 'Build a ship, from the World screen' : `Own ${goal.count} ships`;
+    case 'islands':
+      return goal.count === 2 ? 'Land on a second island' : `Hold ${goal.count} islands`;
+    case 'keel':
+      return `Rig ${def.home.name}’s Keelstone`;
+  }
+}
 
 /** One empty list, so a save without tips does not look new on every render. */
 const NO_TIPS: string[] = [];
@@ -132,7 +154,7 @@ export const GameScreen: React.FC = () => {
     (action: WorldAction) => {
       const error = useGame.getState().dispatch(action);
       if (error) say(ERROR_TEXT[error] ?? error);
-      play(error ? 'refuse' : action.type === 'claim' ? 'fanfare' : 'tap');
+      play(error ? 'refuse' : action.type === 'claim' || action.type === 'claimChallenge' ? 'fanfare' : 'tap');
     },
     [say]
   );
@@ -308,6 +330,26 @@ export const GameScreen: React.FC = () => {
               <Text style={styles.guideClose}>✕</Text>
             </TouchableOpacity>
           )}
+        </View>
+      ) : null}
+
+      {worldView.challenge ? (
+        <View style={styles.challenge}>
+          <View style={styles.challengeText}>
+            <Text style={styles.challengeTitle}>
+              🎯 {challengeText(worldDef, worldView.challenge.goal)}
+            </Text>
+            <Text style={styles.challengeNote}>
+              {worldView.challenge.done ? 'Done.' : `${worldView.challenge.have} of ${worldView.challenge.want}.`} Pays {formatGoods(worldView.challenge.reward)}
+              {'  ·  '}
+              {worldView.challenge.index + 1}/{worldView.challenge.total}
+            </Text>
+          </View>
+          {worldView.challenge.done ? (
+            <TouchableOpacity style={styles.challengeClaim} accessibilityRole="button" onPress={() => actWorld({ type: 'claimChallenge' })}>
+              <Text style={styles.challengeClaimText}>Claim</Text>
+            </TouchableOpacity>
+          ) : null}
         </View>
       ) : null}
 
@@ -528,6 +570,21 @@ export const GameScreen: React.FC = () => {
               </TouchableOpacity>
             ))}
             <TouchableOpacity
+              style={[styles.cardButton, styles.cardButtonQuiet]}
+              onPress={() => {
+                setMenuOpen(false);
+                void shareProblemReport(world).then(ok => {
+                  if (!ok) say('The report could not be shared from this phone.');
+                });
+              }}
+            >
+              <Text style={styles.cardButtonText}>Share a problem report</Text>
+            </TouchableOpacity>
+            <Text style={styles.cardNote}>
+              Something wrong? This opens your phone’s share sheet with any faults the game has recorded, so you can send them
+              on. Nothing is sent unless you do, and it says nothing about you.
+            </Text>
+            <TouchableOpacity
               style={[styles.cardButton, styles.cardButtonDanger]}
               onPress={() => {
                 setMenuOpen(false);
@@ -572,6 +629,12 @@ const styles = StyleSheet.create({
   guideText: { color: '#F2F7FB', fontSize: 13, lineHeight: 18, flex: 1 },
   guideClose: { color: '#9FB2C6', fontSize: 16, marginLeft: 10 },
   guideGotIt: { color: '#FFE066', fontWeight: '700', fontSize: 14, paddingLeft: 12 },
+  challenge: { flexDirection: 'row', alignItems: 'center', backgroundColor: '#22364B', paddingHorizontal: 14, paddingVertical: 8, borderTopWidth: 1, borderTopColor: '#152232' },
+  challengeText: { flex: 1 },
+  challengeTitle: { color: '#FFFFFF', fontSize: 15, fontWeight: '700' },
+  challengeNote: { color: '#B9C7D6', fontSize: 13, marginTop: 2 },
+  challengeClaim: { backgroundColor: '#3DDC84', borderRadius: 10, paddingHorizontal: 16, paddingVertical: 9, marginLeft: 10 },
+  challengeClaimText: { color: '#10301E', fontWeight: '800', fontSize: 15 },
   loading: { flex: 1, alignItems: 'center', justifyContent: 'center', backgroundColor: '#152232' },
   loadingText: { color: '#FFFFFF', fontSize: 24, fontWeight: '700' },
   toast: {

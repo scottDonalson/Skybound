@@ -241,7 +241,15 @@ function BuildPanel({ ctx, run, view, tile, act, close, x, y }: PanelProps & { x
           const beyond = Object.keys(price.cost).filter(good => (price.cost[good] ?? 0) > (view.caps[good] ?? 0));
           const owned = run.buildings.filter(b => b.type === id).length;
           let detail = '';
-          if (def.kind === 'dwelling') detail = `Houses ${ctx.defs.rules.dwellingCapacityByLevel[0]} settlers`;
+          if (def.kind === 'dwelling') {
+            // A Roost costs nothing to run, but the people in it do: say what each of them uses.
+            const first = ctx.defs.rules.tiers[0];
+            const upkeep = (first?.needs ?? [])
+              .filter(n => n.from === undefined)
+              .map(n => `${GOOD_ICON[n.good] ?? n.good} ${n.perMinute}`)
+              .join(' ');
+            detail = `Houses ${ctx.defs.rules.dwellingCapacityByLevel[0]} ${first?.name ?? 'people'}${upkeep ? `. Each uses ${upkeep} a minute` : ''}`;
+          }
           else if (def.kind === 'warehouse') detail = `+${ctx.defs.rules.warehouseCapacity} storage for every good`;
           else if (def.kind === 'tradingPost') detail = 'Swap one good for another, at a loss';
           else if (def.kind === 'dock') detail = 'Lets you build ships, from the World screen';

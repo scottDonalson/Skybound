@@ -148,6 +148,7 @@ The owner dropped the week-of-play requirement on 2026-12-02 and moved on to M3.
 - [x] The Windbreak (first built as the Well): Roosts within two tiles of one house a quarter more, and it reaches a tile further with each level. Its reach is shaded on the map while it is selected. The bots do not build Windbreaks, so bot pacing is without them.
 - [x] Haul distance: a workplace more than two tiles from whatever makes its input (or from a Hold or Skydock) loses a tenth of its output per extra tile, half at most. The bots place workplaces to keep hauls short; with it their pacing on 2026-12-02 was first landing 2h to 2h 40m, first join 19h to 20h, and one of the two strategies no longer reaches a second join inside 40 hours.
 - [x] Roads the game lays for itself: a worn path from each workplace to what it fetches from, red where the distance costs output, with carriers moving along it while the workplace is working. Cosmetic: it shows haul distance, it decides nothing.
+- [x] Opening challenges: fifteen small things to do, one at a time and in order (build a Roost, have 8 Drifters, upgrade something, build a Skydock, land on a second island and so on), each paying a little when claimed. Shown in a strip above the map. The bots do not claim them.
 - [x] The guide teaches the placement rules with tips shown once each and put away with "Got it": what a red road means, that buildings have sizes, and what a Windbreak is for.
 - [x] Whatever is selected is outlined over the buildings, with a marker above a selected building.
 - [ ] Toppers on big buildings are the small ones scaled up (the Loom's roof excepted).
@@ -158,7 +159,8 @@ The owner dropped the week-of-play requirement on 2026-12-02 and moved on to M3.
 - [x] Settings: guide, vibration, and which way the map is looked at, remembered between sessions.
 - [x] Performance for a very large home: only what is on or near the screen is drawn once a home passes 140 tiles of land.
 - [x] A crash screen with a way back in. The save is not touched by a crash.
-- [ ] Crash reporting and analytics that leave the phone. These need a service chosen and a privacy decision: the owner's to make.
+- [x] Faults are recorded on the phone (the last eight), and a tester can share a report from the menu or the crash screen through their own share sheet. Nothing is sent by the game.
+- [ ] Crash reporting and analytics that leave the phone by themselves. These need a service chosen and a privacy decision: the owner's to make.
 - [x] Nothing on the map is told by colour alone: a stalled building's mark has a shape for each reason, level pips point up or down for a bonus or a haul loss, a long-haul road is a broken line, the drop target shows a cross or a plus, and a cost you cannot meet is marked. Icon-only buttons have spoken names.
 - [ ] Accessibility still open: the map itself cannot be read by a screen reader, blocker hint dots are colour only, and large system text sizes are untested.
 - [ ] A polished return summary and World screen.
