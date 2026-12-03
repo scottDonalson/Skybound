@@ -37,7 +37,7 @@ export const mistMeadow = islandFromMaps({
     'driftNet',
     'condenser',
     'dwelling',
-    'well',
+    'windbreak',
     'skyGarden',
     'warehouse',
     'oreCollector',

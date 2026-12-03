@@ -216,6 +216,10 @@ function sizedBox(geo: Geometry, w: number, h: number, level: number): BoxPaths 
   return box;
 }
 
+/** A pointer hanging over whatever is selected, its tip at the origin. */
+let marker: SkPath | null = null;
+const markerPath = (): SkPath => (marker ??= poly([[-9, -13], [9, -13], [0, 0]]));
+
 const footPaths = new Map<string, SkPath>();
 /** The outline of a footprint on the ground, drawn round the middle of its corner tile. */
 function footPath(halfH: number, w: number, h: number): SkPath {
@@ -351,15 +355,14 @@ function topper(type: string, tier: number, geo: Geometry, y: number, fw = 1, fh
         { cx: 6, cy: y, r: 1.8, color: '#5B4BC4' },
         { cx: -8, cy: y + 3, r: 1.8, color: '#5B4BC4' },
       ];
-    case 'well':
-      // A ring of stone round dark water, under a little roof on two posts.
+    case 'windbreak':
+      // A tall panel of cloth stretched between two posts, bellied by the wind.
       return [
-        { cx: 0, cy: y + 1, r: 10, color: '#7C8791' },
-        { cx: 0, cy: y + 1, r: 6.5, color: '#2F6FA8' },
-        { cx: -2, cy: y - 1, r: 2, color: '#8FC4EA', opacity: 0.9 },
-        post(-9, y + 1, 15 * r, 2, '#6B4F2E'),
-        post(9, y + 1, 15 * r, 2, '#6B4F2E'),
-        { path: poly([[-12, y + 1 - 14 * r], [12, y + 1 - 14 * r], [0, y - 4 - 22 * r]]), color: '#A8612E' },
+        post(-11, y + 2, 24 * r, 2.4, '#5E4A2C'),
+        post(11, y + 2, 24 * r, 2.4, '#5E4A2C'),
+        { path: poly([[-10, y + 1 - 22 * r], [10, y + 1 - 22 * r], [12, y - 11 * r], [10, y - 1], [-10, y - 1], [-8, y - 11 * r]]), color: '#EDE3C8' },
+        { path: poly([[-9, y - 14 * r], [11, y - 14 * r], [11.5, y - 12 * r], [-8.5, y - 12 * r]]), color: '#C7B88F' },
+        { path: poly([[-9, y - 7 * r], [10.5, y - 7 * r], [10.5, y - 5 * r], [-9, y - 5 * r]]), color: '#C7B88F' },
       ];
     case 'warehouse':
       return [
@@ -492,6 +495,7 @@ const BuildingSprite = React.memo(function BuildingSprite({
   status,
   tier,
   boosted,
+  slowed,
   w = 1,
   h = 1,
 }: {
@@ -501,6 +505,8 @@ const BuildingSprite = React.memo(function BuildingSprite({
   status?: string;
   tier?: number;
   boosted?: boolean;
+  /** Losing output to carrying its inputs a long way. */
+  slowed?: boolean;
   /** Tiles it stands on. It is drawn round the middle of them. */
   w?: number;
   h?: number;
@@ -544,7 +550,7 @@ const BuildingSprite = React.memo(function BuildingSprite({
           cx={-tagW / 2 + lead + 5.5 + i * 6}
           cy={tagY}
           r={2.1}
-          color={boosted ? '#FFD166' : '#FFFFFF'}
+          color={boosted ? '#FFD166' : slowed ? '#F2A29B' : '#FFFFFF'}
         />
       ))}
     </Group>
@@ -1160,6 +1166,7 @@ export const IslandMap: React.FC<IslandMapProps> = ({
               status={view.stalled[building.id]}
               tier={building.tier}
               boosted={(view.bonuses[building.id] ?? 0) > 0}
+              slowed={(view.bonuses[building.id] ?? 0) < 0}
             />
           </Group>
         );
@@ -1229,6 +1236,13 @@ export const IslandMap: React.FC<IslandMapProps> = ({
     });
     return path.build();
   }, [selectedBuilding, defs, run.tiles, grid, centre, halfH]);
+  // From an angle a building hides most of its own ground, so it also gets a marker hanging over its roof.
+  const selectedMarker = useMemo(() => {
+    if (!selectedBuilding || geo.rise < 0.2 || selectedBuilding.id === dragging?.id) return null;
+    const off = footOffset(selectedSize.w, selectedSize.h, geo.halfH);
+    const box = sizedBox(geo, selectedSize.w, selectedSize.h, Math.min(Math.max(selectedBuilding.level, 1), 4));
+    return [{ translateX: off.x }, { translateY: off.y + box.roof - 58 * geo.rise }];
+  }, [selectedBuilding, selectedSize.w, selectedSize.h, geo, dragging]);
   const draggingSize = dragging ? sizeOf(defs, dragging.type, dragging.turned) : { w: 1, h: 1 };
 
   return (
@@ -1263,12 +1277,6 @@ export const IslandMap: React.FC<IslandMapProps> = ({
 
             {reachPath && <Path path={reachPath} color="#3A86FF" opacity={0.35} />}
 
-            {selectedTransform && (
-              <Group transform={selectedTransform}>
-                <Path path={footPath(geo.halfH, selectedSize.w, selectedSize.h)} color="#FFFFFF" style="stroke" strokeWidth={3} />
-              </Group>
-            )}
-
             <Group transform={highlightTransform} opacity={highlightOpacity}>
               <Path path={footPath(geo.halfH, draggingSize.w, draggingSize.h)} color={highlightColour} />
             </Group>
@@ -1278,6 +1286,20 @@ export const IslandMap: React.FC<IslandMapProps> = ({
             {pulseTransform && (
               <Group transform={pulseTransform}>
                 <Circle cx={0} cy={0} r={pulseRadius} color="#FFFFFF" style="stroke" strokeWidth={3} opacity={pulseOpacity} />
+              </Group>
+            )}
+
+            {/* What is selected, drawn over everything so a building cannot hide it: its ground outlined, and a marker over its roof. */}
+            {selectedTransform && (
+              <Group transform={selectedTransform}>
+                <Path path={footPath(geo.halfH, selectedSize.w, selectedSize.h)} color="#1F2430" style="stroke" strokeWidth={5} opacity={0.6} />
+                <Path path={footPath(geo.halfH, selectedSize.w, selectedSize.h)} color="#FFE066" style="stroke" strokeWidth={3} />
+                {selectedMarker && (
+                  <Group transform={selectedMarker}>
+                    <Path path={markerPath()} color="#1F2430" style="stroke" strokeWidth={3} />
+                    <Path path={markerPath()} color="#FFE066" />
+                  </Group>
+                )}
               </Group>
             )}
 

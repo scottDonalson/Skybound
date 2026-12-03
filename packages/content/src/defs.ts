@@ -80,6 +80,8 @@ export const defs: GameDefs = {
     adjacencyBonus: 0.1,
     adjacencyMax: 0.2,
     auraBonus: 0.1,
+    // Two tiles is next door or one building between. Past that a tenth of output goes per tile.
+    haul: { freeTiles: 2, lossPerTile: 0.1, maxLoss: 0.5 },
     advancedLevel: 3,
     tradeRateByLevel: [0.4, 0.5, 0.6, 0.7],
 
@@ -142,12 +144,13 @@ export const defs: GameDefs = {
       kind: 'dwelling',
       baseCost: { driftwood: 50, water: 10 },
     },
-    // Where a Roost stands matters: those within a few tiles of a Well house a
-    // quarter more. It takes two workers, so one Well by one Roost is a loss
-    // and one Well in the middle of several is a gain.
-    well: {
-      id: 'well',
-      name: 'Well',
+    // Where a Roost stands matters. In open sky the wind is what limits a house:
+    // Roosts in the lee of a Windbreak can be built bigger, and house a quarter
+    // more. It takes two workers, so a Windbreak by one Roost is a loss and one
+    // in the middle of several is a gain.
+    windbreak: {
+      id: 'windbreak',
+      name: 'Windbreak',
       kind: 'service',
       baseCost: { driftwood: 120, water: 60 },
       serves: { reach: 2, housing: 0.25 },

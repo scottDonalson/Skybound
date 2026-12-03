@@ -36,7 +36,7 @@ import {
 export { worldDef };
 
 /** Bump when the saved shape or the rules change in a way old saves cannot survive. */
-const SAVE_VERSION = 5;
+const SAVE_VERSION = 6;
 
 /** Version 3 called things by older names. Everything else about it still holds. */
 const RENAMED_SINCE_3: [RegExp, string][] = [
@@ -515,13 +515,16 @@ export const useGame = create<GameState>()(
         sprintsPlayed: state.sprintsPlayed,
         sprintReadyAt: state.sprintReadyAt,
       }),
-      // Older saves start over, except the two versions that can be carried forward.
+      // Older saves start over, except the versions that can be carried forward.
       migrate: (saved, version) => {
-        if (version !== 3 && version !== 4) return { ...fresh };
+        if (version < 3 || version > 5) return { ...fresh };
         try {
           let text = JSON.stringify(saved);
           if (version === 3) for (const [from, to] of RENAMED_SINCE_3) text = text.replace(from, to);
-          return { ...fresh, ...sizesArrived(JSON.parse(text) as Partial<Saved>) };
+          // Version 5 called the Windbreak a Well.
+          text = text.replace(/"well"/g, '"windbreak"');
+          const parsed = JSON.parse(text) as Partial<Saved>;
+          return { ...fresh, ...(version <= 4 ? sizesArrived(parsed) : parsed) };
         } catch {
           return { ...fresh };
         }

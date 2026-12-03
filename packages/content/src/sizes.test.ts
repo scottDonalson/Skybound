@@ -4,6 +4,9 @@ import {
   applyAction,
   buildingAt,
   createRun,
+  derive,
+  haulFor,
+  haulLosses,
   housingBonuses,
   housingCapacity,
   serviceReach,
@@ -142,13 +145,13 @@ describe('turning a building', () => {
   });
 });
 
-describe('the Well', () => {
+describe('the Windbreak', () => {
   const roost = (run: Run, x: number, y: number) => act(run, { type: 'build', building: 'dwelling', x, y });
   const base = defs.rules.dwellingCapacityByLevel[0]!;
-  const more = Math.floor(base * (1 + defs.buildings.well!.serves!.housing));
+  const more = Math.floor(base * (1 + defs.buildings.windbreak!.serves!.housing));
 
   it('lets Roosts within reach house more, and no others', () => {
-    let run = act(rich(), { type: 'build', building: 'well', x: 2, y: 2 });
+    let run = act(rich(), { type: 'build', building: 'windbreak', x: 2, y: 2 });
     run = roost(run, 2, 3); // touching
     run = roost(run, 4, 2); // two tiles along
     run = roost(run, 3, 3); // one along, one down
@@ -162,28 +165,97 @@ describe('the Well', () => {
   });
 
   it('does no more for a Roost in reach of two', () => {
-    let run = act(rich(), { type: 'build', building: 'well', x: 1, y: 1 });
-    run = act(run, { type: 'build', building: 'well', x: 3, y: 1 });
+    let run = act(rich(), { type: 'build', building: 'windbreak', x: 1, y: 1 });
+    run = act(run, { type: 'build', building: 'windbreak', x: 3, y: 1 });
     run = roost(run, 2, 1);
     expect(housingCapacity(ctx, run.buildings)[0]).toBe(more);
   });
 
   it('reaches a tile further with each level', () => {
-    let run = act(rich(), { type: 'build', building: 'well', x: 0, y: 0 });
-    run = act(run, { type: 'build', building: 'well', x: 1, y: 0 });
-    run = roost(run, 4, 0); // three tiles from the Well at (1, 0)
+    let run = act(rich(), { type: 'build', building: 'windbreak', x: 0, y: 0 });
+    run = act(run, { type: 'build', building: 'windbreak', x: 1, y: 0 });
+    run = roost(run, 4, 0); // three tiles from the Windbreak at (1, 0)
     expect(housingCapacity(ctx, run.buildings)[0]).toBe(base);
     run = act(run, { type: 'merge', sourceId: run.buildings[0]!.id, targetId: run.buildings[1]!.id });
-    expect(serviceReach(defs, run.buildings[0]!)).toBe(defs.buildings.well!.serves!.reach + 1);
+    expect(serviceReach(defs, run.buildings[0]!)).toBe(defs.buildings.windbreak!.serves!.reach + 1);
     expect(housingCapacity(ctx, run.buildings)[0]).toBe(more);
   });
 
   it('stops helping when the Roost is moved away', () => {
-    let run = act(rich(), { type: 'build', building: 'well', x: 0, y: 0 });
+    let run = act(rich(), { type: 'build', building: 'windbreak', x: 0, y: 0 });
     run = roost(run, 1, 0);
     expect(housingCapacity(ctx, run.buildings)[0]).toBe(more);
     run = act(run, { type: 'move', id: run.buildings[1]!.id, x: 5, y: 3 });
     expect(housingCapacity(ctx, run.buildings)[0]).toBe(base);
+  });
+});
+
+describe('haul distance', () => {
+  const haul = defs.rules.haul!;
+  const last = (run: Run) => run.buildings[run.buildings.length - 1]!;
+  // A field with one Ore Vein in the corner, for an Ore Collector to feed a Smelter from.
+  const oreField = islandFromMaps({
+    ...field,
+    id: 'oreField',
+    ground: ['........', '........', '........', '........', '........', '........', '........', '.......K'],
+    nodes: ['v.......', '........', '........', '........', '........', '........', '........', '........'],
+    keelStages: [{ water: 1 }],
+  });
+  const oreCtx = ctxFor(oreField);
+  const start = (): Run => {
+    const run = createRun(oreCtx, 1);
+    const goods: Record<string, number> = {};
+    for (const good of defs.goods) goods[good.id] = 100000;
+    const result = applyAction(oreCtx, { ...run, goods }, { type: 'build', building: 'oreCollector', x: 0, y: 0 });
+    if (!result.ok) throw new Error(result.error);
+    return result.run;
+  };
+  const build = (run: Run, building: string, x: number, y: number): Run => {
+    const result = applyAction(oreCtx, run, { type: 'build', building, x, y });
+    if (!result.ok) throw new Error(result.error);
+    return result.run;
+  };
+
+  it('costs nothing close by', () => {
+    const run = build(start(), 'smelter', 1, 0); // touching the Ore Collector
+    expect(haulFor(oreCtx, run.buildings, last(run))).toMatchObject({ good: 'ore', tiles: 1, loss: 0 });
+    expect(haulLosses(oreCtx, run)).toEqual({});
+    // And beside its supplier it still earns the neighbour bonus.
+    expect(outputBonuses(oreCtx, run)[last(run).id]).toBeCloseTo(defs.rules.adjacencyBonus);
+  });
+
+  it('takes a tenth off for every tile past the free distance', () => {
+    const run = build(start(), 'smelter', 4, 0); // four tiles from the Ore Collector
+    const smelter = last(run);
+    expect(haulFor(oreCtx, run.buildings, smelter)).toMatchObject({ tiles: 4 });
+    expect(haulLosses(oreCtx, run)[smelter.id]!.loss).toBeCloseTo((4 - haul.freeTiles) * haul.lossPerTile);
+    expect(outputBonuses(oreCtx, run)[smelter.id]).toBeCloseTo(-(4 - haul.freeTiles) * haul.lossPerTile);
+  });
+
+  it('never takes more than the worst case', () => {
+    const run = build(start(), 'smelter', 6, 5);
+    expect(haulLosses(oreCtx, run)[last(run).id]!.loss).toBeCloseTo(haul.maxLoss);
+  });
+
+  it('counts a Hold as somewhere to fetch from', () => {
+    let run = build(start(), 'smelter', 6, 5);
+    const smelter = last(run);
+    run = build(run, 'warehouse', 4, 5); // touching the Smelter
+    expect(haulLosses(oreCtx, run)[smelter.id]).toBeUndefined();
+  });
+
+  it('really does slow the building down', () => {
+    const near = build(start(), 'smelter', 1, 0);
+    const far = build(start(), 'smelter', 6, 5);
+    // Room in storage for what it makes, or it would stand idle either way.
+    const made = (run: Run) => derive(oreCtx, { ...run, goods: { ...run.goods, ingots: 0 } }).output[last(run).id] ?? 0;
+    expect(made(near)).toBeGreaterThan(0);
+    expect(made(far)).toBeLessThan(made(near));
+  });
+
+  it('leaves alone a building that uses nothing', () => {
+    const run = start();
+    expect(haulFor(oreCtx, run.buildings, run.buildings[0]!)).toBeNull();
   });
 });
 

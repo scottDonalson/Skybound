@@ -44,6 +44,9 @@ const defsSchema = z.object({
     adjacencyBonus: z.number().nonnegative(),
     adjacencyMax: z.number().nonnegative(),
     auraBonus: z.number().nonnegative(),
+    haul: z
+      .object({ freeTiles: z.number().int().min(1), lossPerTile: z.number().positive().max(1), maxLoss: z.number().positive().max(0.9) })
+      .optional(),
     advancedLevel: z.number().int().min(1),
     tradeRateByLevel: z.array(z.number().positive().max(1)).min(1),
     crateIntervalSeconds: z.number().positive(),

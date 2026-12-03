@@ -34,6 +34,7 @@ import {
   type NodeKind,
   type Run,
   type View,
+  haulFor,
   occupancy,
   placeError,
   sizeOf,
@@ -171,7 +172,20 @@ function placeFor(ctx: Ctx, run: Run, def: BuildingDef): number | null {
   const empty = emptyTiles(ctx, run);
   if (def.requiresNode) return empty.find(i => run.tiles[i]?.node === def.requiresNode) ?? null;
   // Never squat on a node with something that does not need it.
-  return empty.find(i => fitsAt(ctx, run, def, i)?.onNode === false) ?? null;
+  const fits = empty.filter(i => fitsAt(ctx, run, def, i)?.onNode === false);
+  if (!def.consumes || fits.length < 2) return fits[0] ?? null;
+  // A workplace goes where its inputs have least far to come.
+  let best = fits[0]!;
+  let bestTiles = Infinity;
+  for (const i of fits) {
+    const there: Building = { id: -1, type: def.id, level: 1, x: i % run.gridSize, y: Math.floor(i / run.gridSize) };
+    const tiles = haulFor(ctx, run.buildings, there)?.tiles ?? 0;
+    if (tiles < bestTiles) {
+      best = i;
+      bestTiles = tiles;
+    }
+  }
+  return best;
 }
 
 function openNodeCount(ctx: Ctx, run: Run, node: NodeKind): { open: number; free: number } {

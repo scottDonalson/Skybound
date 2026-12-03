@@ -443,8 +443,62 @@ export function storageCaps(ctx: Ctx, buildings: readonly Building[]): Goods {
   return caps;
 }
 
+export interface Haul {
+  /** The input that has furthest to come. */
+  good: string;
+  /** Tiles it is carried: 1 when the two buildings touch. */
+  tiles: number;
+  /** Output lost to the carrying, as a fraction. 0 within the free distance. */
+  loss: number;
+}
+
 /**
- * Layout bonuses, as a fraction of output, per building id.
+ * How far a workplace's inputs are carried: for each, the distance to the
+ * nearest other building that makes it or stores goods (a Hold or a Skydock),
+ * and of those the furthest. Null for a building that uses nothing, or when
+ * the island has nowhere any of its inputs could come from.
+ */
+export function haulFor(ctx: Ctx, buildings: readonly Building[], building: Building): Haul | null {
+  const { defs } = ctx;
+  const haul = defs.rules.haul;
+  const def = defs.buildings[building.type];
+  if (!haul || !def?.produces || !def.consumes || def.consumes.length === 0) return null;
+  let worst: Haul | null = null;
+  for (const input of def.consumes) {
+    let nearest = -1;
+    for (const other of buildings) {
+      if (other.id === building.id) continue;
+      const otherDef = defs.buildings[other.type];
+      const source = otherDef?.produces?.good === input.good || otherDef?.kind === 'warehouse' || otherDef?.kind === 'dock';
+      if (!source) continue;
+      const tiles = tilesApart(defs, building, other);
+      if (nearest < 0 || tiles < nearest) nearest = tiles;
+    }
+    if (nearest < 0) continue;
+    if (worst === null || nearest > worst.tiles) {
+      const over = Math.max(0, nearest - haul.freeTiles);
+      worst = { good: input.good, tiles: nearest, loss: Math.min(haul.maxLoss, over * haul.lossPerTile) };
+    }
+  }
+  return worst;
+}
+
+/** Building id to how far its inputs are carried, for every building that loses output to it. */
+export function haulLosses(ctx: Ctx, run: Pick<Run, 'buildings'>): Record<number, Haul> {
+  const out: Record<number, Haul> = {};
+  if (!ctx.defs.rules.haul) return out;
+  for (const b of run.buildings) {
+    const haul = haulFor(ctx, run.buildings, b);
+    if (haul && haul.loss > 0) out[b.id] = haul;
+  }
+  return out;
+}
+
+/**
+ * Layout bonuses, as a fraction of output, per building id. Negative when
+ * carrying its inputs costs a building more than its neighbours give it.
+ *
+ * - A building whose inputs are carried a long way loses output (see haulFor).
  *
  * - A building next to one that makes any of its inputs gets adjacencyBonus per
  *   such neighbour, up to adjacencyMax.
@@ -456,6 +510,7 @@ export function storageCaps(ctx: Ctx, buildings: readonly Building[]): Goods {
 export function outputBonuses(ctx: Ctx, run: Pick<Run, 'buildings' | 'gridSize'>): Record<number, number> {
   const { rules, buildings: defs } = ctx.defs;
   const at = occupancy(ctx.defs, run);
+  const hauls = haulLosses(ctx, run);
 
   const bonuses: Record<number, number> = {};
   for (const b of run.buildings) {
@@ -479,8 +534,8 @@ export function outputBonuses(ctx: Ctx, run: Pick<Run, 'buildings' | 'gridSize'>
       if (made !== undefined && def.consumes?.some(c => c.good === made)) supply += rules.adjacencyBonus;
       if (other.level >= rules.maxLevel && defs[other.type]?.produces) aura += rules.auraBonus;
     }
-    const total = Math.min(supply, rules.adjacencyMax) + aura;
-    if (total > 0) bonuses[b.id] = total;
+    const total = Math.min(supply, rules.adjacencyMax) + aura - (hauls[b.id]?.loss ?? 0);
+    if (total > EPSILON || total < -EPSILON) bonuses[b.id] = total;
   }
   return bonuses;
 }

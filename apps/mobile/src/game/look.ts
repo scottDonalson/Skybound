@@ -16,7 +16,7 @@ export const BUILDING_LOOK: Record<string, { colours: BoxColours; label: string 
   condenser: { colours: { top: '#6EC1E4', left: '#3C86A8', right: '#539FC2' }, label: 'C' },
   dwelling: { colours: { top: '#F2B872', left: '#B67A39', right: '#D49852' }, label: 'D' },
   skyGarden: { colours: { top: '#8FD694', left: '#4E9A55', right: '#6BB872' }, label: 'G' },
-  well: { colours: { top: '#B7C4CC', left: '#66757F', right: '#8496A1' }, label: 'We' },
+  windbreak: { colours: { top: '#C9BFA5', left: '#7D7257', right: '#A0947A' }, label: 'Wb' },
   warehouse: { colours: { top: '#C9A27A', left: '#8A6A48', right: '#A98560' }, label: 'H' },
   oreCollector: { colours: { top: '#A9A9B8', left: '#6B6B7A', right: '#8A8A99' }, label: 'O' },
   smelter: { colours: { top: '#E07A5F', left: '#A04A35', right: '#C26048' }, label: 'S' },

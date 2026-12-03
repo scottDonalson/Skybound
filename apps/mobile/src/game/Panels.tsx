@@ -322,7 +322,7 @@ function BuildingPanel({ ctx, run, view, act, close, buildingId }: PanelProps & 
     const housed = dwellingCapacity(ctx, building, extra);
     lines.push(`Houses ${housed} ${tierDef?.name.toLowerCase() ?? 'citizens'}.`);
     const service = ctx.island.buildable.map(id => ctx.defs.buildings[id]).find(d => d?.serves);
-    if (extra > 0) lines.push(`That is ${housed - plain} more than the usual ${plain}, for the ${service?.name ?? 'Well'} within reach.`);
+    if (extra > 0) lines.push(`That is ${housed - plain} more than the usual ${plain}, for the ${service?.name ?? 'Windbreak'} within reach.`);
     else if (service?.serves) {
       lines.push(`No ${service.name} within reach. One within ${service.serves.reach} tiles would let it house ${Math.round(service.serves.housing * 100)}% more.`);
     }
@@ -330,7 +330,7 @@ function BuildingPanel({ ctx, run, view, act, close, buildingId }: PanelProps & 
     const reach = serviceReach(ctx.defs, building);
     const inReach = run.buildings.filter(b => ctx.defs.buildings[b.type]?.kind === 'dwelling' && view.served[b.id] !== undefined);
     lines.push(`Roosts within ${reach} tiles house ${Math.round(def.serves.housing * 100)}% more. The shaded ground is its reach.`);
-    lines.push(inReach.length === 0 ? 'No Roost on the island is in reach of a Well yet.' : `${inReach.length} of your Roosts ${inReach.length === 1 ? 'is' : 'are'} in reach of a Well.`);
+    lines.push(inReach.length === 0 ? `No Roost on the island is in reach of a ${def.name} yet.` : `${inReach.length} of your Roosts ${inReach.length === 1 ? 'is' : 'are'} in reach of a ${def.name}.`);
     if (!maxed) lines.push('Each upgrade reaches one tile further.');
   } else if (def.kind === 'dock') {
     lines.push('Ships are built here. Open World to build, scout, land and set routes.');
@@ -355,10 +355,18 @@ function BuildingPanel({ ctx, run, view, act, close, buildingId }: PanelProps & 
   }
   const size = sizeOf(ctx.defs, building.type, building.turned);
   if (size.w * size.h > 1) lines.push(`Stands on ${size.w}×${size.h} tiles.`);
-  const bonus = view.bonuses[building.id] ?? 0;
-  if (bonus > 0) lines.push(`+${Math.round(bonus * 100)}% from its neighbours.`);
-  else if (def.consumes && def.consumes.length > 0) {
+  // What its neighbours add, and what carrying its inputs a long way takes off.
+  const haul = view.haul[building.id];
+  const bonus = (view.bonuses[building.id] ?? 0) + (haul?.loss ?? 0);
+  if (bonus > 0.001) lines.push(`+${Math.round(bonus * 100)}% from its neighbours.`);
+  else if (def.consumes && def.consumes.length > 0 && !haul) {
     lines.push(`Place it beside whatever makes its ${def.consumes.map(c => GOOD_ICON[c.good] ?? c.good).join(' ')} for +${Math.round(rules.adjacencyBonus * 100)}%.`);
+  }
+  if (haul && rules.haul) {
+    lines.push(
+      `Its ${GOOD_ICON[haul.good] ?? haul.good} is carried ${haul.tiles} tiles, so it makes ${Math.round(haul.loss * 100)}% less. ` +
+        `Move it within ${rules.haul.freeTiles} tiles of whatever makes that, or of a Hold or Skydock, and it loses nothing.`
+    );
   }
   if (def.advanced) {
     const what =

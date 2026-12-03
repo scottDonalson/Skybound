@@ -35,7 +35,7 @@ const BUILDABLE = [
   'driftNet',
   'condenser',
   'dwelling',
-  'well',
+  'windbreak',
   'skyGarden',
   'warehouse',
   'oreCollector',

@@ -145,7 +145,9 @@ The owner dropped the week-of-play requirement on 2026-12-02 and moved on to M3.
 - [x] A pulse where something is built, upgraded or cleared.
 - [x] Buildings in three sizes (1, 2×1, 2×2), shown in the build menu, with home grown to 9×9. Saves from before are carried over: old home ground is set into the new, and anything that no longer fits is moved or paid back. Bot pacing after the change (2026-12-02): first landing about 1h 45m, first join about 19h, second about 35h.
 - [x] A long building can be turned a quarter (the Turn button on its panel), and the build menu puts one down turned when that is the only way it fits.
-- [x] The Well: Roosts within two tiles of one house a quarter more, and it reaches a tile further with each level. Its reach is shaded on the map while it is selected. The bots do not build Wells, so bot pacing is without them.
+- [x] The Windbreak (first built as the Well): Roosts within two tiles of one house a quarter more, and it reaches a tile further with each level. Its reach is shaded on the map while it is selected. The bots do not build Windbreaks, so bot pacing is without them.
+- [x] Haul distance: a workplace more than two tiles from whatever makes its input (or from a Hold or Skydock) loses a tenth of its output per extra tile, half at most. The bots place workplaces to keep hauls short; with it their pacing on 2026-12-02 was first landing 2h to 2h 40m, first join 19h to 20h, and one of the two strategies no longer reaches a second join inside 40 hours.
+- [x] Whatever is selected is outlined over the buildings, with a marker above a selected building.
 - [ ] Toppers on big buildings are the small ones scaled up (the Loom's roof excepted).
 - [x] The sky, with the Heart hanging in it, and islands drawn as slabs of rock with an underside.
 - [ ] Animation, sound, music. Sound and music need audio files and an audio library that is not installed.

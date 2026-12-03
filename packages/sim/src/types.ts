@@ -145,6 +145,14 @@ export interface RulesDef {
   adjacencyMax: number;
   /** Output bonus a top-level building gives each producing neighbour. */
   auraBonus: number;
+  /**
+   * Haulage. What a workplace uses has to be carried to it from the nearest
+   * building that makes it, or from the nearest Hold or Skydock. Up to
+   * `freeTiles` away costs nothing; every tile beyond takes `lossPerTile` off
+   * its output, down to `maxLoss` at worst. Its furthest input is the one that
+   * counts. Left out, distance costs nothing.
+   */
+  haul?: { freeTiles: number; lossPerTile: number; maxLoss: number };
   /** Level from which a building's advanced recipe applies. */
   advancedLevel: number;
   /** Share of value kept when trading, by the level of the best Trading Post. */
