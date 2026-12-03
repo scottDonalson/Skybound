@@ -5,6 +5,11 @@
  * and it can be switched off. It reads the state of the world and names the
  * earliest step on the usual path that has not been taken yet, so it is also
  * correct for a returning player or a save from before the guide existed.
+ *
+ * Besides steps there are tips: things about how the island works that are
+ * worth saying once, when the player first meets them (a building too far from
+ * its supplier, the first time ground gets tight). A tip is shown until the
+ * player says "Got it", and then never again.
  */
 
 import type { BuildingDef, Ctx, Run, World, WorldDef, WorldView } from '@skybound/sim';
@@ -14,6 +19,8 @@ export interface Suggestion {
   /** Stable code for the step, so the screen can tell when it changes. */
   key: string;
   text: string;
+  /** A thing to know, not a thing to do: shown once, and put away with "Got it". */
+  tip?: true;
 }
 
 function has(ctx: Ctx, run: Run, kind: BuildingDef['kind']): boolean {
@@ -64,7 +71,81 @@ function unmadeNeeds(ctx: Ctx, run: Run): string[] {
   return (ctx.defs.rules.tiers[0]?.needs ?? []).map(n => n.good).filter(good => !made.has(good));
 }
 
-export function suggest(def: WorldDef, world: World, worldView: WorldView, viewing: string, ctx: Ctx): Suggestion | null {
+/** Something about how the island works that the player has just run into and has not been told. */
+function tipFor(ctx: Ctx, run: Run, view: NonNullable<WorldView['islands'][string]>, seen: readonly string[]): Suggestion | null {
+  const { defs } = ctx;
+  const haulRule = defs.rules.haul;
+  const hold = named(ctx, 'warehouse');
+  const dock = named(ctx, 'dock');
+
+  // The worst haul on the island: this is what a red road means.
+  if (haulRule && !seen.includes('tip-haul')) {
+    let worst: { name: string; good: string; tiles: number; loss: number } | null = null;
+    for (const b of run.buildings) {
+      const haul = view.haul[b.id];
+      if (haul && (!worst || haul.loss > worst.loss)) {
+        worst = { name: defs.buildings[b.type]?.name ?? b.type, good: goodName(ctx, haul.good), tiles: haul.tiles, loss: haul.loss };
+      }
+    }
+    if (worst) {
+      return {
+        key: 'tip-haul',
+        tip: true,
+        text:
+          `The paths on the ground are goods being carried. A red one is a long haul: your ${worst.name} fetches its ${worst.good} from ${worst.tiles} tiles away, so it makes ${Math.round(worst.loss * 100)}% less. ` +
+          `Within ${haulRule.freeTiles} tiles of whatever makes it, or of a ${hold} or ${dock}, it loses nothing. Drag it closer, or build a ${hold} beside it.`,
+      };
+    }
+  }
+
+  // Sizes, once the island is filling up and before the first big building has to be squeezed in.
+  const big = (type: string) => {
+    const size = defs.buildings[type]?.size;
+    return size !== undefined && size.w * size.h > 1;
+  };
+  if (!seen.includes('tip-sizes') && run.buildings.length >= 5 && !run.buildings.some(b => big(b.type))) {
+    const sized = ctx.island.buildable.map(id => defs.buildings[id]).filter((d): d is BuildingDef => !!d && big(d.id));
+    const two = sized.find(d => d.size!.w * d.size!.h === 2);
+    const four = sized.find(d => d.size!.w * d.size!.h === 4);
+    if (two && four) {
+      return {
+        key: 'tip-sizes',
+        tip: true,
+        text:
+          `Buildings take different amounts of ground, and the build menu shows each one’s size. A ${two.name} is two tiles long and a ${four.name} is two by two, ` +
+          `so keep some ground clear together for them. You can drag buildings about at any time, and turn a long one from its panel.`,
+      };
+    }
+  }
+
+  // The Windbreak, once there are Roosts enough for one to pay.
+  const service = ctx.island.buildable.map(id => defs.buildings[id]).find(d => d?.serves);
+  if (service?.serves && !seen.includes('tip-service') && !run.buildings.some(b => defs.buildings[b.type]?.serves)) {
+    const roosts = run.buildings.filter(b => defs.buildings[b.type]?.kind === 'dwelling').length;
+    if (roosts >= 4) {
+      return {
+        key: 'tip-service',
+        tip: true,
+        text:
+          `In open sky the wind keeps houses small. Every ${named(ctx, 'dwelling')} within ${service.serves.reach} tiles of a ${service.name} houses ${Math.round(service.serves.housing * 100)}% more people. ` +
+          `It needs ${defs.rules.workforceByLevel[0]} workers of its own, so build one where it reaches several: tap it afterwards to see its reach.`,
+      };
+    }
+  }
+  return null;
+}
+
+/**
+ * @param seen keys of the tips the player has already put away
+ */
+export function suggest(
+  def: WorldDef,
+  world: World,
+  worldView: WorldView,
+  viewing: string,
+  ctx: Ctx,
+  seen: readonly string[] = []
+): Suggestion | null {
   const run = world.islands[viewing];
   const view = worldView.islands[viewing];
   if (!run || !view) return null;
@@ -113,6 +194,10 @@ export function suggest(def: WorldDef, world: World, worldView: WorldView, viewi
     }
   }
 
+  // --- Something worth knowing, once the people are looked after -------------
+  const tip = tipFor(ctx, run, view, seen);
+  if (tip) return tip;
+
   // --- A colony: hold it, then bring it home --------------------------------
   if (!atHome) {
     if (run.keelRiggedAt === null) {
@@ -141,7 +226,7 @@ export function suggest(def: WorldDef, world: World, worldView: WorldView, viewi
     if (!has(ctx, run, 'dock')) {
       return {
         key: 'dock',
-        text: `${def.home.name} cannot make everything. Past a point you need metal, and there is none here. Build a ${dock} when you can spare the goods, so you can go and look for some.`,
+        text: `${def.home.name} cannot make everything. Past a point you need metal, and there is none here. Build a ${dock} when you can spare the goods, so you can go and look for some. It stands on two tiles by two.`,
       };
     }
     if (world.ships.length === 0) {

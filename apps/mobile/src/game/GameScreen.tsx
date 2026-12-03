@@ -43,12 +43,16 @@ function useSaveLoaded(): boolean {
 
 const islandName = (id: string) => nameOfIsland(worldDef, id);
 
+/** One empty list, so a save without tips does not look new on every render. */
+const NO_TIPS: string[] = [];
+
 export const GameScreen: React.FC = () => {
   const loaded = useSaveLoaded();
   const world = useGame(s => s.world);
   const viewing = useGame(s => s.viewing);
   const summary = useGame(s => s.summary);
   const guideOn = useGame(s => s.guide);
+  const tipsSeen = useGame(s => s.tipsSeen) ?? NO_TIPS;
   const sprintSave = useGame(s => s.sprint);
   const screen = useGame(s => s.screen);
   const sprintsPlayed = useGame(s => s.sprintsPlayed);
@@ -101,8 +105,8 @@ export const GameScreen: React.FC = () => {
   const view = worldView?.islands[viewing] ?? null;
 
   const suggestion = useMemo(
-    () => (guideOn && world && worldView && ctx ? suggest(worldDef, world, worldView, viewing, ctx) : null),
-    [guideOn, world, worldView, viewing, ctx]
+    () => (guideOn && world && worldView && ctx ? suggest(worldDef, world, worldView, viewing, ctx, tipsSeen) : null),
+    [guideOn, world, worldView, viewing, ctx, tipsSeen]
   );
 
   const say = useCallback((message: string) => {
@@ -271,9 +275,15 @@ export const GameScreen: React.FC = () => {
       {suggestion ? (
         <View style={styles.guide}>
           <Text style={styles.guideText}>💡 {suggestion.text}</Text>
-          <TouchableOpacity onPress={() => useGame.getState().setGuide(false)} hitSlop={10}>
-            <Text style={styles.guideClose}>✕</Text>
-          </TouchableOpacity>
+          {suggestion.tip ? (
+            <TouchableOpacity onPress={() => useGame.getState().seeTip(suggestion.key)} hitSlop={10}>
+              <Text style={styles.guideGotIt}>Got it</Text>
+            </TouchableOpacity>
+          ) : (
+            <TouchableOpacity onPress={() => useGame.getState().setGuide(false)} hitSlop={10}>
+              <Text style={styles.guideClose}>✕</Text>
+            </TouchableOpacity>
+          )}
         </View>
       ) : null}
 
@@ -531,6 +541,7 @@ const styles = StyleSheet.create({
   },
   guideText: { color: '#F2F7FB', fontSize: 13, lineHeight: 18, flex: 1 },
   guideClose: { color: '#9FB2C6', fontSize: 16, marginLeft: 10 },
+  guideGotIt: { color: '#FFE066', fontWeight: '700', fontSize: 14, paddingLeft: 12 },
   loading: { flex: 1, alignItems: 'center', justifyContent: 'center', backgroundColor: '#152232' },
   loadingText: { color: '#FFFFFF', fontSize: 24, fontWeight: '700' },
   toast: {

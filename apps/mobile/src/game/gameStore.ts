@@ -104,6 +104,8 @@ interface Saved {
   viewing: string;
   /** Whether the first-time guide is shown. */
   guide: boolean;
+  /** Tips from the guide that the player has read and put away. */
+  tipsSeen: string[];
   /** Whether the phone buzzes on picking up, dropping and upgrading. */
   haptics: boolean;
   /** Whether the map is looked at straight down. Remembered between sessions. */
@@ -164,6 +166,8 @@ interface GameState extends Saved {
   restart: (now: number) => void;
   setGuide: (on: boolean) => void;
   setHaptics: (on: boolean) => void;
+  /** Put a tip away for good. */
+  seeTip: (key: string) => void;
   setTopDown: (on: boolean) => void;
   /** Which is on screen: the world or the Sprint. Not saved. */
   screen: 'world' | 'sprint';
@@ -281,6 +285,7 @@ const fresh: Saved = {
   viewing: worldDef.home.id,
   guide: true,
   haptics: true,
+  tipsSeen: [],
   topDown: false,
   sprint: null,
   sprintsPlayed: 0,
@@ -393,6 +398,7 @@ export const useGame = create<GameState>()(
 
       setGuide: on => set({ guide: on }),
       setHaptics: on => set({ haptics: on }),
+      seeTip: key => set(state => ({ tipsSeen: (state.tipsSeen ?? []).includes(key) ? state.tipsSeen : [...(state.tipsSeen ?? []), key] })),
       setTopDown: on => set({ topDown: on }),
 
       screen: 'world',
@@ -510,6 +516,7 @@ export const useGame = create<GameState>()(
         viewing: state.viewing,
         guide: state.guide,
         haptics: state.haptics,
+        tipsSeen: state.tipsSeen,
         topDown: state.topDown,
         sprint: state.sprint,
         sprintsPlayed: state.sprintsPlayed,
