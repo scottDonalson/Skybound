@@ -34,6 +34,10 @@ import {
   type NodeKind,
   type Run,
   type View,
+  occupancy,
+  placeError,
+  sizeOf,
+  type Building,
 } from '@skybound/sim';
 
 export interface Policy {
@@ -78,12 +82,83 @@ function producerOf(ctx: Ctx, good: string): BuildingDef | undefined {
 }
 
 function emptyTiles(ctx: Ctx, run: Run): number[] {
-  const occupied = new Set(run.buildings.map(b => b.y * run.gridSize + b.x));
+  const occupied = occupancy(ctx.defs, run);
   const out: number[] = [];
   for (let i = 0; i < run.tiles.length; i++) {
     if (isOpen(ctx.island, run.tiles, i) && !occupied.has(i)) out.push(i);
   }
   return out;
+}
+
+/** Whether a building fits with its corner on this tile, and what ground it would cover. */
+function fitsAt(ctx: Ctx, run: Run, def: BuildingDef, tile: number): { onNode: boolean } | null {
+  const x = tile % run.gridSize;
+  const y = Math.floor(tile / run.gridSize);
+  if (placeError(ctx, run, def.id, x, y) !== null) return null;
+  const { w, h } = sizeOf(ctx.defs, def.id);
+  let onNode = false;
+  for (let dy = 0; dy < h; dy++) for (let dx = 0; dx < w; dx++) if (run.tiles[(y + dy) * run.gridSize + x + dx]?.node) onNode = true;
+  return { onNode };
+}
+
+/**
+ * A big building fits nowhere, though there may be ground enough in pieces.
+ * Do what a player would: pick the patch of open ground with the fewest things
+ * standing on it and carry one of them somewhere else. Called again until the
+ * patch is clear. Null when shuffling cannot make the room.
+ */
+export function makeRoom(ctx: Ctx, run: Run, def: BuildingDef): Action | null {
+  const { w, h } = sizeOf(ctx.defs, def.id);
+  if (w * h === 1) return null;
+  const at = occupancy(ctx.defs, run);
+  const empty = emptyTiles(ctx, run);
+  let best: { inside: Set<number>; movers: Building[] } | null = null;
+  for (let y = 0; y + h <= run.gridSize; y++) {
+    for (let x = 0; x + w <= run.gridSize; x++) {
+      const inside = new Set<number>();
+      const movers = new Map<number, Building>();
+      let possible = true;
+      for (let dy = 0; dy < h && possible; dy++) {
+        for (let dx = 0; dx < w && possible; dx++) {
+          const i = (y + dy) * run.gridSize + x + dx;
+          inside.add(i);
+          if (!isOpen(ctx.island, run.tiles, i) || run.tiles[i]?.node) possible = false;
+          const there = at.get(i);
+          if (!there) continue;
+          // Only what can be carried anywhere: one tile, and not tied to a node.
+          const size = sizeOf(ctx.defs, there.type);
+          if (size.w * size.h > 1 || ctx.defs.buildings[there.type]?.requiresNode) possible = false;
+          else movers.set(there.id, there);
+        }
+      }
+      if (!possible) continue;
+      const elsewhere = empty.filter(i => !inside.has(i)).length;
+      if (movers.size > elsewhere) continue;
+      if (best === null || movers.size < best.movers.length) best = { inside, movers: [...movers.values()] };
+    }
+  }
+  const mover = best?.movers[0];
+  if (!best || !mover) return null;
+  const spots = empty.filter(i => !best!.inside.has(i));
+  const spot = spots.find(i => !run.tiles[i]?.node) ?? spots[0];
+  if (spot === undefined) return null;
+  return { type: 'move', id: mover.id, x: spot % run.gridSize, y: Math.floor(spot / run.gridSize) };
+}
+
+/** Whether the biggest building this island can build could be put down, moving things if need be. */
+function roomForBiggest(ctx: Ctx, run: Run): boolean {
+  let biggest: BuildingDef | undefined;
+  let area = 1;
+  for (const id of ctx.island.buildable) {
+    const def = ctx.defs.buildings[id];
+    const { w, h } = sizeOf(ctx.defs, id);
+    if (def && w * h > area) {
+      biggest = def;
+      area = w * h;
+    }
+  }
+  if (!biggest) return true;
+  return placeFor(ctx, run, biggest) !== null || makeRoom(ctx, run, biggest) !== null;
 }
 
 /** Empty tiles an ordinary building can go on. Node tiles are kept for what needs them. */
@@ -96,11 +171,11 @@ function placeFor(ctx: Ctx, run: Run, def: BuildingDef): number | null {
   const empty = emptyTiles(ctx, run);
   if (def.requiresNode) return empty.find(i => run.tiles[i]?.node === def.requiresNode) ?? null;
   // Never squat on a node with something that does not need it.
-  return empty.find(i => !run.tiles[i]?.node) ?? null;
+  return empty.find(i => fitsAt(ctx, run, def, i)?.onNode === false) ?? null;
 }
 
 function openNodeCount(ctx: Ctx, run: Run, node: NodeKind): { open: number; free: number } {
-  const occupied = new Set(run.buildings.map(b => b.y * run.gridSize + b.x));
+  const occupied = occupancy(ctx.defs, run);
   let open = 0;
   let free = 0;
   for (let i = 0; i < run.tiles.length; i++) {
@@ -275,9 +350,9 @@ function wantBuild(ctx: Ctx, run: Run, view: View, plan: Plan): Action | null {
     if (!def) return null;
     let tile = placeFor(ctx, run, def);
     // No ordinary ground left: use a node tile rather than stall. It can be moved off later.
-    if (tile === null && !def.requiresNode) tile = emptyTiles(ctx, run)[0] ?? null;
-    if (tile === null) return null;
+    if (tile === null && !def.requiresNode) tile = emptyTiles(ctx, run).find(i => fitsAt(ctx, run, def, i) !== null) ?? null;
     const price = buildingPrice(ctx, run, def);
+    if (tile === null) return canAfford(run.goods, price) ? makeRoom(ctx, run, def) : null;
     if (!canAfford(run.goods, price)) return null;
     return { type: 'build', building: def.id, x: tile % run.gridSize, y: Math.floor(tile / run.gridSize) };
   };
@@ -382,7 +457,7 @@ function wantBuild(ctx: Ctx, run: Run, view: View, plan: Plan): Action | null {
     const built = buildOrUpgrade(producer);
     if (built) return built;
     // Nowhere to put another one: make the ones we have bigger.
-    const nowhere = producer.requiresNode ? placeFor(ctx, run, producer) === null : freeGround(ctx, run) === 0;
+    const nowhere = placeFor(ctx, run, producer) === null;
     return nowhere && plan.upgradeFor ? plan.upgradeFor(good) : null;
   };
 
@@ -551,8 +626,9 @@ function decide(ctx: Ctx, run: Run, view: View, policy: Policy, want: Goods = {}
     if (action) return action;
   }
 
-  // Out of room: this is the decision the policies differ on.
-  if (freeGround(ctx, run) === 0) {
+  // Out of room: this is the decision the policies differ on. Loose tiles do not
+  // count as room while the biggest thing this island can build fits nowhere.
+  if (freeGround(ctx, run) === 0 || !roomForBiggest(ctx, run)) {
     const cheapest = crewFree ? cheapestBlocker(view) : null;
     if (policy.merge === 'never') {
       const action = clear(cheapest);

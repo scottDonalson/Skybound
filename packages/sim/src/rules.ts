@@ -6,7 +6,7 @@
  * to reproduce a client's run exactly.
  */
 
-import type { Building, BuildingDef, Ctx, Goods, IslandDef, Run, Tile } from './types';
+import type { ActionError, Building, BuildingDef, Ctx, GameDefs, Goods, IslandDef, Run, Tile } from './types';
 
 /** Tolerance when comparing a stock to a cost, to absorb floating point dust. */
 export const EPSILON = 1e-9;
@@ -64,8 +64,164 @@ export function landCount(run: Pick<Run, 'tiles'>): number {
   return count;
 }
 
-export function buildingAt(run: Run, x: number, y: number): Building | undefined {
-  return run.buildings.find(b => b.x === x && b.y === y);
+const ONE_TILE = { w: 1, h: 1 } as const;
+
+/** How much ground a type of building stands on. */
+export function sizeOf(defs: GameDefs, type: string): { w: number; h: number } {
+  return defs.buildings[type]?.size ?? ONE_TILE;
+}
+
+/** The building standing on a tile, for every tile with one. A big building is on several. */
+export function occupancy(defs: GameDefs, run: Pick<Run, 'buildings' | 'gridSize'>): Map<number, Building> {
+  const at = new Map<number, Building>();
+  for (const b of run.buildings) {
+    const { w, h } = sizeOf(defs, b.type);
+    for (let dy = 0; dy < h; dy++) {
+      for (let dx = 0; dx < w; dx++) at.set(tileIndex(run.gridSize, b.x + dx, b.y + dy), b);
+    }
+  }
+  return at;
+}
+
+export function buildingAt(defs: GameDefs, run: Pick<Run, 'buildings' | 'gridSize'>, x: number, y: number): Building | undefined {
+  return run.buildings.find(b => {
+    const { w, h } = sizeOf(defs, b.type);
+    return x >= b.x && y >= b.y && x < b.x + w && y < b.y + h;
+  });
+}
+
+/**
+ * Why a building of this type cannot stand with its corner at (x, y), or null
+ * when it can. `ignoreId` is a building to look through: the one being moved.
+ */
+export function placeError(ctx: Ctx, run: Run, type: string, x: number, y: number, ignoreId?: number): ActionError | null {
+  const def = ctx.defs.buildings[type];
+  const { w, h } = sizeOf(ctx.defs, type);
+  const at = occupancy(ctx.defs, run);
+  let error: ActionError | null = null;
+  // Report the plainest fault first, whichever tile it is on.
+  const rank: ActionError[] = ['outside-grid', 'tile-not-open', 'tile-occupied', 'needs-node'];
+  const note = (e: ActionError) => {
+    if (error === null || rank.indexOf(e) < rank.indexOf(error)) error = e;
+  };
+  for (let dy = 0; dy < h; dy++) {
+    for (let dx = 0; dx < w; dx++) {
+      if (!inGrid(run.gridSize, x + dx, y + dy)) {
+        note('outside-grid');
+        continue;
+      }
+      const index = tileIndex(run.gridSize, x + dx, y + dy);
+      if (!isOpen(ctx.island, run.tiles, index)) note('tile-not-open');
+      const there = at.get(index);
+      if (there && there.id !== ignoreId) note('tile-occupied');
+      if (def?.requiresNode && run.tiles[index]?.node !== def.requiresNode) note('needs-node');
+    }
+  }
+  return error;
+}
+
+/**
+ * Where to put a building so that it covers the tile (x, y): that tile as its
+ * corner if it fits there, otherwise the nearest corner that still covers it.
+ * Null when it fits nowhere over that tile.
+ */
+export function anchorFor(ctx: Ctx, run: Run, type: string, x: number, y: number, ignoreId?: number): { x: number; y: number } | null {
+  const { w, h } = sizeOf(ctx.defs, type);
+  for (let dy = 0; dy < h; dy++) {
+    for (let dx = 0; dx < w; dx++) {
+      if (placeError(ctx, run, type, x - dx, y - dy, ignoreId) === null) return { x: x - dx, y: y - dy };
+    }
+  }
+  return null;
+}
+
+/** Every other building that a building of this type would overlap with its corner at (x, y). */
+export function overlapped(defs: GameDefs, run: Pick<Run, 'buildings' | 'gridSize'>, type: string, x: number, y: number, ignoreId?: number): Building[] {
+  const { w, h } = sizeOf(defs, type);
+  const at = occupancy(defs, run);
+  const out: Building[] = [];
+  for (let dy = 0; dy < h; dy++) {
+    for (let dx = 0; dx < w; dx++) {
+      if (!inGrid(run.gridSize, x + dx, y + dy)) continue;
+      const there = at.get(tileIndex(run.gridSize, x + dx, y + dy));
+      if (there && there.id !== ignoreId && !out.includes(there)) out.push(there);
+    }
+  }
+  return out;
+}
+
+/**
+ * Carry a run over to a bigger version of the same island: `fresh` is a new
+ * run of the bigger island, and the old one sits `by` tiles in from its edges.
+ * The new outer ground comes from `fresh`; everything else is kept. An island
+ * that has had others joined to it is left alone.
+ */
+export function padRun(run: Run, fresh: Run, by: number): Run {
+  const size = run.gridSize + 2 * by;
+  if (fresh.gridSize !== size || run.parts) return run;
+  const move = (index: number) => (Math.floor(index / run.gridSize) + by) * size + (index % run.gridSize) + by;
+  const tiles = [...fresh.tiles];
+  run.tiles.forEach((tile, i) => {
+    tiles[move(i)] = tile;
+  });
+  return {
+    ...run,
+    gridSize: size,
+    tiles,
+    buildings: run.buildings.map(b => ({ ...b, x: b.x + by, y: b.y + by })),
+    crews: run.crews.map(c => (c ? { ...c, tile: move(c.tile) } : c)),
+  };
+}
+
+/**
+ * Make a run obey the footprints in the definitions. For a save from before
+ * buildings had sizes: anything that now overlaps is moved to the nearest
+ * ground that takes it, and if there is none it is taken down and every
+ * building that went into it is paid back in full, storage or no storage.
+ */
+export function settle(ctx: Ctx, run: Run): Run {
+  const big = (b: Building) => {
+    const { w, h } = sizeOf(ctx.defs, b.type);
+    return w * h > 1;
+  };
+  if (!run.buildings.some(big)) return run;
+  // One-tile buildings stay where they are. Big ones are fitted round them, oldest first.
+  let next: Run = { ...run, buildings: run.buildings.filter(b => !big(b)) };
+  let goods: Record<string, number> = { ...run.goods };
+  const purchases: Record<string, number> = { ...run.purchases };
+  let changed = false;
+  for (const b of run.buildings.filter(big)) {
+    let best: { x: number; y: number } | null = null;
+    let bestDistance = 0;
+    for (let y = 0; y < run.gridSize; y++) {
+      for (let x = 0; x < run.gridSize; x++) {
+        if (placeError(ctx, next, b.type, x, y) !== null) continue;
+        const distance = Math.abs(x - b.x) + Math.abs(y - b.y);
+        if (best === null || distance < bestDistance) {
+          best = { x, y };
+          bestDistance = distance;
+        }
+      }
+    }
+    if (best) {
+      if (best.x !== b.x || best.y !== b.y) changed = true;
+      next = { ...next, buildings: [...next.buildings, { ...b, x: best.x, y: best.y }] };
+      continue;
+    }
+    changed = true;
+    const merged = powInt(2, b.level - 1);
+    const def = ctx.defs.buildings[b.type];
+    for (const good in def?.baseCost ?? {}) goods[good] = (goods[good] ?? 0) + (def!.baseCost[good] ?? 0) * merged;
+    purchases[b.type] = Math.max(0, (purchases[b.type] ?? 0) - merged);
+  }
+  if (!changed) return run;
+  const order = new Map(run.buildings.map((b, i) => [b.id, i]));
+  return {
+    ...next,
+    buildings: [...next.buildings].sort((a, b) => (order.get(a.id) ?? 0) - (order.get(b.id) ?? 0)),
+    goods,
+    purchases,
+  };
 }
 
 export function canAfford(goods: Goods, cost: Goods): boolean {
@@ -238,8 +394,7 @@ export function storageCaps(ctx: Ctx, buildings: readonly Building[]): Goods {
  */
 export function outputBonuses(ctx: Ctx, run: Pick<Run, 'buildings' | 'gridSize'>): Record<number, number> {
   const { rules, buildings: defs } = ctx.defs;
-  const at = new Map<number, Building>();
-  for (const b of run.buildings) at.set(tileIndex(run.gridSize, b.x, b.y), b);
+  const at = occupancy(ctx.defs, run);
 
   const bonuses: Record<number, number> = {};
   for (const b of run.buildings) {
@@ -247,9 +402,18 @@ export function outputBonuses(ctx: Ctx, run: Pick<Run, 'buildings' | 'gridSize'>
     if (!def?.produces) continue;
     let supply = 0;
     let aura = 0;
-    for (const n of neighbours(run.gridSize, tileIndex(run.gridSize, b.x, b.y))) {
-      const other = at.get(n);
-      if (!other) continue;
+    // Every building touching any side of this one, each counted once however long the shared wall.
+    const touching = new Set<Building>();
+    const { w, h } = sizeOf(ctx.defs, b.type);
+    for (let dy = 0; dy < h; dy++) {
+      for (let dx = 0; dx < w; dx++) {
+        for (const n of neighbours(run.gridSize, tileIndex(run.gridSize, b.x + dx, b.y + dy))) {
+          const other = at.get(n);
+          if (other && other.id !== b.id) touching.add(other);
+        }
+      }
+    }
+    for (const other of touching) {
       const made = defs[other.type]?.produces?.good;
       if (made !== undefined && def.consumes?.some(c => c.good === made)) supply += rules.adjacencyBonus;
       if (other.level >= rules.maxLevel && defs[other.type]?.produces) aura += rules.auraBonus;

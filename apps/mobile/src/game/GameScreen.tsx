@@ -19,7 +19,7 @@ import {
 } from 'react-native';
 import * as Haptics from 'expo-haptics';
 import { GestureHandlerRootView } from 'react-native-gesture-handler';
-import { buildingAt, ctxOf, deriveWorld, islandName as nameOfIsland, type Action, type WorldAction } from '@skybound/sim';
+import { overlapped, ctxOf, deriveWorld, islandName as nameOfIsland, type Action, type WorldAction } from '@skybound/sim';
 import { IslandMap } from './IslandMap';
 import { Hud, Panel } from './Panels';
 import { PeopleSheet } from './PeopleSheet';
@@ -175,7 +175,8 @@ export const GameScreen: React.FC = () => {
       const state = useGame.getState();
       const current = state.world?.islands[state.viewing];
       if (!current) return;
-      const target = buildingAt(current, x, y);
+      const moving = current.buildings.find(b => b.id === buildingId);
+      const target = moving ? overlapped(worldDef.defs, current, moving.type, x, y, buildingId)[0] : undefined;
       const error = target
         ? act({ type: 'merge', sourceId: buildingId, targetId: target.id })
         : act({ type: 'move', id: buildingId, x, y });

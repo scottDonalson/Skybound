@@ -18,6 +18,7 @@ import {
   storageCaps,
   touchesOpen,
   tradeRate,
+  occupancy,
 } from './rules';
 import { previewSecond, type StallReason } from './step';
 import type { BlockerFamily, Ctx, Goods, NodeKind, Run } from './types';
@@ -229,7 +230,7 @@ export function derive(ctx: Ctx, run: Run): View {
   const depth = depthFromOpen(ctx, run);
   const sight = 1 + scoutRange(ctx, run.buildings);
   let emptyOpenTiles = 0;
-  const occupied = new Set(run.buildings.map(b => b.y * run.gridSize + b.x));
+  const occupied = occupancy(ctx.defs, run);
   for (let i = 0; i < run.tiles.length; i++) {
     const tile = run.tiles[i]!;
     if (isOpen(island, run.tiles, i)) {

@@ -7,7 +7,7 @@
 import AsyncStorage from '@react-native-async-storage/async-storage';
 import { create } from 'zustand';
 import { persist, type PersistStorage, type StorageValue } from 'zustand/middleware';
-import { sprints, world as worldDef } from '@skybound/content';
+import { HOME_GREW_BY, sprints, world as worldDef } from '@skybound/content';
 import {
   advanceSprint,
   applySprintAction,
@@ -19,8 +19,12 @@ import {
   type SprintTemplate,
   advanceWorld,
   applyWorldAction,
+  createRun,
   createWorld,
   ctxOf,
+  padRun,
+  settle,
+  sprintCtx,
   deriveWorld,
   type Action,
   type ScoutReport,
@@ -32,7 +36,7 @@ import {
 export { worldDef };
 
 /** Bump when the saved shape or the rules change in a way old saves cannot survive. */
-const SAVE_VERSION = 4;
+const SAVE_VERSION = 5;
 
 /** Version 3 called things by older names. Everything else about it still holds. */
 const RENAMED_SINCE_3: [RegExp, string][] = [
@@ -43,6 +47,36 @@ const RENAMED_SINCE_3: [RegExp, string][] = [
   [/"wisps"/g, '"driftwood"'],
 ];
 const SAVE_KEY = 'skybound-world-save';
+
+/**
+ * Version 4 was from before buildings had sizes, when home was seven tiles
+ * square. Home's old ground is set into the bigger island, and anything that
+ * no longer fits where it stood is moved or paid back.
+ */
+function sizesArrived(saved: Partial<Saved>): Partial<Saved> {
+  let world = saved.world ?? null;
+  if (world) {
+    const islands = { ...world.islands };
+    const homeId = worldDef.home.id;
+    const home = islands[homeId];
+    if (home && !home.parts && home.gridSize + 2 * HOME_GREW_BY === worldDef.home.gridSize) {
+      islands[homeId] = padRun(home, createRun({ defs: worldDef.defs, island: worldDef.home }, home.rng), HOME_GREW_BY);
+    }
+    for (const id in islands) {
+      const ctx = ctxOf(worldDef, id, islands[id]);
+      if (ctx) islands[id] = settle(ctx, islands[id]!);
+    }
+    world = { ...world, islands };
+  }
+  let sprint = saved.sprint ?? null;
+  if (sprint) {
+    const template = sprints.find(t => t.id === sprint!.sprint.templateId);
+    sprint = template
+      ? { ...sprint, sprint: { ...sprint.sprint, run: settle(sprintCtx(worldDef.defs, template), sprint.sprint.run) } }
+      : null;
+  }
+  return { ...saved, world, sprint };
+}
 
 /** Time away shorter than this is not worth a summary. */
 const SUMMARY_AFTER_SECONDS = 60;
@@ -481,13 +515,13 @@ export const useGame = create<GameState>()(
         sprintsPlayed: state.sprintsPlayed,
         sprintReadyAt: state.sprintReadyAt,
       }),
-      // Older saves start over, except the one version that only differs in names.
+      // Older saves start over, except the two versions that can be carried forward.
       migrate: (saved, version) => {
-        if (version !== 3) return { ...fresh };
+        if (version !== 3 && version !== 4) return { ...fresh };
         try {
           let text = JSON.stringify(saved);
-          for (const [from, to] of RENAMED_SINCE_3) text = text.replace(from, to);
-          return { ...fresh, ...(JSON.parse(text) as Partial<Saved>) };
+          if (version === 3) for (const [from, to] of RENAMED_SINCE_3) text = text.replace(from, to);
+          return { ...fresh, ...sizesArrived(JSON.parse(text) as Partial<Saved>) };
         } catch {
           return { ...fresh };
         }

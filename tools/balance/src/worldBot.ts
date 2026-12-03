@@ -36,8 +36,10 @@ import {
   type WorldAction,
   type WorldDef,
   type WorldView,
+  placeError,
+  sizeOf,
 } from '@skybound/sim';
-import { POLICIES, decideHolding } from './bots';
+import { POLICIES, decideHolding, makeRoom } from './bots';
 
 export interface WorldPolicy {
   name: string;
@@ -75,12 +77,20 @@ const ISLAND_POLICY = POLICIES.find(p => p.merge === 'weigh')!;
 const THINK_SECONDS = 5;
 const ROUTE_REVIEW_SECONDS = 600;
 
-function emptyGround(ctx: Ctx, run: Run): number | null {
-  const occupied = new Set(run.buildings.map(b => b.y * run.gridSize + b.x));
+/** Somewhere a building of this type fits, keeping off nodes where it can. */
+function emptyGround(ctx: Ctx, run: Run, type: string): number | null {
+  const { w, h } = sizeOf(ctx.defs, type);
+  let fallback: number | null = null;
   for (let i = 0; i < run.tiles.length; i++) {
-    if (isOpen(ctx.island, run.tiles, i) && !occupied.has(i) && !run.tiles[i]!.node) return i;
+    const x = i % run.gridSize;
+    const y = Math.floor(i / run.gridSize);
+    if (placeError(ctx, run, type, x, y) !== null) continue;
+    let onNode = false;
+    for (let dy = 0; dy < h; dy++) for (let dx = 0; dx < w; dx++) if (run.tiles[(y + dy) * run.gridSize + x + dx]?.node) onNode = true;
+    if (!onNode) return i;
+    if (fallback === null) fallback = i;
   }
-  return null;
+  return fallback;
 }
 
 /** What an island could make for itself, with its buildings and the ground it has (cleared or not). */
@@ -235,7 +245,11 @@ export function runWorldBot(
       const sightedTarget = def.sky.find(s => world.sighted.includes(s.island.id));
       if (!hasDock && dockDef) {
         hold[home] = buildingPrice(homeCtx, homeRun, dockDef);
-        const tile = emptyGround(homeCtx, homeRun);
+        const tile = emptyGround(homeCtx, homeRun, dockDef.id);
+        if (tile === null && canAfford(homeRun.goods, buildingPrice(homeCtx, homeRun, dockDef))) {
+          const shuffle = makeRoom(homeCtx, homeRun, dockDef);
+          if (shuffle) act({ type: 'island', islandId: home, action: shuffle });
+        }
         if (tile !== null && canAfford(homeRun.goods, buildingPrice(homeCtx, homeRun, dockDef))) {
           act({
             type: 'island',
@@ -362,7 +376,11 @@ export function runWorldBot(
       if (!now.buildings.some(b => b.type === yardDef.id)) {
         const price = buildingPrice(homeCtx, now, yardDef);
         want[home] = { ...(want[home] ?? {}), ...shortOf(now, price) };
-        const tile = emptyGround(homeCtx, now);
+        const tile = emptyGround(homeCtx, now, yardDef.id);
+        if (tile === null && canAfford(now.goods, price)) {
+          const shuffle = makeRoom(homeCtx, now, yardDef);
+          if (shuffle) act({ type: 'island', islandId: home, action: shuffle });
+        }
         if (tile !== null && canAfford(now.goods, price)) {
           if (act({ type: 'island', islandId: home, action: { type: 'build', building: yardDef.id, x: tile % now.gridSize, y: Math.floor(tile / now.gridSize) } })) {
             mark('Shipyard');

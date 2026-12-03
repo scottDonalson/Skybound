@@ -10,7 +10,7 @@ import {
   keelIndex,
   blockerCost,
   blockerSeconds,
-  buildingAt,
+  placeError,
   buildingPrice,
   canAfford,
   dwellingCapacity,
@@ -39,11 +39,8 @@ function logged(run: Run, action: Action): Run {
 function build(ctx: Ctx, run: Run, action: Extract<Action, { type: 'build' }>): ActionResult {
   const def = ctx.defs.buildings[action.building];
   if (!def || !ctx.island.buildable.includes(action.building)) return fail('not-buildable-here');
-  if (!inGrid(run.gridSize, action.x, action.y)) return fail('outside-grid');
-  const index = tileIndex(run.gridSize, action.x, action.y);
-  if (!isOpen(ctx.island, run.tiles, index)) return fail('tile-not-open');
-  if (buildingAt(run, action.x, action.y)) return fail('tile-occupied');
-  if (def.requiresNode && run.tiles[index]?.node !== def.requiresNode) return fail('needs-node');
+  const blocked = placeError(ctx, run, def.id, action.x, action.y);
+  if (blocked) return fail(blocked);
 
   const price = buildingPrice(ctx, run, def);
   if (!canAfford(run.goods, price)) return fail('cannot-afford');
@@ -63,12 +60,8 @@ function build(ctx: Ctx, run: Run, action: Extract<Action, { type: 'build' }>): 
 function move(ctx: Ctx, run: Run, action: Extract<Action, { type: 'move' }>): ActionResult {
   const building = run.buildings.find(b => b.id === action.id);
   if (!building) return fail('no-such-building');
-  if (!inGrid(run.gridSize, action.x, action.y)) return fail('outside-grid');
-  const index = tileIndex(run.gridSize, action.x, action.y);
-  if (!isOpen(ctx.island, run.tiles, index)) return fail('tile-not-open');
-  if (buildingAt(run, action.x, action.y)) return fail('tile-occupied');
-  const def = ctx.defs.buildings[building.type];
-  if (def?.requiresNode && run.tiles[index]?.node !== def.requiresNode) return fail('needs-node');
+  const blocked = placeError(ctx, run, building.type, action.x, action.y, building.id);
+  if (blocked) return fail(blocked);
 
   return {
     ok: true,

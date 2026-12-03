@@ -40,7 +40,7 @@ import {
 } from 'react-native-gesture-handler';
 import { useDerivedValue, useSharedValue, withTiming } from 'react-native-reanimated';
 import { scheduleOnRN } from 'react-native-worklets';
-import { NODE_KINDS, keelIndex, landBounds, type Building, type GameDefs, type IslandDef, type Run, type View } from '@skybound/sim';
+import { NODE_KINDS, buildingAt, keelIndex, landBounds, sizeOf, type Building, type GameDefs, type IslandDef, type Run, type View } from '@skybound/sim';
 import {
   KEEL,
   BLOCKER_LOOK,
@@ -180,6 +180,54 @@ function labelWidth(text: string): number {
     labelWidths.set(text, width);
   }
   return width;
+}
+
+/** Ground left clear round a building, as a share of a tile, on each side. */
+const MARGIN = (1 - BOX_INSET) / 2;
+
+/** How far the middle of a footprint is from the middle of its corner tile, on screen. */
+function footOffset(w: number, h: number, halfH: number): { x: number; y: number } {
+  const dx = (w - 1) / 2;
+  const dy = (h - 1) / 2;
+  return { x: (dx - dy) * HALF_W, y: (dx + dy) * halfH };
+}
+
+const sizedBoxes = new Map<string, BoxPaths & { roof: number }>();
+/** A box standing on a footprint of w by h tiles, drawn round the footprint's middle. */
+function sizedBox(geo: Geometry, w: number, h: number, level: number): BoxPaths & { roof: number } {
+  const key = `${geo.halfH}|${w}|${h}|${level}`;
+  let box = sizedBoxes.get(key);
+  if (box) return box;
+  const height = (BOX_BASE_HEIGHT + level * BOX_HEIGHT_PER_LEVEL) * geo.rise;
+  const ax = w / 2 - MARGIN;
+  const ay = h / 2 - MARGIN;
+  const at = (dx: number, dy: number, up: number): [number, number] => [(dx - dy) * HALF_W, (dx + dy) * geo.halfH - up];
+  const n = (up: number) => at(-ax, -ay, up);
+  const e = (up: number) => at(ax, -ay, up);
+  const so = (up: number) => at(ax, ay, up);
+  const we = (up: number) => at(-ax, ay, up);
+  box = {
+    top: poly([n(height), e(height), so(height), we(height)]),
+    left: poly([we(height), so(height), so(0), we(0)]),
+    right: poly([e(height), so(height), so(0), e(0)]),
+    height,
+    roof: n(height)[1],
+  };
+  sizedBoxes.set(key, box);
+  return box;
+}
+
+const footPaths = new Map<string, SkPath>();
+/** The outline of a footprint on the ground, drawn round the middle of its corner tile. */
+function footPath(halfH: number, w: number, h: number): SkPath {
+  const key = `${halfH}|${w}|${h}`;
+  let path = footPaths.get(key);
+  if (!path) {
+    const at = (dx: number, dy: number): [number, number] => [(dx - dy) * HALF_W, (dx + dy) * halfH];
+    path = poly([at(-0.5, -0.5), at(w - 0.5, -0.5), at(w - 0.5, h - 0.5), at(-0.5, h - 0.5)]);
+    footPaths.set(key, path);
+  }
+  return path;
 }
 
 /**
@@ -422,6 +470,8 @@ const BuildingSprite = React.memo(function BuildingSprite({
   status,
   tier,
   boosted,
+  w = 1,
+  h = 1,
 }: {
   geo: Geometry;
   type: string;
@@ -429,18 +479,25 @@ const BuildingSprite = React.memo(function BuildingSprite({
   status?: string;
   tier?: number;
   boosted?: boolean;
+  /** Tiles it stands on. It is drawn round the middle of them. */
+  w?: number;
+  h?: number;
 }) {
   const look = BUILDING_LOOK[type] ?? FALLBACK_BUILDING;
-  const box = geo.boxes[Math.min(Math.max(level, 1), geo.boxes.length) - 1]!;
+  const box = sizedBox(geo, w, h, Math.min(Math.max(level, 1), 4));
   const paused = status === 'paused';
   const layers = topperFor(type, tier ?? 0, level, geo, -box.height);
+  // What stands on a bigger building is drawn bigger, about the top of its walls.
+  const grown = w * h >= 4 ? 1.6 : w * h >= 2 ? 1.25 : 1;
+  const topperTransform = [{ translateY: -box.height }, { scale: grown }, { translateY: box.height }];
   // Looking straight down nothing stands up to tell buildings apart, so they keep a letter.
   const flat = geo.rise < 0.2;
   const letter = type === 'dwelling' ? DWELLING_TIER_LABEL[tier ?? 0] ?? look.label : look.label;
-  const tallest = layers.reduce(
+  const topperTop = layers.reduce(
     (top, layer) => Math.min(top, 'path' in layer ? layer.path.getBounds().y : layer.cy - layer.r),
-    -box.height - geo.boxH
+    -box.height
   );
+  const tallest = Math.min(box.roof, -box.height + (topperTop + box.height) * grown);
   const stalled = status ? STATUS_COLOUR[status] ?? null : null;
   const lead = stalled ? 9 : 0;
   const tagW = level * 6 + lead + 5;
@@ -450,7 +507,9 @@ const BuildingSprite = React.memo(function BuildingSprite({
       <Path path={box.left} color={look.colours.left} />
       <Path path={box.right} color={look.colours.right} />
       <Path path={box.top} color={look.colours.top} />
-      <Layers layers={layers} />
+      <Group transform={topperTransform}>
+        <Layers layers={layers} />
+      </Group>
       {flat && labelFont && (
         <SkiaText font={labelFont} text={letter} x={-labelWidth(letter) / 2} y={4} color="#1F2430" />
       )}
@@ -658,7 +717,8 @@ export const IslandMap: React.FC<IslandMapProps> = ({
   const dragY = useSharedValue(0);
   const grabX = useSharedValue(0);
   const grabY = useSharedValue(0);
-  const hover = useSharedValue(-1);
+  const hoverX = useSharedValue(0);
+  const hoverY = useSharedValue(0);
   const hoverState = useSharedValue(0); // 0 none, 1 move, 2 merge, 3 invalid
   const downX = useSharedValue(0);
   const downY = useSharedValue(0);
@@ -666,6 +726,12 @@ export const IslandMap: React.FC<IslandMapProps> = ({
 
   // Per-tile mirrors of the island for hit-testing on the UI thread.
   const occupancy = useSharedValue<number[]>([]);
+  /** Per tile: the corner tile of the building standing there, or -1. */
+  const anchorOf = useSharedValue<number[]>([]);
+  const spanW = useSharedValue<number[]>([]);
+  const spanH = useSharedValue<number[]>([]);
+  const dragW = useSharedValue(1);
+  const dragH = useSharedValue(1);
   const requiredNode = useSharedValue<number[]>([]);
   const openMask = useSharedValue<number[]>([]);
   const landMask = useSharedValue<number[]>([]);
@@ -678,18 +744,33 @@ export const IslandMap: React.FC<IslandMapProps> = ({
     const count = grid * grid;
     const occ = new Array<number>(count).fill(0);
     const req = new Array<number>(count).fill(0);
+    const anchors = new Array<number>(count).fill(-1);
+    const widths = new Array<number>(count).fill(1);
+    const heights = new Array<number>(count).fill(1);
     for (const b of run.buildings) {
-      const tile = b.y * grid + b.x;
-      // Type, tier and level in one number: same code means the two can merge.
-      occ[tile] = ((typeIds.indexOf(b.type) + 1) * 10 + (b.tier ?? 0)) * 10 + b.level;
-      req[tile] = nodeCode(defs.buildings[b.type]?.requiresNode);
+      const { w, h } = sizeOf(defs, b.type);
+      for (let dy = 0; dy < h; dy++) {
+        for (let dx = 0; dx < w; dx++) {
+          const tile = (b.y + dy) * grid + b.x + dx;
+          if (b.x + dx >= grid || tile >= count) continue;
+          // Type, tier and level in one number: same code means the two can merge.
+          occ[tile] = ((typeIds.indexOf(b.type) + 1) * 10 + (b.tier ?? 0)) * 10 + b.level;
+          req[tile] = nodeCode(defs.buildings[b.type]?.requiresNode);
+          anchors[tile] = b.y * grid + b.x;
+          widths[tile] = w;
+          heights[tile] = h;
+        }
+      }
     }
     occupancy.value = occ;
+    anchorOf.value = anchors;
+    spanW.value = widths;
+    spanH.value = heights;
     requiredNode.value = req;
     openMask.value = run.tiles.map((t, i) => (t.blocker === null && !t.gap && i !== keel ? 1 : 0));
     landMask.value = run.tiles.map(t => (t.gap ? 0 : 1));
     nodeMask.value = run.tiles.map(t => nodeCode(t.node));
-  }, [run.buildings, run.tiles, grid, keel, defs, typeIds, occupancy, requiredNode, openMask, landMask, nodeMask]);
+  }, [run.buildings, run.tiles, grid, keel, defs, typeIds, occupancy, anchorOf, spanW, spanH, requiredNode, openMask, landMask, nodeMask]);
 
   // Fit the land to the view when the view is laid out or the island's shape changes.
   const [size, setSize] = useState({ width: 0, height: 0 });
@@ -780,16 +861,24 @@ export const IslandMap: React.FC<IslandMapProps> = ({
       travelled.value = 0;
       const wx = (e.x - tx.value) / scale.value;
       const wy = (e.y - ty.value) / scale.value;
-      const tile = pickBuilding(wx, wy, occupancy.value, grid, halfH, boxH, rise);
-      if (tile < 0) return;
-      const baseX = ((tile % grid) - Math.floor(tile / grid)) * HALF_W;
-      const baseY = ((tile % grid) + Math.floor(tile / grid)) * halfH;
+      const hit = pickBuilding(wx, wy, occupancy.value, grid, halfH, boxH, rise);
+      if (hit < 0) return;
+      const tile = anchorOf.value[hit] ?? hit;
+      const w = spanW.value[hit] ?? 1;
+      const h = spanH.value[hit] ?? 1;
+      dragW.value = w;
+      dragH.value = h;
+      const midX = (tile % grid) + (w - 1) / 2;
+      const midY = Math.floor(tile / grid) + (h - 1) / 2;
+      const baseX = (midX - midY) * HALF_W;
+      const baseY = (midX + midY) * halfH;
       grabX.value = baseX - wx;
       grabY.value = baseY - wy;
       dragFrom.value = tile;
       dragX.value = baseX;
       dragY.value = baseY;
-      hover.value = tile;
+      hoverX.value = tile % grid;
+      hoverY.value = Math.floor(tile / grid);
       hoverState.value = 0;
       scheduleOnRN(startDrag, tile);
     },
@@ -811,27 +900,49 @@ export const IslandMap: React.FC<IslandMapProps> = ({
       const wy = (e.y - ty.value) / scale.value + grabY.value;
       dragX.value = wx;
       dragY.value = wy;
-      const gx = Math.round((wx / HALF_W + wy / halfH) / 2);
-      const gy = Math.round((wy / halfH - wx / HALF_W) / 2);
-      if (gx < 0 || gy < 0 || gx >= grid || gy >= grid || (landMask.value[gy * grid + gx] ?? 0) === 0) {
-        hover.value = -1;
+      // The corner tile the building would stand on, from where its middle is held.
+      const w = dragW.value;
+      const h = dragH.value;
+      const gx = Math.round((wx / HALF_W + wy / halfH) / 2 - (w - 1) / 2);
+      const gy = Math.round((wy / halfH - wx / HALF_W) / 2 - (h - 1) / 2);
+      hoverX.value = gx;
+      hoverY.value = gy;
+      const from = dragFrom.value;
+      if (gy * grid + gx === from && gx >= 0 && gx < grid) {
         hoverState.value = 0;
         return;
       }
-      const tile = gy * grid + gx;
-      hover.value = tile;
-      if (tile === dragFrom.value) {
-        hoverState.value = 0;
-        return;
+      const needs = requiredNode.value[from] ?? 0;
+      let onLand = 0;
+      let bad = false;
+      let other = -1;
+      let several = false;
+      for (let dy = 0; dy < h; dy++) {
+        for (let dx = 0; dx < w; dx++) {
+          const x = gx + dx;
+          const y = gy + dy;
+          if (x < 0 || y < 0 || x >= grid || y >= grid || (landMask.value[y * grid + x] ?? 0) === 0) {
+            bad = true;
+            continue;
+          }
+          onLand++;
+          const tile = y * grid + x;
+          const there = anchorOf.value[tile] ?? -1;
+          if (there >= 0 && there !== from) {
+            if (other < 0) other = there;
+            else if (other !== there) several = true;
+          } else if ((openMask.value[tile] ?? 0) !== 1) bad = true;
+          if (needs !== 0 && (nodeMask.value[tile] ?? 0) !== needs) bad = true;
+        }
       }
-      const source = occupancy.value[dragFrom.value] ?? 0;
-      const target = occupancy.value[tile] ?? 0;
-      if (target !== 0) {
-        hoverState.value = target === source && source % 10 < maxLevel ? 2 : 3;
+      if (onLand === 0) {
+        hoverState.value = 0;
+      } else if (other >= 0) {
+        // Dropped on one other building: a merge if it is a twin, whatever else the footprint touches.
+        const source = occupancy.value[from] ?? 0;
+        hoverState.value = !several && occupancy.value[other] === source && source % 10 < maxLevel ? 2 : 3;
       } else {
-        const needs = requiredNode.value[dragFrom.value] ?? 0;
-        const fits = needs === 0 || (nodeMask.value[tile] ?? 0) === needs;
-        hoverState.value = (openMask.value[tile] ?? 0) === 1 && fits ? 1 : 3;
+        hoverState.value = bad ? 3 : 1;
       }
     },
     onFinalize: () => {
@@ -839,13 +950,12 @@ export const IslandMap: React.FC<IslandMapProps> = ({
       scheduleOnRN(reportView, tx.value, ty.value, scale.value);
       const from = dragFrom.value;
       dragFrom.value = -1;
-      hover.value = -1;
       hoverState.value = 0;
 
       if (from >= 0) {
-        const gx = Math.round((dragX.value / HALF_W + dragY.value / halfH) / 2);
-        const gy = Math.round((dragY.value / halfH - dragX.value / HALF_W) / 2);
-        if (travelled.value < TAP_SLOP || gy * grid + gx === from) {
+        const gx = Math.round((dragX.value / HALF_W + dragY.value / halfH) / 2 - (dragW.value - 1) / 2);
+        const gy = Math.round((dragY.value / halfH - dragX.value / HALF_W) / 2 - (dragH.value - 1) / 2);
+        if (travelled.value < TAP_SLOP || (gy * grid + gx === from && gx >= 0 && gx < grid)) {
           scheduleOnRN(tap, from);
         } else {
           scheduleOnRN(endDrag, from, gx, gy);
@@ -892,12 +1002,10 @@ export const IslandMap: React.FC<IslandMapProps> = ({
     { translateX: dragX.value },
     { translateY: dragY.value - DRAG_LIFT },
   ]);
-  const highlightTransform = useDerivedValue(() => {
-    const tile = hover.value < 0 ? 0 : hover.value;
-    const gx = tile % grid;
-    const gy = Math.floor(tile / grid);
-    return [{ translateX: (gx - gy) * HALF_W }, { translateY: (gx + gy) * halfH }];
-  }, [grid, halfH]);
+  const highlightTransform = useDerivedValue(() => [
+    { translateX: (hoverX.value - hoverY.value) * HALF_W },
+    { translateY: (hoverX.value + hoverY.value) * halfH },
+  ]);
   const highlightOpacity = useDerivedValue(() => (hoverState.value === 0 ? 0 : 0.8));
   const highlightColour = useDerivedValue(() =>
     hoverState.value === 2 ? '#3DDC84' : hoverState.value === 1 ? '#FFE066' : '#FF5C5C'
@@ -968,7 +1076,12 @@ export const IslandMap: React.FC<IslandMapProps> = ({
     const hints = view.hints;
     const clearing = new Map<number, number>();
     for (const c of run.crews) if (c) clearing.set(c.tile, 1 - c.remaining / Math.max(1, c.total));
-    const byTile = new Map(run.buildings.map(b => [b.y * grid + b.x, b]));
+    const byTile = new Map(
+      run.buildings.map(b => {
+        const { w, h } = sizeOf(defs, b.type);
+        return [(b.y + h - 1) * grid + b.x + w - 1, b] as const;
+      })
+    );
 
     // Open sky inside a joined island's grid is never drawn: leave it out before sorting.
     const order = run.tiles
@@ -1019,10 +1132,15 @@ export const IslandMap: React.FC<IslandMapProps> = ({
       }
       const building = byTile.get(i);
       if (building && building.id !== dragging?.id) {
+        const { w, h } = sizeOf(defs, building.type);
+        const corner = centre(building.y * grid + building.x);
+        const off = footOffset(w, h, geo.halfH);
         out.push(
-          <Group key={`building-${building.id}`} transform={transform}>
+          <Group key={`building-${building.id}`} transform={[{ translateX: corner.x + off.x }, { translateY: corner.y + off.y }]}>
             <BuildingSprite
               geo={geo}
+              w={w}
+              h={h}
               type={building.type}
               level={building.level}
               status={view.stalled[building.id]}
@@ -1034,7 +1152,7 @@ export const IslandMap: React.FC<IslandMapProps> = ({
       }
     }
     return out;
-  }, [run.tiles, run.buildings, run.crews, run.keelRiggedAt, view.frontier, view.hints, view.stalled, view.bonuses, view.keel.reachable, grid, keel, dragging, geo, centre, viewport, size, gapCount]);
+  }, [run.tiles, run.buildings, run.crews, run.keelRiggedAt, view.frontier, view.hints, view.stalled, view.bonuses, view.keel.reachable, grid, keel, dragging, geo, centre, viewport, size, gapCount, defs]);
 
   // A ring spreads from wherever something was just built, upgraded or cleared.
   const pulse = useSharedValue(1);
@@ -1069,11 +1187,17 @@ export const IslandMap: React.FC<IslandMapProps> = ({
     return [{ translateX: c.x }, { translateY: c.y }];
   }, [pulseTile, centre]);
 
+  const selectedBuilding = useMemo(
+    () => (selectedTile === null ? undefined : buildingAt(defs, run, selectedTile % grid, Math.floor(selectedTile / grid))),
+    [selectedTile, defs, run, grid]
+  );
+  const selectedSize = selectedBuilding ? sizeOf(defs, selectedBuilding.type) : { w: 1, h: 1 };
   const selectedTransform = useMemo(() => {
     if (selectedTile === null) return null;
-    const c = centre(selectedTile);
+    const c = centre(selectedBuilding ? selectedBuilding.y * grid + selectedBuilding.x : selectedTile);
     return [{ translateX: c.x }, { translateY: c.y }];
-  }, [selectedTile, centre]);
+  }, [selectedTile, selectedBuilding, grid, centre]);
+  const draggingSize = dragging ? sizeOf(defs, dragging.type) : { w: 1, h: 1 };
 
   return (
     <GestureDetector gesture={gesture}>
@@ -1107,12 +1231,12 @@ export const IslandMap: React.FC<IslandMapProps> = ({
 
             {selectedTransform && (
               <Group transform={selectedTransform}>
-                <Path path={geo.tilePath} color="#FFFFFF" style="stroke" strokeWidth={3} />
+                <Path path={footPath(geo.halfH, selectedSize.w, selectedSize.h)} color="#FFFFFF" style="stroke" strokeWidth={3} />
               </Group>
             )}
 
             <Group transform={highlightTransform} opacity={highlightOpacity}>
-              <Path path={geo.tilePath} color={highlightColour} />
+              <Path path={footPath(geo.halfH, draggingSize.w, draggingSize.h)} color={highlightColour} />
             </Group>
 
             {sprites}
@@ -1125,7 +1249,7 @@ export const IslandMap: React.FC<IslandMapProps> = ({
 
             {dragging && (
               <Group transform={ghostTransform} opacity={0.9}>
-                <BuildingSprite geo={geo} type={dragging.type} level={dragging.level} tier={dragging.tier} />
+                <BuildingSprite geo={geo} type={dragging.type} level={dragging.level} tier={dragging.tier} w={draggingSize.w} h={draggingSize.h} />
               </Group>
             )}
           </Group>

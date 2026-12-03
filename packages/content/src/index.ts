@@ -6,10 +6,11 @@ import type { Ctx, IslandDef } from '@skybound/sim';
 import { defs } from './defs';
 import { world } from './world';
 
-export const CONTENT_VERSION = 4;
+export const CONTENT_VERSION = 5;
 
 export { defs } from './defs';
 export { world } from './world';
+export { HOME_GREW_BY } from './islands/homestead';
 export { getSprint, sprints } from './sprints';
 export { islandFromMaps, type IslandSource } from './islandMap';
 export { validateDefs, validateIsland, validateWorld } from './validate';

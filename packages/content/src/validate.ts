@@ -62,6 +62,7 @@ const defsSchema = z.object({
       kind: z.enum(['extractor', 'processor', 'dwelling', 'warehouse', 'tradingPost', 'observatory', 'dock', 'shipyard']),
       baseCost: goodsSchema,
       requiresNode: z.enum(NODE_KINDS as [NodeKind, ...NodeKind[]]).optional(),
+      size: z.object({ w: z.number().int().min(1).max(3), h: z.number().int().min(1).max(3) }).optional(),
       produces: flowSchema.optional(),
       consumes: z.array(flowSchema).optional(),
       workforceTier: z.number().int().nonnegative().optional(),
@@ -219,20 +220,26 @@ export function validateIsland(defs: GameDefs, island: IslandDef): string[] {
 
   for (const b of island.start.buildings) {
     const def = defs.buildings[b.type];
-    const index = b.y * size + b.x;
     if (!def) issues.push(`${where}: starting building "${b.type}" is not a building`);
-    if (b.x >= size || b.y >= size) {
+    const w = def?.size?.w ?? 1;
+    const h = def?.size?.h ?? 1;
+    if (b.x + w > size || b.y + h > size) {
       issues.push(`${where}: starting ${b.type} is outside the grid`);
       continue;
     }
-    if (island.tiles[index]?.blocker || index === keelTile) {
-      issues.push(`${where}: starting ${b.type} at (${b.x}, ${b.y}) is not on open ground`);
+    for (let dy = 0; dy < h; dy++) {
+      for (let dx = 0; dx < w; dx++) {
+        const index = (b.y + dy) * size + b.x + dx;
+        if (island.tiles[index]?.blocker || index === keelTile) {
+          issues.push(`${where}: starting ${b.type} at (${b.x}, ${b.y}) is not on open ground`);
+        }
+        if (def?.requiresNode && island.tiles[index]?.node !== def.requiresNode) {
+          issues.push(`${where}: starting ${b.type} needs ${def.requiresNode}`);
+        }
+        if (taken.has(index)) issues.push(`${where}: two starting buildings at (${b.x + dx}, ${b.y + dy})`);
+        taken.add(index);
+      }
     }
-    if (def?.requiresNode && island.tiles[index]?.node !== def.requiresNode) {
-      issues.push(`${where}: starting ${b.type} needs ${def.requiresNode}`);
-    }
-    if (taken.has(index)) issues.push(`${where}: two starting buildings at (${b.x}, ${b.y})`);
-    taken.add(index);
     if (b.level > defs.rules.maxLevel) issues.push(`${where}: starting ${b.type} is above the maximum level`);
   }
 
@@ -336,6 +343,9 @@ export function validateWorld(world: WorldDef): string[] {
   // Across the whole sky: every node a building needs exists, and every need can be made.
   const nodes = new Set(all.flatMap(i => i.tiles.map(t => t.node)));
   for (const def of Object.values(world.defs.buildings)) {
+    if (def.requiresNode && def.size && def.size.w * def.size.h > 1) {
+      issues.push(`world: ${def.id} needs a node, which is one tile, but is bigger than one tile`);
+    }
     if (def.requiresNode && !nodes.has(def.requiresNode)) {
       issues.push(`world: ${def.id} needs ${def.requiresNode}, which no island has`);
     }

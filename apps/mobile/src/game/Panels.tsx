@@ -6,6 +6,9 @@
 import React, { useState } from 'react';
 import { Alert, ScrollView, StyleSheet, Text, TouchableOpacity, View as RNView } from 'react-native';
 import {
+  anchorFor,
+  buildingAt,
+  sizeOf,
   keelIndex,
   blockerCost,
   blockerSeconds,
@@ -184,7 +187,7 @@ export function Panel(props: PanelProps) {
   if (run.tiles[tile]?.gap) return null;
   if (tile === keelIndex(ctx.island)) return <KeelPanel {...props} />;
   if (run.tiles[tile]?.blocker) return <BlockerPanel {...props} x={x} y={y} />;
-  const building = run.buildings.find(b => b.x === x && b.y === y);
+  const building = buildingAt(ctx.defs, run, x, y);
   if (building) return <BuildingPanel {...props} buildingId={building.id} />;
   return <BuildPanel {...props} x={x} y={y} />;
 }
@@ -209,7 +212,7 @@ function BuildPanel({ ctx, run, view, tile, act, close, x, y }: PanelProps & { x
     <RNView style={styles.panel}>
       <Header
         title="Build"
-        subtitle={node ? `This tile is ${NODE_NAME[node]}.` : 'Each one you buy makes the next of its kind cost more.'}
+        subtitle={node ? `This tile is ${NODE_NAME[node]}.` : 'Each one you buy makes the next of its kind cost more. Bigger buildings need clear ground beside this tile.'}
         close={close}
       />
       <ScrollView style={styles.list}>
@@ -220,6 +223,11 @@ function BuildPanel({ ctx, run, view, tile, act, close, x, y }: PanelProps & { x
           const look = BUILDING_LOOK[id] ?? FALLBACK_BUILDING;
           const wrongGround = def.requiresNode !== undefined && def.requiresNode !== node;
           const wastesNode = node !== null && def.requiresNode === undefined;
+          // How much ground it takes, and where it would go so that it covers the tile that was tapped.
+          const size = sizeOf(ctx.defs, id);
+          const sizeText = size.w * size.h === 1 ? '1 tile' : `${size.w}×${size.h} tiles`;
+          const spot = wrongGround ? null : anchorFor(ctx, run, id, x, y);
+          const noRoom = !wrongGround && spot === null;
           // Each purchase raises the price. Past what storage holds, the way to get more is to upgrade.
           const beyond = Object.keys(price.cost).filter(good => (price.cost[good] ?? 0) > (view.caps[good] ?? 0));
           const owned = run.buildings.filter(b => b.type === id).length;
@@ -242,17 +250,23 @@ function BuildPanel({ ctx, run, view, tile, act, close, x, y }: PanelProps & { x
                 <Text style={styles.chipText}>{look.label}</Text>
               </RNView>
               <RNView style={styles.rowText}>
-                <Text style={styles.rowTitle}>{def.name}</Text>
+                <Text style={styles.rowTitle}>
+                  {def.name} <Text style={styles.size}>· {sizeText}</Text>
+                </Text>
                 <Text style={styles.note}>
                   {detail}
                   {workers}
                 </Text>
                 {wrongGround ? (
                   <Text style={styles.short}>Needs {NODE_NAME[def.requiresNode!]}</Text>
+                ) : noRoom ? (
+                  <Text style={styles.short}>
+                    Needs {size.w}×{size.h} tiles of clear ground together. There is not that much around this tile.
+                  </Text>
                 ) : (
                   <Cost cost={price.cost} goods={run.goods} />
                 )}
-                {beyond.length > 0 && !wrongGround ? (
+                {beyond.length > 0 && !wrongGround && !noRoom ? (
                   <Text style={styles.warn}>
                     Costs more {beyond.map(good => GOOD_ICON[good] ?? good).join(' ')} than you can store.{' '}
                     {owned >= 2
@@ -266,8 +280,8 @@ function BuildPanel({ ctx, run, view, tile, act, close, x, y }: PanelProps & { x
               </RNView>
               <Button
                 label="Build"
-                disabled={wrongGround || !price.affordable}
-                onPress={() => act({ type: 'build', building: id, x, y })}
+                disabled={wrongGround || noRoom || !price.affordable}
+                onPress={() => spot && act({ type: 'build', building: id, x: spot.x, y: spot.y })}
               />
             </RNView>
           );
@@ -320,6 +334,8 @@ function BuildingPanel({ ctx, run, view, act, close, buildingId }: PanelProps & 
     const who = rules.tiers[def.workforceTier ?? 0]?.name.toLowerCase() ?? 'workers';
     lines.push(`Needs ${workforceNeeded(ctx, { ...building, paused: false })} ${who}.`);
   }
+  const size = sizeOf(ctx.defs, building.type);
+  if (size.w * size.h > 1) lines.push(`Stands on ${size.w}×${size.h} tiles.`);
   const bonus = view.bonuses[building.id] ?? 0;
   if (bonus > 0) lines.push(`+${Math.round(bonus * 100)}% from its neighbours.`);
   else if (def.consumes && def.consumes.length > 0) {
@@ -651,6 +667,7 @@ const styles = StyleSheet.create({
   row: { flexDirection: 'row', alignItems: 'center', paddingVertical: 6, borderTopWidth: StyleSheet.hairlineWidth, borderTopColor: '#2B3B4E' },
   rowText: { flex: 1, paddingRight: 8 },
   rowTitle: { color: '#FFFFFF', fontSize: 14, fontWeight: '600' },
+  size: { color: '#9FB2C6', fontWeight: '400', fontSize: 13 },
   chip: { width: 28, height: 28, borderRadius: 6, marginRight: 10, alignItems: 'center', justifyContent: 'center' },
   chipText: { color: '#1F2430', fontWeight: '800' },
   actions: { flexDirection: 'row', flexWrap: 'wrap', marginTop: 8 },

@@ -7,7 +7,7 @@
 import React, { useCallback, useMemo, useState } from 'react';
 import { Platform, ScrollView, StatusBar, StyleSheet, Text, TouchableOpacity, View } from 'react-native';
 import { GestureHandlerRootView } from 'react-native-gesture-handler';
-import { buildingAt, deriveSprint, keelIndex, sprintCtx, type Action, type SprintTemplate } from '@skybound/sim';
+import { overlapped, deriveSprint, keelIndex, sprintCtx, type Action, type SprintTemplate } from '@skybound/sim';
 import { IslandMap } from './IslandMap';
 import { Hud, Panel } from './Panels';
 import { useGame, worldDef, type SprintSave } from './gameStore';
@@ -45,7 +45,8 @@ export function SprintScreen({ save, template, now }: { save: SprintSave; templa
     (buildingId: number, x: number, y: number) => {
       const current = useGame.getState().sprint?.sprint.run;
       if (!current) return;
-      const target = buildingAt(current, x, y);
+      const moving = current.buildings.find(b => b.id === buildingId);
+      const target = moving ? overlapped(worldDef.defs, current, moving.type, x, y, buildingId)[0] : undefined;
       const error = target ? act({ type: 'merge', sourceId: buildingId, targetId: target.id }) : act({ type: 'move', id: buildingId, x, y });
       if (!error) setSelected(y * current.gridSize + x);
     },

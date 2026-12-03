@@ -107,6 +107,9 @@ export const defs: GameDefs = {
     { id: 'bread', name: 'Flatbread', value: 7 },
   ],
 
+  // Sizes: most things stand on one tile. Stores and workshops are two tiles
+  // long, and heavy industry and anything a ship ties up to is two by two.
+  // Whatever needs its own kind of ground is one tile, because a node is.
   buildings: {
     driftNet: {
       id: 'driftNet',
@@ -142,6 +145,7 @@ export const defs: GameDefs = {
     warehouse: {
       id: 'warehouse',
       name: 'Hold',
+      size: { w: 2, h: 1 },
       kind: 'warehouse',
       baseCost: { driftwood: 80 },
     },
@@ -156,6 +160,7 @@ export const defs: GameDefs = {
     smelter: {
       id: 'smelter',
       name: 'Smelter',
+      size: { w: 2, h: 2 },
       kind: 'processor',
       baseCost: { driftwood: 120, water: 20 },
       consumes: [{ good: 'ore', perMinute: 18 }],
@@ -173,6 +178,7 @@ export const defs: GameDefs = {
     loom: {
       id: 'loom',
       name: 'Loom',
+      size: { w: 2, h: 1 },
       kind: 'processor',
       baseCost: { driftwood: 140, water: 30 },
       workforceTier: 1,
@@ -183,6 +189,7 @@ export const defs: GameDefs = {
     workshop: {
       id: 'workshop',
       name: 'Riggery',
+      size: { w: 2, h: 1 },
       kind: 'processor',
       baseCost: { driftwood: 200, ingots: 30 },
       workforceTier: 1,
@@ -209,6 +216,7 @@ export const defs: GameDefs = {
     dock: {
       id: 'dock',
       name: 'Skydock',
+      size: { w: 2, h: 2 },
       kind: 'dock',
       baseCost: { driftwood: 150, water: 40 },
     },
@@ -223,6 +231,7 @@ export const defs: GameDefs = {
     lampworks: {
       id: 'lampworks',
       name: 'Lampworks',
+      size: { w: 2, h: 1 },
       kind: 'processor',
       baseCost: { driftwood: 220, ingots: 40 },
       workforceTier: 1,
@@ -245,6 +254,7 @@ export const defs: GameDefs = {
     bakehouse: {
       id: 'bakehouse',
       name: 'Bakehouse',
+      size: { w: 2, h: 1 },
       kind: 'processor',
       baseCost: { driftwood: 160, ingots: 20 },
       consumes: [
@@ -258,6 +268,7 @@ export const defs: GameDefs = {
     shipyard: {
       id: 'shipyard',
       name: 'Shipyard',
+      size: { w: 2, h: 2 },
       kind: 'shipyard',
       baseCost: { driftwood: 400, tools: 40, lamps: 20 },
       workforceTier: 2,
