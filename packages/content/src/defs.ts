@@ -142,6 +142,16 @@ export const defs: GameDefs = {
       kind: 'dwelling',
       baseCost: { driftwood: 50, water: 10 },
     },
+    // Where a Roost stands matters: those within a few tiles of a Well house a
+    // quarter more. It takes two workers, so one Well by one Roost is a loss
+    // and one Well in the middle of several is a gain.
+    well: {
+      id: 'well',
+      name: 'Well',
+      kind: 'service',
+      baseCost: { driftwood: 120, water: 60 },
+      serves: { reach: 2, housing: 0.25 },
+    },
     warehouse: {
       id: 'warehouse',
       name: 'Hold',

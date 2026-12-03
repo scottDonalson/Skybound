@@ -14,6 +14,7 @@ import {
   blockerSeconds,
   demolishRefund,
   dwellingCapacity,
+  serviceReach,
   landCount,
   outputMultiplier,
   promotionCost,
@@ -241,6 +242,7 @@ function BuildPanel({ ctx, run, view, tile, act, close, x, y }: PanelProps & { x
           else if (def.kind === 'dock') detail = 'Lets you build ships, from the World screen';
           else if (def.kind === 'shipyard') detail = 'Every ship carries more and travels faster';
           else if (def.kind === 'observatory') detail = 'Shows what lies under blockers further in';
+          else if (def.serves) detail = `Roosts within ${def.serves.reach} tiles house ${Math.round(def.serves.housing * 100)}% more`;
           else if (def.produces) {
             const inputs = (def.consumes ?? []).map(c => `${GOOD_ICON[c.good] ?? c.good} ${c.perMinute}`).join(' ');
             detail = `${inputs ? `${inputs} → ` : ''}${GOOD_ICON[def.produces.good] ?? def.produces.good} ${def.produces.perMinute}/min`;
@@ -315,7 +317,21 @@ function BuildingPanel({ ctx, run, view, act, close, buildingId }: PanelProps & 
   const tierDef = rules.tiers[tier];
   const lines: string[] = [];
   if (def.kind === 'dwelling') {
-    lines.push(`Houses ${dwellingCapacity(ctx, building)} ${tierDef?.name.toLowerCase() ?? 'citizens'}.`);
+    const extra = view.served[building.id] ?? 0;
+    const plain = dwellingCapacity(ctx, building);
+    const housed = dwellingCapacity(ctx, building, extra);
+    lines.push(`Houses ${housed} ${tierDef?.name.toLowerCase() ?? 'citizens'}.`);
+    const service = ctx.island.buildable.map(id => ctx.defs.buildings[id]).find(d => d?.serves);
+    if (extra > 0) lines.push(`That is ${housed - plain} more than the usual ${plain}, for the ${service?.name ?? 'Well'} within reach.`);
+    else if (service?.serves) {
+      lines.push(`No ${service.name} within reach. One within ${service.serves.reach} tiles would let it house ${Math.round(service.serves.housing * 100)}% more.`);
+    }
+  } else if (def.serves) {
+    const reach = serviceReach(ctx.defs, building);
+    const inReach = run.buildings.filter(b => ctx.defs.buildings[b.type]?.kind === 'dwelling' && view.served[b.id] !== undefined);
+    lines.push(`Roosts within ${reach} tiles house ${Math.round(def.serves.housing * 100)}% more. The shaded ground is its reach.`);
+    lines.push(inReach.length === 0 ? 'No Roost on the island is in reach of a Well yet.' : `${inReach.length} of your Roosts ${inReach.length === 1 ? 'is' : 'are'} in reach of a Well.`);
+    if (!maxed) lines.push('Each upgrade reaches one tile further.');
   } else if (def.kind === 'dock') {
     lines.push('Ships are built here. Open World to build, scout, land and set routes.');
   } else if (def.kind === 'shipyard') {
@@ -409,7 +425,7 @@ function BuildingPanel({ ctx, run, view, act, close, buildingId }: PanelProps & 
           <Text style={styles.note}>
             {nextTier.name} staff the advanced workplaces
             {extraNeeds.length > 0 ? ` and also need ${extraNeeds.join(' ')}` : ''}. They stop counting as{' '}
-            {tierDef?.name.toLowerCase()}: you lose about {dwellingCapacity(ctx, building)} of those workers.
+            {tierDef?.name.toLowerCase()}: you lose about {dwellingCapacity(ctx, building, view.served[building.id] ?? 0)} of those workers.
           </Text>
           <Cost cost={riseCost} goods={run.goods} />
           {!needsMet ? (

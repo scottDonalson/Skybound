@@ -22,7 +22,8 @@ export type BuildingKind =
   | 'tradingPost'
   | 'observatory'
   | 'dock'
-  | 'shipyard';
+  | 'shipyard'
+  | 'service';
 export type BlockerFamily = 'cloudbank' | 'overgrowth' | 'rockfall' | 'ruin' | 'stormwall';
 
 export interface Flow {
@@ -64,6 +65,13 @@ export interface BuildingDef {
   produces?: Flow;
   /** Inputs at level 1 with full staffing. Scaled with output. */
   consumes?: Flow[];
+  /**
+   * A service building: every Dwelling within `reach` tiles of it houses
+   * `housing` more, as a fraction. Reach is counted tile by tile along the
+   * grid, not diagonally, and grows by one with each level. Being in reach of
+   * two does no more than being in reach of one.
+   */
+  serves?: { reach: number; housing: number };
   /** Which tier of citizen works here. 0 (settlers) when omitted. */
   workforceTier?: number;
   /** The advanced recipe, in effect from rules.advancedLevel upward. */

@@ -50,6 +50,7 @@ export const homestead = islandFromMaps({
     'driftNet',
     'condenser',
     'dwelling',
+    'well',
     'skyGarden',
     'warehouse',
     'oreCollector',

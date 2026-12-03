@@ -358,17 +358,53 @@ export function workforceTier(ctx: Ctx, building: Building): number {
   return ctx.defs.buildings[building.type]?.workforceTier ?? 0;
 }
 
-export function dwellingCapacity(ctx: Ctx, building: Building): number {
+/** How many a Dwelling houses. `bonus` is what a service in reach adds, as a fraction (see housingBonuses). */
+export function dwellingCapacity(ctx: Ctx, building: Building, bonus = 0): number {
   if (ctx.defs.buildings[building.type]?.kind !== 'dwelling') return 0;
-  return levelValue(ctx.defs.rules.dwellingCapacityByLevel, building.level);
+  const base = levelValue(ctx.defs.rules.dwellingCapacityByLevel, building.level);
+  return bonus > 0 ? Math.floor(base * (1 + bonus) + EPSILON) : base;
+}
+
+/** How far a service building reaches, in tiles. 0 for anything else. */
+export function serviceReach(defs: GameDefs, building: Building): number {
+  const serves = defs.buildings[building.type]?.serves;
+  return serves ? serves.reach + building.level - 1 : 0;
+}
+
+/** Tiles between two buildings, walking along the grid: 0 when they overlap, 1 when they touch. */
+function tilesApart(defs: GameDefs, a: Building, b: Building): number {
+  const sa = sizeOf(defs, a.type, a.turned);
+  const sb = sizeOf(defs, b.type, b.turned);
+  const dx = Math.max(0, a.x - (b.x + sb.w - 1), b.x - (a.x + sa.w - 1));
+  const dy = Math.max(0, a.y - (b.y + sb.h - 1), b.y - (a.y + sa.h - 1));
+  return dx + dy;
+}
+
+/** Dwelling id to the extra it houses for standing in reach of a service building, as a fraction. */
+export function housingBonuses(ctx: Ctx, buildings: readonly Building[]): Record<number, number> {
+  const { defs } = ctx;
+  const services = buildings.filter(b => defs.buildings[b.type]?.serves);
+  const out: Record<number, number> = {};
+  if (services.length === 0) return out;
+  for (const b of buildings) {
+    if (defs.buildings[b.type]?.kind !== 'dwelling') continue;
+    let best = 0;
+    for (const s of services) {
+      const housing = defs.buildings[s.type]!.serves!.housing;
+      if (housing > best && tilesApart(defs, b, s) <= serviceReach(defs, s)) best = housing;
+    }
+    if (best > 0) out[b.id] = best;
+  }
+  return out;
 }
 
 /** Housing per citizen tier. */
 export function housingCapacity(ctx: Ctx, buildings: readonly Building[]): number[] {
   const total = new Array<number>(tierCount(ctx)).fill(0);
+  const bonuses = housingBonuses(ctx, buildings);
   for (const b of buildings) {
     const tier = b.tier ?? 0;
-    if (tier < total.length) total[tier] = (total[tier] ?? 0) + dwellingCapacity(ctx, b);
+    if (tier < total.length) total[tier] = (total[tier] ?? 0) + dwellingCapacity(ctx, b, bonuses[b.id] ?? 0);
   }
   return total;
 }

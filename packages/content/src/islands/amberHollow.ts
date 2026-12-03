@@ -36,6 +36,7 @@ export const amberHollow = islandFromMaps({
     'driftNet',
     'condenser',
     'dwelling',
+    'well',
     'skyGarden',
     'warehouse',
     'oreCollector',

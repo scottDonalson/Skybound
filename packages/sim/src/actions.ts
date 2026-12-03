@@ -17,6 +17,7 @@ import {
   canAfford,
   dwellingCapacity,
   housingCapacity,
+  housingBonuses,
   inGrid,
   isFrontier,
   isOpen,
@@ -196,7 +197,8 @@ function promote(ctx: Ctx, run: Run, action: Extract<Action, { type: 'promote' }
 
   // The residents move up with the house: this Dwelling's share of its tier.
   const tierCapacity = housingCapacity(ctx, run.buildings)[tier] ?? 0;
-  const share = tierCapacity > 0 ? dwellingCapacity(ctx, building) / tierCapacity : 0;
+  const here = dwellingCapacity(ctx, building, housingBonuses(ctx, run.buildings)[building.id] ?? 0);
+  const share = tierCapacity > 0 ? here / tierCapacity : 0;
   const moved = (run.citizens[tier] ?? 0) * share;
   const citizens = run.citizens.slice();
   citizens[tier] = (citizens[tier] ?? 0) - moved;

@@ -4,6 +4,9 @@ import {
   applyAction,
   buildingAt,
   createRun,
+  housingBonuses,
+  housingCapacity,
+  serviceReach,
   occupancy,
   outputBonuses,
   padRun,
@@ -136,6 +139,51 @@ describe('turning a building', () => {
     const run = act(rich(), { type: 'build', building: 'warehouse', x: 5, y: 0, turned: true });
     expect(run.buildings[0]!.turned).toBe(true);
     expect(buildingAt(defs, run, 5, 1)).toBeDefined();
+  });
+});
+
+describe('the Well', () => {
+  const roost = (run: Run, x: number, y: number) => act(run, { type: 'build', building: 'dwelling', x, y });
+  const base = defs.rules.dwellingCapacityByLevel[0]!;
+  const more = Math.floor(base * (1 + defs.buildings.well!.serves!.housing));
+
+  it('lets Roosts within reach house more, and no others', () => {
+    let run = act(rich(), { type: 'build', building: 'well', x: 2, y: 2 });
+    run = roost(run, 2, 3); // touching
+    run = roost(run, 4, 2); // two tiles along
+    run = roost(run, 3, 3); // one along, one down
+    run = roost(run, 4, 3); // three tiles: out of reach
+    run = roost(run, 0, 5); // far off
+    const served = housingBonuses(ctx, run.buildings);
+    const ids = run.buildings.filter(b => b.type === 'dwelling').map(b => b.id);
+    expect(ids.map(id => served[id] !== undefined)).toEqual([true, true, true, false, false]);
+    expect(housingCapacity(ctx, run.buildings)[0]).toBe(3 * more + 2 * base);
+    expect(more).toBeGreaterThan(base);
+  });
+
+  it('does no more for a Roost in reach of two', () => {
+    let run = act(rich(), { type: 'build', building: 'well', x: 1, y: 1 });
+    run = act(run, { type: 'build', building: 'well', x: 3, y: 1 });
+    run = roost(run, 2, 1);
+    expect(housingCapacity(ctx, run.buildings)[0]).toBe(more);
+  });
+
+  it('reaches a tile further with each level', () => {
+    let run = act(rich(), { type: 'build', building: 'well', x: 0, y: 0 });
+    run = act(run, { type: 'build', building: 'well', x: 1, y: 0 });
+    run = roost(run, 4, 0); // three tiles from the Well at (1, 0)
+    expect(housingCapacity(ctx, run.buildings)[0]).toBe(base);
+    run = act(run, { type: 'merge', sourceId: run.buildings[0]!.id, targetId: run.buildings[1]!.id });
+    expect(serviceReach(defs, run.buildings[0]!)).toBe(defs.buildings.well!.serves!.reach + 1);
+    expect(housingCapacity(ctx, run.buildings)[0]).toBe(more);
+  });
+
+  it('stops helping when the Roost is moved away', () => {
+    let run = act(rich(), { type: 'build', building: 'well', x: 0, y: 0 });
+    run = roost(run, 1, 0);
+    expect(housingCapacity(ctx, run.buildings)[0]).toBe(more);
+    run = act(run, { type: 'move', id: run.buildings[1]!.id, x: 5, y: 3 });
+    expect(housingCapacity(ctx, run.buildings)[0]).toBe(base);
   });
 });
 

@@ -36,6 +36,7 @@ export const windrowTerraces = islandFromMaps({
     'driftNet',
     'condenser',
     'dwelling',
+    'well',
     'skyGarden',
     'warehouse',
     'oreCollector',

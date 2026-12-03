@@ -34,6 +34,8 @@ export {
   demolishRefund,
   dwellingCapacity,
   housingCapacity,
+  housingBonuses,
+  serviceReach,
   inGrid,
   isFrontier,
   isOpen,

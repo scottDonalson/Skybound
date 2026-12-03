@@ -41,6 +41,7 @@ export const farhaven = islandFromMaps({
     'driftNet',
     'condenser',
     'dwelling',
+    'well',
     'skyGarden',
     'warehouse',
     'oreCollector',

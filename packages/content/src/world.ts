@@ -118,6 +118,7 @@ export const world: WorldDef = {
       'driftNet',
       'condenser',
       'dwelling',
+      'well',
       'skyGarden',
       'warehouse',
       'oreCollector',

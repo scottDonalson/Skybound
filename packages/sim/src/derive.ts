@@ -10,6 +10,7 @@ import {
   buildingPrice,
   canAfford,
   housingCapacity,
+  housingBonuses,
   isFrontier,
   isOpen,
   neighbours,
@@ -85,6 +86,8 @@ export interface View {
   output: Record<number, number>;
   /** Building id to its layout bonus, as a fraction of output. */
   bonuses: Record<number, number>;
+  /** Dwelling id to the extra it houses for being in reach of a service building, as a fraction. */
+  served: Record<number, number>;
   /** Share of value kept when trading here, or null without a Trading Post. */
   tradeRate: number | null;
   crate: { ready: boolean; secondsUntilNext: number };
@@ -288,6 +291,7 @@ export function derive(ctx: Ctx, run: Run): View {
     stalled: tally.stalled,
     output: Object.fromEntries(Object.entries(tally.output).map(([id, perSecond]) => [id, perSecond * 60])),
     bonuses: outputBonuses(ctx, run),
+    served: housingBonuses(ctx, run.buildings),
     tradeRate: tradeRate(ctx, run.buildings),
     crate: {
       ready: run.crate.ready,

@@ -40,7 +40,7 @@ import {
 } from 'react-native-gesture-handler';
 import { useDerivedValue, useSharedValue, withTiming } from 'react-native-reanimated';
 import { scheduleOnRN } from 'react-native-worklets';
-import { NODE_KINDS, buildingAt, keelIndex, landBounds, sizeOf, type Building, type GameDefs, type IslandDef, type Run, type View } from '@skybound/sim';
+import { NODE_KINDS, buildingAt, keelIndex, landBounds, serviceReach, sizeOf, type Building, type GameDefs, type IslandDef, type Run, type View } from '@skybound/sim';
 import {
   KEEL,
   BLOCKER_LOOK,
@@ -350,6 +350,16 @@ function topper(type: string, tier: number, geo: Geometry, y: number, fw = 1, fh
         { cx: -2, cy: y - 4 * r - 3, r: 1.8, color: '#5B4BC4' },
         { cx: 6, cy: y, r: 1.8, color: '#5B4BC4' },
         { cx: -8, cy: y + 3, r: 1.8, color: '#5B4BC4' },
+      ];
+    case 'well':
+      // A ring of stone round dark water, under a little roof on two posts.
+      return [
+        { cx: 0, cy: y + 1, r: 10, color: '#7C8791' },
+        { cx: 0, cy: y + 1, r: 6.5, color: '#2F6FA8' },
+        { cx: -2, cy: y - 1, r: 2, color: '#8FC4EA', opacity: 0.9 },
+        post(-9, y + 1, 15 * r, 2, '#6B4F2E'),
+        post(9, y + 1, 15 * r, 2, '#6B4F2E'),
+        { path: poly([[-12, y + 1 - 14 * r], [12, y + 1 - 14 * r], [0, y - 4 - 22 * r]]), color: '#A8612E' },
       ];
     case 'warehouse':
       return [
@@ -1201,6 +1211,24 @@ export const IslandMap: React.FC<IslandMapProps> = ({
     const c = centre(selectedBuilding ? selectedBuilding.y * grid + selectedBuilding.x : selectedTile);
     return [{ translateX: c.x }, { translateY: c.y }];
   }, [selectedTile, selectedBuilding, grid, centre]);
+  // The ground a selected service building reaches: every tile of land within its reach, walking the grid.
+  const reachPath = useMemo(() => {
+    const reach = selectedBuilding ? serviceReach(defs, selectedBuilding) : 0;
+    if (!selectedBuilding || reach === 0) return null;
+    const { w, h } = sizeOf(defs, selectedBuilding.type, selectedBuilding.turned);
+    const path = Skia.PathBuilder.Make();
+    run.tiles.forEach((tile, i) => {
+      if (tile.gap) return;
+      const x = i % grid;
+      const y = Math.floor(i / grid);
+      const dx = Math.max(0, selectedBuilding.x - x, x - (selectedBuilding.x + w - 1));
+      const dy = Math.max(0, selectedBuilding.y - y, y - (selectedBuilding.y + h - 1));
+      if (dx + dy > reach) return;
+      const c = centre(i);
+      diamond(path, c.x, c.y, HALF_W, halfH);
+    });
+    return path.build();
+  }, [selectedBuilding, defs, run.tiles, grid, centre, halfH]);
   const draggingSize = dragging ? sizeOf(defs, dragging.type, dragging.turned) : { w: 1, h: 1 };
 
   return (
@@ -1232,6 +1260,8 @@ export const IslandMap: React.FC<IslandMapProps> = ({
               <Path key={s.kind} path={s.path} color={GROUND[s.kind]} />
             ))}
             <Path path={ground.all} color={GROUND.line} style="stroke" strokeWidth={1} opacity={0.5} />
+
+            {reachPath && <Path path={reachPath} color="#3A86FF" opacity={0.35} />}
 
             {selectedTransform && (
               <Group transform={selectedTransform}>
