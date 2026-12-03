@@ -24,12 +24,14 @@ import {
   RoundedRect,
   vec,
   Group,
+  Image as SkiaImage,
   Path,
   Rect,
   Skia,
   Text as SkiaText,
   matchFont,
   type SkFont,
+  type SkImage,
   type SkPath,
   type SkPathBuilder,
 } from '@shopify/react-native-skia';
@@ -53,6 +55,7 @@ import {
   NODE_COLOUR,
   type BoxColours,
 } from './look';
+import { ArtLoader, NO_ART, blockerPicture, buildingArt, keelArt, type ArtSet } from './art';
 
 // ---------------------------------------------------------------------------
 // Geometry. Tile (0,0) is centred on the world origin.
@@ -546,6 +549,22 @@ const dropCross = (): SkPath => (crossPath ??= poly([[-9, -6], [-6, -9], [0, -3]
 /** "These two become one", for the drop target. */
 const dropPlus = (): SkPath => (plusPath ??= poly([[-2.2, -9], [2.2, -9], [2.2, -2.2], [9, -2.2], [9, 2.2], [2.2, 2.2], [2.2, 9], [-2.2, 9], [-2.2, 2.2], [-9, 2.2], [-9, -2.2], [-2.2, -2.2]]));
 
+/**
+ * A picture of something standing on w by h tiles, drawn round the middle of them. The picture is
+ * as wide as its ground and its bottom edge sits on the ground's nearest corner, as in the templates.
+ * `mirrored` flips it left to right, for a long building turned the other way.
+ */
+function Picture({ image, w, h, mirrored = false, opacity = 1 }: { image: SkImage; w: number; h: number; mirrored?: boolean; opacity?: number }) {
+  const width = (w + h) * HALF_W;
+  const height = (width * image.height()) / Math.max(1, image.width());
+  const bottom = ((w + h) / 2) * HALF_W * SQUASH_ANGLED;
+  return (
+    <Group transform={mirrored ? [{ scaleX: -1 }] : []} opacity={opacity}>
+      <SkiaImage image={image} x={-width / 2} y={bottom - height} width={width} height={height} fit="fill" />
+    </Group>
+  );
+}
+
 const BuildingSprite = React.memo(function BuildingSprite({
   geo,
   type,
@@ -556,6 +575,8 @@ const BuildingSprite = React.memo(function BuildingSprite({
   slowed,
   w = 1,
   h = 1,
+  image = null,
+  mirrored = false,
 }: {
   geo: Geometry;
   type: string;
@@ -568,6 +589,9 @@ const BuildingSprite = React.memo(function BuildingSprite({
   /** Tiles it stands on. It is drawn round the middle of them. */
   w?: number;
   h?: number;
+  /** A picture of it, used in place of the drawn shape when looking from an angle. */
+  image?: SkImage | null;
+  mirrored?: boolean;
 }) {
   const look = BUILDING_LOOK[type] ?? FALLBACK_BUILDING;
   const box = sizedBox(geo, w, h, Math.min(Math.max(level, 1), 4));
@@ -583,19 +607,27 @@ const BuildingSprite = React.memo(function BuildingSprite({
     (top, layer) => Math.min(top, 'path' in layer ? layer.path.getBounds().y : layer.cy - layer.r),
     -box.height
   );
-  const tallest = Math.min(box.roof, -box.height + (topperTop + box.height) * grown);
+  const pictured = image !== null && !flat;
+  // A picture can be any height; its tag goes a fixed way above where the walls would have ended.
+  const tallest = pictured ? box.roof - 30 : Math.min(box.roof, -box.height + (topperTop + box.height) * grown);
   const stalled = status ? STATUS_COLOUR[status] ?? null : null;
   const lead = stalled ? 9 : 0;
   const tagW = level * 6 + lead + 5;
   const tagY = flat ? 15 : tallest - 9;
   return (
     <Group opacity={paused ? 0.55 : 1}>
-      <Path path={box.left} color={look.colours.left} />
-      <Path path={box.right} color={look.colours.right} />
-      <Path path={box.top} color={look.colours.top} />
-      <Group transform={topperTransform}>
-        <Layers layers={layers} />
-      </Group>
+      {pictured ? (
+        <Picture image={image} w={w} h={h} mirrored={mirrored} />
+      ) : (
+        <>
+          <Path path={box.left} color={look.colours.left} />
+          <Path path={box.right} color={look.colours.right} />
+          <Path path={box.top} color={look.colours.top} />
+          <Group transform={topperTransform}>
+            <Layers layers={layers} />
+          </Group>
+        </>
+      )}
       {flat && labelFont && (
         <SkiaText font={labelFont} text={letter} x={-labelWidth(letter) / 2} y={4} color="#1F2430" />
       )}
@@ -688,12 +720,14 @@ const BlockerSprite = React.memo(function BlockerSprite({
   frontier,
   hintColour,
   progress,
+  image = null,
 }: {
   geo: Geometry;
   blocker: string;
   frontier: boolean;
   hintColour: string | null;
   progress: number | null;
+  image?: SkImage | null;
 }) {
   const look = BLOCKER_LOOK[blocker] ?? FALLBACK_BLOCKER;
   const top = -geo.slab.height;
@@ -706,14 +740,21 @@ const BlockerSprite = React.memo(function BlockerSprite({
   }
   const topColour = frontier ? look.top : haze(look.top);
   const sideColour = frontier ? look.side : haze(look.side);
+  const pictured = image !== null && geo.rise >= 0.2;
   return (
     <Group>
-      <Path path={geo.slab.left} color={sideColour} />
-      <Path path={geo.slab.right} color={sideColour} />
-      <Path path={geo.slab.top} color={topColour} />
-      {/* Straight down there are no sides to tell one slab from the next. */}
-      {geo.rise < 0.2 && <Path path={geo.slab.top} color={sideColour} style="stroke" strokeWidth={1.5} />}
-      <Layers layers={art} />
+      {pictured ? (
+        <Picture image={image} w={1} h={1} opacity={frontier ? 1 : 0.6} />
+      ) : (
+        <>
+          <Path path={geo.slab.left} color={sideColour} />
+          <Path path={geo.slab.right} color={sideColour} />
+          <Path path={geo.slab.top} color={topColour} />
+          {/* Straight down there are no sides to tell one slab from the next. */}
+          {geo.rise < 0.2 && <Path path={geo.slab.top} color={sideColour} style="stroke" strokeWidth={1.5} />}
+          <Layers layers={art} />
+        </>
+      )}
       {hintColour && (
         <>
           <Circle cx={0} cy={top - 14 * geo.rise} r={6.5} color="#1F2430" />
@@ -731,7 +772,17 @@ const BlockerSprite = React.memo(function BlockerSprite({
 });
 
 /** The Keelstone: a cut stone standing in a ring of bare rock. */
-const KeelSprite = React.memo(function KeelSprite({ geo, dim, rigged }: { geo: Geometry; dim: boolean; rigged: boolean }) {
+const KeelSprite = React.memo(function KeelSprite({
+  geo,
+  dim,
+  rigged,
+  image = null,
+}: {
+  geo: Geometry;
+  dim: boolean;
+  rigged: boolean;
+  image?: SkImage | null;
+}) {
   const r = geo.rise;
   const tip = -34 * r - 8;
   const waist = -14 * r - 2;
@@ -743,6 +794,7 @@ const KeelSprite = React.memo(function KeelSprite({ geo, dim, rigged }: { geo: G
     ],
     [tip, waist]
   );
+  if (image && geo.rise >= 0.2) return <Picture image={image} w={1} h={1} opacity={dim ? KEEL.dim : 1} />;
   return (
     <Group opacity={dim ? KEEL.dim : 1}>
       <Circle cx={0} cy={2} r={15} color="#6E6253" opacity={0.55} />
@@ -796,6 +848,7 @@ export const IslandMap: React.FC<IslandMapProps> = ({
   const maxLevel = defs.rules.maxLevel;
   const keel = keelIndex(island);
   const [dragging, setDragging] = useState<Building | null>(null);
+  const [art, setArt] = useState<ArtSet>(NO_ART);
 
   const geo = geometryFor(topDown ? SQUASH_TOP_DOWN : SQUASH_ANGLED);
   const { halfH, boxH, rise } = geo;
@@ -1196,7 +1249,7 @@ export const IslandMap: React.FC<IslandMapProps> = ({
       if (i === keel) {
         out.push(
           <Group key={`keel`} transform={transform}>
-            <KeelSprite geo={geo} dim={!view.keel.reachable} rigged={run.keelRiggedAt !== null} />
+            <KeelSprite geo={geo} dim={!view.keel.reachable} rigged={run.keelRiggedAt !== null} image={keelArt(art, run.keelRiggedAt !== null)} />
           </Group>
         );
         continue;
@@ -1213,6 +1266,7 @@ export const IslandMap: React.FC<IslandMapProps> = ({
               frontier={entry !== undefined}
               hintColour={hintColour}
               progress={clearing.get(i) ?? null}
+              image={blockerPicture(art, tile.blocker)}
             />
           </Group>
         );
@@ -1235,13 +1289,15 @@ export const IslandMap: React.FC<IslandMapProps> = ({
               tier={building.tier}
               boosted={(view.bonuses[building.id] ?? 0) > 0}
               slowed={(view.bonuses[building.id] ?? 0) < 0}
+              image={buildingArt(art, building.type, building.level, building.tier)}
+              mirrored={building.turned === true}
             />
           </Group>
         );
       }
     }
     return out;
-  }, [run.tiles, run.buildings, run.crews, run.keelRiggedAt, view.frontier, view.hints, view.stalled, view.bonuses, view.keel.reachable, grid, keel, dragging, geo, centre, viewport, size, gapCount, defs]);
+  }, [run.tiles, run.buildings, run.crews, run.keelRiggedAt, view.frontier, view.hints, view.stalled, view.bonuses, view.keel.reachable, grid, keel, dragging, geo, centre, viewport, size, gapCount, defs, art]);
 
   // A ring spreads from wherever something was just built, upgraded or cleared.
   const pulse = useSharedValue(1);
@@ -1384,6 +1440,7 @@ export const IslandMap: React.FC<IslandMapProps> = ({
   return (
     <GestureDetector gesture={gesture}>
       <RNView style={styles.root} onLayout={onLayout}>
+        <ArtLoader onLoaded={setArt} />
         <Canvas style={styles.root}>
           {/* The sky of the Unfinished World: pale above, warm toward the Heart, which hangs small and bright below the horizon line. */}
           {size.width > 0 && (
@@ -1468,7 +1525,16 @@ export const IslandMap: React.FC<IslandMapProps> = ({
 
             {dragging && (
               <Group transform={ghostTransform} opacity={0.6}>
-                <BuildingSprite geo={geo} type={dragging.type} level={dragging.level} tier={dragging.tier} w={draggingSize.w} h={draggingSize.h} />
+                <BuildingSprite
+                  geo={geo}
+                  type={dragging.type}
+                  level={dragging.level}
+                  tier={dragging.tier}
+                  w={draggingSize.w}
+                  h={draggingSize.h}
+                  image={buildingArt(art, dragging.type, dragging.level, dragging.tier)}
+                  mirrored={dragging.turned === true}
+                />
               </Group>
             )}
           </Group>

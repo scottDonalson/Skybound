@@ -1,0 +1,6 @@
+/**
+ * Every picture in assets/art. Written by `npm run art`: do not edit by hand.
+ * Empty until there is art; the map draws its own shapes for anything not here.
+ */
+export const ART: Record<string, number> = {
+};

@@ -141,6 +141,7 @@ The owner dropped the week-of-play requirement on 2026-12-02 and moved on to M3.
 
 **Scope**
 - [x] A first art style, drawn in code: every building has its own shape on its walls (a roofed Roost, a masted Drift Net, a chimneyed Smelter, a hull at the Skydock and so on), levels show as height and pips, blockers are drawn clouds, growth, rock and storm, and the Keelstone is a cut stone. Decided 2026-12-02: this carries the game to its first test with strangers.
+- [x] A way in for real art: a PNG named for a building, blocker or the Keelstone, dropped into `apps/mobile/assets/art` and registered with `npm run art`, replaces the drawn shape in the angled view. Templates and the full list are in `docs/09-art-guide.md`. The owner is making the art with Adobe Creative Cloud (decided 2026-12-02).
 - [ ] Commissioned art: the icon, store screenshots and key art from an illustrator, and possibly the full building set. Only after a test with strangers shows people come back.
 - [x] A pulse where something is built, upgraded or cleared.
 - [x] Buildings in three sizes (1, 2×1, 2×2), shown in the build menu, with home grown to 9×9. Saves from before are carried over: old home ground is set into the new, and anything that no longer fits is moved or paid back. Bot pacing after the change (2026-12-02): first landing about 1h 45m, first join about 19h, second about 35h.
