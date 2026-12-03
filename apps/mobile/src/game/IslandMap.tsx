@@ -66,7 +66,7 @@ const HALF_W = TILE_W / 2;
 // A home made of many islands is far wider than one: let the view pull right back.
 const MIN_SCALE = 0.12;
 const MAX_SCALE = 3;
-const DRAG_LIFT = 14;
+const DRAG_LIFT = 26;
 const TAP_SLOP = 8;
 
 /** Ground squash at the angled view (a 2:1 diamond) and looking straight down. */
@@ -1033,7 +1033,7 @@ export const IslandMap: React.FC<IslandMapProps> = ({
     { translateX: (hoverX.value - hoverY.value) * HALF_W },
     { translateY: (hoverX.value + hoverY.value) * halfH },
   ]);
-  const highlightOpacity = useDerivedValue(() => (hoverState.value === 0 ? 0 : 0.8));
+  const highlightOpacity = useDerivedValue(() => (hoverState.value === 0 ? 0 : 1));
   const highlightColour = useDerivedValue(() =>
     hoverState.value === 2 ? '#3DDC84' : hoverState.value === 1 ? '#FFE066' : '#FF5C5C'
   );
@@ -1357,9 +1357,6 @@ export const IslandMap: React.FC<IslandMapProps> = ({
 
             {reachPath && <Path path={reachPath} color="#3A86FF" opacity={0.35} />}
 
-            <Group transform={highlightTransform} opacity={highlightOpacity}>
-              <Path path={footPath(geo.halfH, draggingSize.w, draggingSize.h)} color={highlightColour} />
-            </Group>
 
             {sprites}
 
@@ -1383,8 +1380,16 @@ export const IslandMap: React.FC<IslandMapProps> = ({
               </Group>
             )}
 
+            {/* Where a carried building would land: every tile it would cover, filled and outlined, over the
+                buildings so nothing hides it. Yellow to move, green to merge, red when it cannot go there. */}
+            <Group transform={highlightTransform} opacity={highlightOpacity}>
+              <Path path={footPath(geo.halfH, draggingSize.w, draggingSize.h)} color={highlightColour} opacity={0.5} />
+              <Path path={footPath(geo.halfH, draggingSize.w, draggingSize.h)} color="#1F2430" style="stroke" strokeWidth={5} opacity={0.6} />
+              <Path path={footPath(geo.halfH, draggingSize.w, draggingSize.h)} color={highlightColour} style="stroke" strokeWidth={3} />
+            </Group>
+
             {dragging && (
-              <Group transform={ghostTransform} opacity={0.9}>
+              <Group transform={ghostTransform} opacity={0.6}>
                 <BuildingSprite geo={geo} type={dragging.type} level={dragging.level} tier={dragging.tier} w={draggingSize.w} h={draggingSize.h} />
               </Group>
             )}
