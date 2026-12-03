@@ -77,12 +77,17 @@ function Cost({ cost, goods }: { cost: Goods; goods: Goods }) {
   if (entries.length === 0) return <Text style={styles.body}>Free</Text>;
   return (
     <Text style={styles.body}>
-      {entries.map(([good, amount], i) => (
-        <Text key={good} style={(goods[good] ?? 0) + 1e-9 >= amount ? styles.enough : styles.short}>
-          {i > 0 ? '   ' : ''}
-          {GOOD_ICON[good] ?? good} {amount}
-        </Text>
-      ))}
+      {entries.map(([good, amount], i) => {
+        const enough = (goods[good] ?? 0) + 1e-9 >= amount;
+        // Colour says it, and so does a mark: not everyone can tell the red from the green.
+        return (
+          <Text key={good} style={enough ? styles.enough : styles.short}>
+            {i > 0 ? '   ' : ''}
+            {GOOD_ICON[good] ?? good} {amount}
+            {enough ? '' : ' ✗'}
+          </Text>
+        );
+      })}
     </Text>
   );
 }
@@ -103,7 +108,7 @@ export function Hud({ ctx, run, view, onMenu }: { ctx: Ctx; run: Run; view: View
     <RNView style={styles.hud}>
       <RNView style={styles.hudTop}>
         <Text style={styles.title}>{ctx.island.name}</Text>
-        <TouchableOpacity onPress={onMenu} hitSlop={12}>
+        <TouchableOpacity accessibilityRole="button" accessibilityLabel="Menu and settings" onPress={onMenu} hitSlop={12}>
           <Text style={styles.menu}>☰</Text>
         </TouchableOpacity>
       </RNView>
@@ -200,7 +205,7 @@ function Header({ title, subtitle, close }: { title: string; subtitle?: string; 
         <Text style={styles.panelTitle}>{title}</Text>
         {subtitle ? <Text style={styles.note}>{subtitle}</Text> : null}
       </RNView>
-      <TouchableOpacity onPress={close} hitSlop={12}>
+      <TouchableOpacity accessibilityRole="button" accessibilityLabel="Close" onPress={close} hitSlop={12}>
         <Text style={styles.close}>✕</Text>
       </TouchableOpacity>
     </RNView>
@@ -553,7 +558,7 @@ function BlockerPanel({ ctx, run, view, tile, act, close, x, y }: PanelProps & {
             {FAMILY_NAME[def.family]} · {formatDuration(seconds)} to clear
           </Text>
         </RNView>
-        <TouchableOpacity onPress={close} hitSlop={12}>
+        <TouchableOpacity accessibilityRole="button" accessibilityLabel="Close" onPress={close} hitSlop={12}>
           <Text style={styles.close}>✕</Text>
         </TouchableOpacity>
       </RNView>

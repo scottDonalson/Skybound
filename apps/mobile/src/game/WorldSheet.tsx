@@ -149,7 +149,7 @@ export function WorldSheet({ visible, onClose, def, world, view, viewing, act }:
       <View style={styles.root}>
         <View style={styles.header}>
           <Text style={styles.title}>The World</Text>
-          <TouchableOpacity onPress={onClose} hitSlop={12}>
+          <TouchableOpacity accessibilityRole="button" accessibilityLabel="Close" onPress={onClose} hitSlop={12}>
             <Text style={styles.close}>✕</Text>
           </TouchableOpacity>
         </View>

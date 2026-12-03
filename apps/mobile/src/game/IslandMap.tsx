@@ -277,7 +277,7 @@ const STATUS_COLOUR: Record<string, string> = {
   'no-input': '#FF9F1C',
   'storage-full': '#3A86FF',
   'no-workers': '#E63946',
-  paused: '#6C757D',
+  paused: '#C5CCD3',
 };
 
 // ---------------------------------------------------------------------------
@@ -491,6 +491,61 @@ function Layers({ layers }: { layers: Layer[] }) {
   );
 }
 
+// Every cue on the map that is told by colour is told by shape as well, for eyes that cannot
+// tell the colours apart. A stalled building's mark, drawn round the origin:
+//   square: storage is full      triangle: an input has run out
+//   cross: no workers            two bars: switched off
+const marks = new Map<string, SkPath>();
+function markPath(status: string): SkPath {
+  let path = marks.get(status);
+  if (path) return path;
+  const b = Skia.PathBuilder.Make();
+  const bar = (x0: number, y0: number, x1: number, y1: number) => {
+    b.moveTo(x0, y0);
+    b.lineTo(x1, y0);
+    b.lineTo(x1, y1);
+    b.lineTo(x0, y1);
+    b.close();
+  };
+  if (status === 'storage-full') bar(-3, -3, 3, 3);
+  else if (status === 'no-input') {
+    b.moveTo(0, -3.6);
+    b.lineTo(3.8, 3);
+    b.lineTo(-3.8, 3);
+    b.close();
+  } else if (status === 'no-workers') {
+    // A cross: two bars turned on their corners.
+    for (const sign of [1, -1]) {
+      b.moveTo(-3.4, -2.3 * sign);
+      b.lineTo(-2.3, -3.4 * sign);
+      b.lineTo(3.4, 2.3 * sign);
+      b.lineTo(2.3, 3.4 * sign);
+      b.close();
+    }
+  } else {
+    bar(-3, -3.2, -0.9, 3.2);
+    bar(0.9, -3.2, 3, 3.2);
+  }
+  path = b.build();
+  marks.set(status, path);
+  return path;
+}
+
+/** A level pip that points up (the layout is helping) or down (hauling is costing), round the origin. */
+const arrowPips = new Map<number, SkPath>();
+function arrowPip(direction: 1 | -1): SkPath {
+  let path = arrowPips.get(direction);
+  if (!path) arrowPips.set(direction, (path = poly([[0, -2.9 * direction], [2.7, 2.2 * direction], [-2.7, 2.2 * direction]])));
+  return path;
+}
+
+let crossPath: SkPath | null = null;
+let plusPath: SkPath | null = null;
+/** "Not here", for the drop target. */
+const dropCross = (): SkPath => (crossPath ??= poly([[-9, -6], [-6, -9], [0, -3], [6, -9], [9, -6], [3, 0], [9, 6], [6, 9], [0, 3], [-6, 9], [-9, 6], [-3, 0]]));
+/** "These two become one", for the drop target. */
+const dropPlus = (): SkPath => (plusPath ??= poly([[-2.2, -9], [2.2, -9], [2.2, -2.2], [9, -2.2], [9, 2.2], [2.2, 2.2], [2.2, 9], [-2.2, 9], [-2.2, 2.2], [-9, 2.2], [-9, -2.2], [-2.2, -2.2]]));
+
 const BuildingSprite = React.memo(function BuildingSprite({
   geo,
   type,
@@ -544,20 +599,24 @@ const BuildingSprite = React.memo(function BuildingSprite({
       {flat && labelFont && (
         <SkiaText font={labelFont} text={letter} x={-labelWidth(letter) / 2} y={4} color="#1F2430" />
       )}
-      {/* A tag over the roof, where nothing in front can hide it: a dot when stalled, then a pip for each level, gold when the layout gives a bonus and red when hauling costs it. A plain level 1 building has nothing to say and gets none. */}
+      {/* A tag over the roof, where nothing in front can hide it: a mark when stalled (its shape says why), then a pip for each level: an arrow up in gold when the layout gives a bonus, an arrow down in red when hauling costs it. A plain level 1 building has nothing to say and gets none. */}
       {(level > 1 || stalled || boosted || slowed) && (
         <>
           <RoundedRect x={-tagW / 2} y={tagY - 5} width={tagW} height={10} r={5} color="#1F2430" opacity={0.85} />
-          {stalled && <Circle cx={-tagW / 2 + 6} cy={tagY} r={3.4} color={stalled} />}
-          {Array.from({ length: level }, (_, i) => (
-            <Circle
-              key={i}
-              cx={-tagW / 2 + lead + 5.5 + i * 6}
-              cy={tagY}
-              r={2.1}
-              color={boosted ? '#FFD166' : slowed ? '#F2A29B' : '#FFFFFF'}
-            />
-          ))}
+          {stalled && status && (
+            <Group transform={[{ translateX: -tagW / 2 + 6 }, { translateY: tagY }]}>
+              <Path path={markPath(status)} color={stalled} />
+            </Group>
+          )}
+          {Array.from({ length: level }, (_, i) =>
+            boosted || slowed ? (
+              <Group key={i} transform={[{ translateX: -tagW / 2 + lead + 5.5 + i * 6 }, { translateY: tagY }]}>
+                <Path path={arrowPip(boosted ? 1 : -1)} color={boosted ? '#FFD166' : '#F2A29B'} />
+              </Group>
+            ) : (
+              <Circle key={i} cx={-tagW / 2 + lead + 5.5 + i * 6} cy={tagY} r={2.1} color="#FFFFFF" />
+            )
+          )}
         </>
       )}
     </Group>
@@ -1034,6 +1093,8 @@ export const IslandMap: React.FC<IslandMapProps> = ({
     { translateY: (hoverX.value + hoverY.value) * halfH },
   ]);
   const highlightOpacity = useDerivedValue(() => (hoverState.value === 0 ? 0 : 1));
+  const crossOpacity = useDerivedValue(() => (hoverState.value === 3 ? 1 : 0));
+  const plusOpacity = useDerivedValue(() => (hoverState.value === 2 ? 1 : 0));
   const highlightColour = useDerivedValue(() =>
     hoverState.value === 2 ? '#3DDC84' : hoverState.value === 1 ? '#FFE066' : '#FF5C5C'
   );
@@ -1314,6 +1375,11 @@ export const IslandMap: React.FC<IslandMapProps> = ({
     return [{ translateX: off.x }, { translateY: off.y + box.roof - 58 * geo.rise }];
   }, [selectedBuilding, selectedSize.w, selectedSize.h, geo, dragging]);
   const draggingSize = dragging ? sizeOf(defs, dragging.type, dragging.turned) : { w: 1, h: 1 };
+  // The middle of the ground a carried building would cover, where its cross or plus is drawn.
+  const dropMarkTransform = useMemo(() => {
+    const off = footOffset(draggingSize.w, draggingSize.h, geo.halfH);
+    return [{ translateX: off.x }, { translateY: off.y }];
+  }, [draggingSize.w, draggingSize.h, geo.halfH]);
 
   return (
     <GestureDetector gesture={gesture}>
@@ -1348,7 +1414,9 @@ export const IslandMap: React.FC<IslandMapProps> = ({
             {roads && (
               <>
                 <Path path={roads.fine} color="#E9DDB8" style="stroke" strokeWidth={5} strokeCap="round" strokeJoin="round" opacity={0.75} />
-                <Path path={roads.long} color="#E8A79B" style="stroke" strokeWidth={5} strokeCap="round" strokeJoin="round" opacity={0.85} />
+                <Path path={roads.long} color="#E8A79B" style="stroke" strokeWidth={5} strokeJoin="round" opacity={0.9}>
+                  <DashPathEffect intervals={[9, 5]} />
+                </Path>
                 <Path path={roads.busy} color="#6B4F2E" style="stroke" strokeWidth={3.5} strokeCap="round">
                   <DashPathEffect intervals={[0.5, CARRIER_GAP - 0.5]} phase={marchPhase} />
                 </Path>
@@ -1386,6 +1454,16 @@ export const IslandMap: React.FC<IslandMapProps> = ({
               <Path path={footPath(geo.halfH, draggingSize.w, draggingSize.h)} color={highlightColour} opacity={0.5} />
               <Path path={footPath(geo.halfH, draggingSize.w, draggingSize.h)} color="#1F2430" style="stroke" strokeWidth={5} opacity={0.6} />
               <Path path={footPath(geo.halfH, draggingSize.w, draggingSize.h)} color={highlightColour} style="stroke" strokeWidth={3} />
+              <Group transform={dropMarkTransform}>
+                <Group opacity={crossOpacity}>
+                  <Path path={dropCross()} color="#1F2430" style="stroke" strokeWidth={3} />
+                  <Path path={dropCross()} color="#FFFFFF" />
+                </Group>
+                <Group opacity={plusOpacity}>
+                  <Path path={dropPlus()} color="#1F2430" style="stroke" strokeWidth={3} />
+                  <Path path={dropPlus()} color="#FFFFFF" />
+                </Group>
+              </Group>
             </Group>
 
             {dragging && (

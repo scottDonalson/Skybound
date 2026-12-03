@@ -40,7 +40,7 @@ export function PeopleSheet({ visible, onClose, def, world, view, act, goTo }: P
               {total} living across {held.length} {held.length === 1 ? 'island' : 'islands'}
             </Text>
           </View>
-          <TouchableOpacity onPress={onClose} hitSlop={12}>
+          <TouchableOpacity accessibilityRole="button" accessibilityLabel="Close" onPress={onClose} hitSlop={12}>
             <Text style={styles.close}>✕</Text>
           </TouchableOpacity>
         </View>

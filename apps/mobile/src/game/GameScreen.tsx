@@ -270,13 +270,23 @@ export const GameScreen: React.FC = () => {
             ⏱ {sprintSave ? (sprintSave.over || sprintLeft <= 0 ? 'Done •' : formatDuration(sprintLeft)) : sprintWait > 0 ? 'Sprint' : 'Sprint •'}
           </Text>
         </TouchableOpacity>
-        <TouchableOpacity style={styles.peopleButton} onPress={() => setPeopleOpen(true)}>
+        <TouchableOpacity
+          style={styles.peopleButton}
+          accessibilityRole="button"
+          accessibilityLabel={`People: ${worldView.people.reduce((sum, p) => sum + p.count, 0)} in all`}
+          onPress={() => setPeopleOpen(true)}
+        >
           <Text style={styles.peopleButtonText}>
             👥 {worldView.people.reduce((sum, p) => sum + p.count, 0)}
             {worldView.milestones.some(m => m.reached && !m.claimed) ? ' •' : ''}
           </Text>
         </TouchableOpacity>
-        <TouchableOpacity style={styles.worldButton} onPress={() => setWorldOpen(true)}>
+        <TouchableOpacity
+          style={styles.worldButton}
+          accessibilityRole="button"
+          accessibilityLabel={world.ships.length > 0 ? `World: ${busyShips} of ${world.ships.length} ships out` : 'World'}
+          onPress={() => setWorldOpen(true)}
+        >
           <Text style={styles.worldButtonText}>
             ⛵ World{world.ships.length > 0 ? ` ${busyShips}/${world.ships.length}` : ''}
             {world.sighted.length > 0 || worldView.traders.length > 0 ? ' •' : ''}
@@ -294,7 +304,7 @@ export const GameScreen: React.FC = () => {
               <Text style={styles.guideGotIt}>Got it</Text>
             </TouchableOpacity>
           ) : (
-            <TouchableOpacity onPress={() => useGame.getState().setGuide(false)} hitSlop={10}>
+            <TouchableOpacity accessibilityRole="button" accessibilityLabel="Turn the guide off" onPress={() => useGame.getState().setGuide(false)} hitSlop={10}>
               <Text style={styles.guideClose}>✕</Text>
             </TouchableOpacity>
           )}
@@ -330,7 +340,12 @@ export const GameScreen: React.FC = () => {
             <Text style={styles.crateText}>🎈 Crate</Text>
           </TouchableOpacity>
         ) : null}
-        <TouchableOpacity style={styles.tilt} onPress={() => useGame.getState().setTopDown(!topDown)}>
+        <TouchableOpacity
+          style={styles.tilt}
+          accessibilityRole="button"
+          accessibilityLabel={topDown ? 'Switch to the angled view' : 'Switch to the top-down view'}
+          onPress={() => useGame.getState().setTopDown(!topDown)}
+        >
           <Text style={styles.tiltText}>{topDown ? '◆ Angled view' : '◼ Top-down view'}</Text>
         </TouchableOpacity>
         {toast ? (

@@ -159,7 +159,8 @@ The owner dropped the week-of-play requirement on 2026-12-02 and moved on to M3.
 - [x] Performance for a very large home: only what is on or near the screen is drawn once a home passes 140 tiles of land.
 - [x] A crash screen with a way back in. The save is not touched by a crash.
 - [ ] Crash reporting and analytics that leave the phone. These need a service chosen and a privacy decision: the owner's to make.
-- [ ] Accessibility: text size, colour-blind-safe status colours, screen reader labels.
+- [x] Nothing on the map is told by colour alone: a stalled building's mark has a shape for each reason, level pips point up or down for a bonus or a haul loss, a long-haul road is a broken line, the drop target shows a cross or a plus, and a cost you cannot meet is marked. Icon-only buttons have spoken names.
+- [ ] Accessibility still open: the map itself cannot be read by a screen reader, blocker hint dots are colour only, and large system text sizes are untested.
 - [ ] A polished return summary and World screen.
 
 **Exit test:** five people who have never seen the game reach their second island without help, and a screen recording could pass as a store preview.
