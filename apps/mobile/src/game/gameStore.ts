@@ -106,6 +106,8 @@ interface Saved {
   guide: boolean;
   /** Tips from the guide that the player has read and put away. */
   tipsSeen: string[];
+  /** Whether sound effects play. */
+  sound: boolean;
   /** Whether the phone buzzes on picking up, dropping and upgrading. */
   haptics: boolean;
   /** Whether the map is looked at straight down. Remembered between sessions. */
@@ -166,6 +168,7 @@ interface GameState extends Saved {
   restart: (now: number) => void;
   setGuide: (on: boolean) => void;
   setHaptics: (on: boolean) => void;
+  setSound: (on: boolean) => void;
   /** Put a tip away for good. */
   seeTip: (key: string) => void;
   setTopDown: (on: boolean) => void;
@@ -285,6 +288,7 @@ const fresh: Saved = {
   viewing: worldDef.home.id,
   guide: true,
   haptics: true,
+  sound: true,
   tipsSeen: [],
   topDown: false,
   sprint: null,
@@ -398,6 +402,7 @@ export const useGame = create<GameState>()(
 
       setGuide: on => set({ guide: on }),
       setHaptics: on => set({ haptics: on }),
+      setSound: on => set({ sound: on }),
       seeTip: key => set(state => ({ tipsSeen: (state.tipsSeen ?? []).includes(key) ? state.tipsSeen : [...(state.tipsSeen ?? []), key] })),
       setTopDown: on => set({ topDown: on }),
 
@@ -516,6 +521,7 @@ export const useGame = create<GameState>()(
         viewing: state.viewing,
         guide: state.guide,
         haptics: state.haptics,
+        sound: state.sound,
         tipsSeen: state.tipsSeen,
         topDown: state.topDown,
         sprint: state.sprint,

@@ -4,6 +4,7 @@
  * any other; only the tile where the ship is moored behaves differently.
  */
 
+import { playFor } from './sound';
 import React, { useCallback, useMemo, useState } from 'react';
 import { Platform, ScrollView, StatusBar, StyleSheet, Text, TouchableOpacity, View } from 'react-native';
 import { GestureHandlerRootView } from 'react-native-gesture-handler';
@@ -36,6 +37,7 @@ export function SprintScreen({ save, template, now }: { save: SprintSave; templa
     (action: Action) => {
       const error = useGame.getState().sprintAct({ type: 'island', action });
       if (error) say(ERROR_TEXT[error] ?? error);
+      playFor(action, !!error);
       return error;
     },
     [say]

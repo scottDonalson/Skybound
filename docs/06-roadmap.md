@@ -152,7 +152,8 @@ The owner dropped the week-of-play requirement on 2026-12-02 and moved on to M3.
 - [x] Whatever is selected is outlined over the buildings, with a marker above a selected building.
 - [ ] Toppers on big buildings are the small ones scaled up (the Loom's roof excepted).
 - [x] The sky, with the Heart hanging in it, and islands drawn as slabs of rock with an underside.
-- [ ] Animation, sound, music. Sound and music need audio files and an audio library that is not installed.
+- [x] Sound effects for tapping, picking up, dropping, building, upgrading, clearing, crates, refusals and big moments, with a setting to turn them off. The sounds are made from plain tones by `tools/sounds/make.py`; a recording of the same name replaces any of them.
+- [ ] Music, and animation beyond the pulse and the carriers on the roads.
 - [x] Vibration on picking up, moving, upgrading and being refused.
 - [x] Settings: guide, vibration, and which way the map is looked at, remembered between sessions.
 - [x] Performance for a very large home: only what is on or near the screen is drawn once a home passes 140 tiles of land.

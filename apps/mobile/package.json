@@ -17,6 +17,7 @@
     "@skybound/content": "*",
     "@skybound/sim": "*",
     "expo": "^58.1.0",
+    "expo-audio": "~58.0.12",
     "expo-haptics": "~58.0.8",
     "expo-splash-screen": "~58.0.15",
     "expo-status-bar": "~58.0.5",

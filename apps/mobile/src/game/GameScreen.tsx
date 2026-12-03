@@ -18,6 +18,7 @@ import {
   View,
 } from 'react-native';
 import * as Haptics from 'expo-haptics';
+import { play, playFor } from './sound';
 import { GestureHandlerRootView } from 'react-native-gesture-handler';
 import { overlapped, ctxOf, deriveWorld, islandName as nameOfIsland, type Action, type WorldAction } from '@skybound/sim';
 import { IslandMap } from './IslandMap';
@@ -67,6 +68,7 @@ export const GameScreen: React.FC = () => {
   const [peopleOpen, setPeopleOpen] = useState(false);
   const topDown = useGame(s => s.topDown) ?? false;
   const hapticsOn = useGame(s => s.haptics) ?? true;
+  const soundOn = useGame(s => s.sound) ?? true;
   const toastTimer = useRef<ReturnType<typeof setTimeout> | null>(null);
 
   // Start, keep time while open, and catch up after being away. Nothing runs
@@ -120,6 +122,7 @@ export const GameScreen: React.FC = () => {
     (action: Action) => {
       const error = useGame.getState().onIsland(action);
       if (error) say(ERROR_TEXT[error] ?? error);
+      playFor(action, !!error);
       return error;
     },
     [say]
@@ -129,6 +132,7 @@ export const GameScreen: React.FC = () => {
     (action: WorldAction) => {
       const error = useGame.getState().dispatch(action);
       if (error) say(ERROR_TEXT[error] ?? error);
+      play(error ? 'refuse' : action.type === 'claim' ? 'fanfare' : 'tap');
     },
     [say]
   );
@@ -156,6 +160,7 @@ export const GameScreen: React.FC = () => {
     if (!before || !world) return;
     if (dealAt !== before.dealAt && world.lastDeal) {
       say(`The trader paid ${formatGoods(world.lastDeal.pays)}.`);
+      play('crate');
       return;
     }
     if (traderAt !== before.traderAt && traderAt >= 0) {
@@ -164,10 +169,17 @@ export const GameScreen: React.FC = () => {
     }
     if (joinAt !== before.joinAt && world.lastJoin) {
       say(`${islandName(world.lastJoin.islandId)} has joined ${islandName(worldDef.home.id)}. It is all one island now.`);
-    } else if (findAt !== before.find && run?.lastFind) say(`Cleared. Found ${formatGoods(run.lastFind.goods)}.`);
-    else if (lit && !before.lit) say('The Keelstone is rigged. This island holds steady now, and ships find it at full speed.');
-    else if (islandCount > before.islands) say('A landing party has made landfall. A new island is yours to work.');
-    else if (scoutAt !== before.scoutAt && world.lastScout) {
+      play('fanfare');
+    } else if (findAt !== before.find && run?.lastFind) {
+      say(`Cleared. Found ${formatGoods(run.lastFind.goods)}.`);
+      play('clear');
+    } else if (lit && !before.lit) {
+      say('The Keelstone is rigged. This island holds steady now, and ships find it at full speed.');
+      play('fanfare');
+    } else if (islandCount > before.islands) {
+      say('A landing party has made landfall. A new island is yours to work.');
+      play('fanfare');
+    } else if (scoutAt !== before.scoutAt && world.lastScout) {
       say(world.lastScout.found ? `Scout: sighted ${islandName(world.lastScout.found)}${world.lastScout.clear === false ? ', from a long way off' : ''}.` : 'Scout: nothing found that far out.');
     }
     // Only the values above decide when to speak.
@@ -196,10 +208,12 @@ export const GameScreen: React.FC = () => {
   );
 
   const onPickUp = useCallback(() => {
+    play('pickup');
     if (useGame.getState().haptics ?? true) Haptics.selectionAsync().catch(() => {});
   }, []);
 
   const onTapTile = useCallback((tile: number) => {
+    play('tap');
     setSelected(previous => (previous === tile ? null : tile));
   }, []);
 
@@ -455,6 +469,7 @@ export const GameScreen: React.FC = () => {
             <Text style={styles.cardTitle}>Settings</Text>
             {[
               { label: 'Guide', on: guideOn, set: () => useGame.getState().setGuide(!guideOn) },
+              { label: 'Sound', on: soundOn, set: () => useGame.getState().setSound(!soundOn) },
               { label: 'Vibration', on: hapticsOn, set: () => useGame.getState().setHaptics(!hapticsOn) },
               { label: 'Look straight down at the map', on: topDown, set: () => useGame.getState().setTopDown(!topDown) },
             ].map(option => (
