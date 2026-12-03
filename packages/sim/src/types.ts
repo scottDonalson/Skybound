@@ -228,6 +228,8 @@ export interface Building {
   paused?: boolean;
   /** Dwellings only: the citizen tier living here. 0 when omitted. */
   tier?: number;
+  /** Turned a quarter: its footprint runs along y where it would run along x. */
+  turned?: true;
 }
 
 export interface Clearing {
@@ -285,8 +287,10 @@ export interface Run {
 // ---------------------------------------------------------------------------
 
 export type Action =
-  | { type: 'build'; building: string; x: number; y: number }
+  | { type: 'build'; building: string; x: number; y: number; turned?: boolean }
   | { type: 'move'; id: number; x: number; y: number }
+  /** Turn a building a quarter where it stands. Only a building longer one way than the other can be. */
+  | { type: 'turn'; id: number }
   | { type: 'merge'; sourceId: number; targetId: number }
   /** Switch a producing building off or on. The way out when one chain starves another. */
   | { type: 'setPaused'; id: number; paused: boolean }
@@ -318,6 +322,8 @@ export type ActionError =
   | 'outside-grid'
   | 'tile-not-open'
   | 'tile-occupied'
+  | 'cannot-turn'
+  | 'no-room-to-turn'
   | 'needs-node'
   | 'cannot-afford'
   | 'no-such-building'

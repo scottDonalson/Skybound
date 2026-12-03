@@ -46,7 +46,7 @@ export function SprintScreen({ save, template, now }: { save: SprintSave; templa
       const current = useGame.getState().sprint?.sprint.run;
       if (!current) return;
       const moving = current.buildings.find(b => b.id === buildingId);
-      const target = moving ? overlapped(worldDef.defs, current, moving.type, x, y, buildingId)[0] : undefined;
+      const target = moving ? overlapped(worldDef.defs, current, moving.type, x, y, buildingId, moving.turned)[0] : undefined;
       const error = target ? act({ type: 'merge', sourceId: buildingId, targetId: target.id }) : act({ type: 'move', id: buildingId, x, y });
       if (!error) setSelected(y * current.gridSize + x);
     },

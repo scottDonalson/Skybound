@@ -102,6 +102,43 @@ describe('building sizes', () => {
   });
 });
 
+describe('turning a building', () => {
+  it('swaps which way a long building runs, and back again', () => {
+    let run = act(rich(), { type: 'build', building: 'warehouse', x: 1, y: 1 });
+    const id = run.buildings[0]!.id;
+    run = act(run, { type: 'turn', id });
+    expect(run.buildings[0]).toMatchObject({ x: 1, y: 1, turned: true });
+    expect(buildingAt(defs, run, 1, 2)?.id).toBe(id);
+    expect(buildingAt(defs, run, 2, 1)).toBeUndefined();
+    run = act(run, { type: 'turn', id });
+    expect(run.buildings[0]!.turned).toBeUndefined();
+    expect(buildingAt(defs, run, 2, 1)?.id).toBe(id);
+  });
+
+  it('shifts to fit when it can, and refuses when it cannot', () => {
+    // On the bottom row there is nothing below to turn into, so it turns upward.
+    let run = act(rich(), { type: 'build', building: 'warehouse', x: 0, y: 5 });
+    run = act(run, { type: 'turn', id: run.buildings[0]!.id });
+    expect(run.buildings[0]).toMatchObject({ x: 0, y: 4, turned: true });
+    // Boxed in above and below, it cannot turn at all.
+    let boxed = act(rich(), { type: 'build', building: 'warehouse', x: 0, y: 1 });
+    boxed = act(boxed, { type: 'build', building: 'warehouse', x: 0, y: 0 });
+    boxed = act(boxed, { type: 'build', building: 'warehouse', x: 0, y: 2 });
+    expect(applyAction(ctx, boxed, { type: 'turn', id: boxed.buildings[0]!.id })).toEqual({ ok: false, error: 'no-room-to-turn' });
+  });
+
+  it('is refused for a building that is the same both ways', () => {
+    const run = act(rich(), { type: 'build', building: 'dock', x: 0, y: 0 });
+    expect(applyAction(ctx, run, { type: 'turn', id: run.buildings[0]!.id })).toEqual({ ok: false, error: 'cannot-turn' });
+  });
+
+  it('can be built already turned', () => {
+    const run = act(rich(), { type: 'build', building: 'warehouse', x: 5, y: 0, turned: true });
+    expect(run.buildings[0]!.turned).toBe(true);
+    expect(buildingAt(defs, run, 5, 1)).toBeDefined();
+  });
+});
+
 describe('a save from before sizes', () => {
   const at = (id: number, type: string, x: number, y: number, level = 1): Building => ({ id, type, level, x, y });
 

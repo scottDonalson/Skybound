@@ -176,7 +176,7 @@ export const GameScreen: React.FC = () => {
       const current = state.world?.islands[state.viewing];
       if (!current) return;
       const moving = current.buildings.find(b => b.id === buildingId);
-      const target = moving ? overlapped(worldDef.defs, current, moving.type, x, y, buildingId)[0] : undefined;
+      const target = moving ? overlapped(worldDef.defs, current, moving.type, x, y, buildingId, moving.turned)[0] : undefined;
       const error = target
         ? act({ type: 'merge', sourceId: buildingId, targetId: target.id })
         : act({ type: 'move', id: buildingId, x, y });

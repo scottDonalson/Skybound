@@ -226,7 +226,10 @@ function BuildPanel({ ctx, run, view, tile, act, close, x, y }: PanelProps & { x
           // How much ground it takes, and where it would go so that it covers the tile that was tapped.
           const size = sizeOf(ctx.defs, id);
           const sizeText = `${size.w}×${size.h}`;
-          const spot = wrongGround ? null : anchorFor(ctx, run, id, x, y);
+          // A long building goes down the way it fits: the usual way if it can, turned if not.
+          const straight = wrongGround ? null : anchorFor(ctx, run, id, x, y);
+          const turned = straight === null && !wrongGround && size.w !== size.h ? anchorFor(ctx, run, id, x, y, undefined, true) : null;
+          const spot = straight ?? turned;
           const noRoom = !wrongGround && spot === null;
           // Each purchase raises the price. Past what storage holds, the way to get more is to upgrade.
           const beyond = Object.keys(price.cost).filter(good => (price.cost[good] ?? 0) > (view.caps[good] ?? 0));
@@ -281,7 +284,7 @@ function BuildPanel({ ctx, run, view, tile, act, close, x, y }: PanelProps & { x
               <Button
                 label="Build"
                 disabled={wrongGround || noRoom || !price.affordable}
-                onPress={() => spot && act({ type: 'build', building: id, x: spot.x, y: spot.y })}
+                onPress={() => spot && act({ type: 'build', building: id, x: spot.x, y: spot.y, ...(turned ? { turned: true } : {}) })}
               />
             </RNView>
           );
@@ -334,7 +337,7 @@ function BuildingPanel({ ctx, run, view, act, close, buildingId }: PanelProps & 
     const who = rules.tiers[def.workforceTier ?? 0]?.name.toLowerCase() ?? 'workers';
     lines.push(`Needs ${workforceNeeded(ctx, { ...building, paused: false })} ${who}.`);
   }
-  const size = sizeOf(ctx.defs, building.type);
+  const size = sizeOf(ctx.defs, building.type, building.turned);
   if (size.w * size.h > 1) lines.push(`Stands on ${size.w}×${size.h} tiles.`);
   const bonus = view.bonuses[building.id] ?? 0;
   if (bonus > 0) lines.push(`+${Math.round(bonus * 100)}% from its neighbours.`);
@@ -435,6 +438,9 @@ function BuildingPanel({ ctx, run, view, act, close, buildingId }: PanelProps & 
             label={building.paused ? 'Switch on' : 'Switch off'}
             onPress={() => act({ type: 'setPaused', id: building.id, paused: !building.paused })}
           />
+        ) : null}
+        {size.w !== size.h ? (
+          <Button kind="quiet" label="Turn" onPress={() => act({ type: 'turn', id: building.id })} />
         ) : null}
         <Button
           kind="quiet"

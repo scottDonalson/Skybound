@@ -118,6 +118,8 @@ export const ERROR_TEXT: Record<string, string> = {
   'outside-grid': 'That is off the island.',
   'tile-not-open': 'That tile is not open ground.',
   'tile-occupied': 'Something is already there.',
+  'cannot-turn': 'It is the same both ways round.',
+  'no-room-to-turn': 'There is no room to turn it here. Move it somewhere clearer first.',
   'needs-node': 'That building needs its own kind of ground.',
   'cannot-afford': 'Not enough goods for that.',
   'no-such-building': 'That building is gone.',

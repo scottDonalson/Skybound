@@ -144,7 +144,8 @@ The owner dropped the week-of-play requirement on 2026-12-02 and moved on to M3.
 - [ ] Commissioned art: the icon, store screenshots and key art from an illustrator, and possibly the full building set. Only after a test with strangers shows people come back.
 - [x] A pulse where something is built, upgraded or cleared.
 - [x] Buildings in three sizes (1, 2×1, 2×2), shown in the build menu, with home grown to 9×9. Saves from before are carried over: old home ground is set into the new, and anything that no longer fits is moved or paid back. Bot pacing after the change (2026-12-02): first landing about 1h 45m, first join about 19h, second about 35h.
-- [ ] Sizes are untested by hand: no rotation, toppers on big buildings are the small ones scaled up, and a coverage-radius building (Anno's other placement puzzle) is not built.
+- [x] A long building can be turned a quarter (the Turn button on its panel), and the build menu puts one down turned when that is the only way it fits.
+- [ ] Toppers on big buildings are the small ones scaled up (the Loom's roof excepted), and a coverage-radius building (Anno's other placement puzzle) is not built.
 - [x] The sky, with the Heart hanging in it, and islands drawn as slabs of rock with an underside.
 - [ ] Animation, sound, music. Sound and music need audio files and an audio library that is not installed.
 - [x] Vibration on picking up, moving, upgrading and being refused.

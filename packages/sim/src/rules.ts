@@ -67,15 +67,16 @@ export function landCount(run: Pick<Run, 'tiles'>): number {
 const ONE_TILE = { w: 1, h: 1 } as const;
 
 /** How much ground a type of building stands on. */
-export function sizeOf(defs: GameDefs, type: string): { w: number; h: number } {
-  return defs.buildings[type]?.size ?? ONE_TILE;
+export function sizeOf(defs: GameDefs, type: string, turned?: boolean): { w: number; h: number } {
+  const size = defs.buildings[type]?.size ?? ONE_TILE;
+  return turned ? { w: size.h, h: size.w } : size;
 }
 
 /** The building standing on a tile, for every tile with one. A big building is on several. */
 export function occupancy(defs: GameDefs, run: Pick<Run, 'buildings' | 'gridSize'>): Map<number, Building> {
   const at = new Map<number, Building>();
   for (const b of run.buildings) {
-    const { w, h } = sizeOf(defs, b.type);
+    const { w, h } = sizeOf(defs, b.type, b.turned);
     for (let dy = 0; dy < h; dy++) {
       for (let dx = 0; dx < w; dx++) at.set(tileIndex(run.gridSize, b.x + dx, b.y + dy), b);
     }
@@ -85,7 +86,7 @@ export function occupancy(defs: GameDefs, run: Pick<Run, 'buildings' | 'gridSize
 
 export function buildingAt(defs: GameDefs, run: Pick<Run, 'buildings' | 'gridSize'>, x: number, y: number): Building | undefined {
   return run.buildings.find(b => {
-    const { w, h } = sizeOf(defs, b.type);
+    const { w, h } = sizeOf(defs, b.type, b.turned);
     return x >= b.x && y >= b.y && x < b.x + w && y < b.y + h;
   });
 }
@@ -94,9 +95,17 @@ export function buildingAt(defs: GameDefs, run: Pick<Run, 'buildings' | 'gridSiz
  * Why a building of this type cannot stand with its corner at (x, y), or null
  * when it can. `ignoreId` is a building to look through: the one being moved.
  */
-export function placeError(ctx: Ctx, run: Run, type: string, x: number, y: number, ignoreId?: number): ActionError | null {
+export function placeError(
+  ctx: Ctx,
+  run: Run,
+  type: string,
+  x: number,
+  y: number,
+  ignoreId?: number,
+  turned?: boolean
+): ActionError | null {
   const def = ctx.defs.buildings[type];
-  const { w, h } = sizeOf(ctx.defs, type);
+  const { w, h } = sizeOf(ctx.defs, type, turned);
   const at = occupancy(ctx.defs, run);
   let error: ActionError | null = null;
   // Report the plainest fault first, whichever tile it is on.
@@ -125,19 +134,35 @@ export function placeError(ctx: Ctx, run: Run, type: string, x: number, y: numbe
  * corner if it fits there, otherwise the nearest corner that still covers it.
  * Null when it fits nowhere over that tile.
  */
-export function anchorFor(ctx: Ctx, run: Run, type: string, x: number, y: number, ignoreId?: number): { x: number; y: number } | null {
-  const { w, h } = sizeOf(ctx.defs, type);
+export function anchorFor(
+  ctx: Ctx,
+  run: Run,
+  type: string,
+  x: number,
+  y: number,
+  ignoreId?: number,
+  turned?: boolean
+): { x: number; y: number } | null {
+  const { w, h } = sizeOf(ctx.defs, type, turned);
   for (let dy = 0; dy < h; dy++) {
     for (let dx = 0; dx < w; dx++) {
-      if (placeError(ctx, run, type, x - dx, y - dy, ignoreId) === null) return { x: x - dx, y: y - dy };
+      if (placeError(ctx, run, type, x - dx, y - dy, ignoreId, turned) === null) return { x: x - dx, y: y - dy };
     }
   }
   return null;
 }
 
 /** Every other building that a building of this type would overlap with its corner at (x, y). */
-export function overlapped(defs: GameDefs, run: Pick<Run, 'buildings' | 'gridSize'>, type: string, x: number, y: number, ignoreId?: number): Building[] {
-  const { w, h } = sizeOf(defs, type);
+export function overlapped(
+  defs: GameDefs,
+  run: Pick<Run, 'buildings' | 'gridSize'>,
+  type: string,
+  x: number,
+  y: number,
+  ignoreId?: number,
+  turned?: boolean
+): Building[] {
+  const { w, h } = sizeOf(defs, type, turned);
   const at = occupancy(defs, run);
   const out: Building[] = [];
   for (let dy = 0; dy < h; dy++) {
@@ -181,7 +206,7 @@ export function padRun(run: Run, fresh: Run, by: number): Run {
  */
 export function settle(ctx: Ctx, run: Run): Run {
   const big = (b: Building) => {
-    const { w, h } = sizeOf(ctx.defs, b.type);
+    const { w, h } = sizeOf(ctx.defs, b.type, b.turned);
     return w * h > 1;
   };
   if (!run.buildings.some(big)) return run;
@@ -195,7 +220,7 @@ export function settle(ctx: Ctx, run: Run): Run {
     let bestDistance = 0;
     for (let y = 0; y < run.gridSize; y++) {
       for (let x = 0; x < run.gridSize; x++) {
-        if (placeError(ctx, next, b.type, x, y) !== null) continue;
+        if (placeError(ctx, next, b.type, x, y, undefined, b.turned) !== null) continue;
         const distance = Math.abs(x - b.x) + Math.abs(y - b.y);
         if (best === null || distance < bestDistance) {
           best = { x, y };
@@ -404,7 +429,7 @@ export function outputBonuses(ctx: Ctx, run: Pick<Run, 'buildings' | 'gridSize'>
     let aura = 0;
     // Every building touching any side of this one, each counted once however long the shared wall.
     const touching = new Set<Building>();
-    const { w, h } = sizeOf(ctx.defs, b.type);
+    const { w, h } = sizeOf(ctx.defs, b.type, b.turned);
     for (let dy = 0; dy < h; dy++) {
       for (let dx = 0; dx < w; dx++) {
         for (const n of neighbours(run.gridSize, tileIndex(run.gridSize, b.x + dx, b.y + dy))) {

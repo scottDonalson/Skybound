@@ -11,6 +11,8 @@ import {
   blockerCost,
   blockerSeconds,
   placeError,
+  anchorFor,
+  sizeOf,
   buildingPrice,
   canAfford,
   dwellingCapacity,
@@ -39,8 +41,11 @@ function logged(run: Run, action: Action): Run {
 function build(ctx: Ctx, run: Run, action: Extract<Action, { type: 'build' }>): ActionResult {
   const def = ctx.defs.buildings[action.building];
   if (!def || !ctx.island.buildable.includes(action.building)) return fail('not-buildable-here');
-  const blocked = placeError(ctx, run, def.id, action.x, action.y);
+  const blocked = placeError(ctx, run, def.id, action.x, action.y, undefined, action.turned);
   if (blocked) return fail(blocked);
+  const made: Building = { id: run.nextBuildingId, type: def.id, level: 1, x: action.x, y: action.y };
+  const size = sizeOf(ctx.defs, def.id);
+  if (action.turned && size.w !== size.h) made.turned = true;
 
   const price = buildingPrice(ctx, run, def);
   if (!canAfford(run.goods, price)) return fail('cannot-afford');
@@ -50,7 +55,7 @@ function build(ctx: Ctx, run: Run, action: Extract<Action, { type: 'build' }>): 
     run: {
       ...run,
       goods: subtract(run.goods, price),
-      buildings: [...run.buildings, { id: run.nextBuildingId, type: def.id, level: 1, x: action.x, y: action.y }],
+      buildings: [...run.buildings, made],
       nextBuildingId: run.nextBuildingId + 1,
       purchases: { ...run.purchases, [def.id]: (run.purchases[def.id] ?? 0) + 1 },
     },
@@ -60,7 +65,7 @@ function build(ctx: Ctx, run: Run, action: Extract<Action, { type: 'build' }>): 
 function move(ctx: Ctx, run: Run, action: Extract<Action, { type: 'move' }>): ActionResult {
   const building = run.buildings.find(b => b.id === action.id);
   if (!building) return fail('no-such-building');
-  const blocked = placeError(ctx, run, building.type, action.x, action.y, building.id);
+  const blocked = placeError(ctx, run, building.type, action.x, action.y, building.id, building.turned);
   if (blocked) return fail(blocked);
 
   return {
@@ -68,6 +73,28 @@ function move(ctx: Ctx, run: Run, action: Extract<Action, { type: 'move' }>): Ac
     run: {
       ...run,
       buildings: run.buildings.map(b => (b.id === building.id ? { ...b, x: action.x, y: action.y } : b)),
+    },
+  };
+}
+
+/** Turn a building a quarter, keeping it over the tile its corner is on if it has to shift to fit. */
+function turn(ctx: Ctx, run: Run, action: Extract<Action, { type: 'turn' }>): ActionResult {
+  const building = run.buildings.find(b => b.id === action.id);
+  if (!building) return fail('no-such-building');
+  const size = sizeOf(ctx.defs, building.type);
+  if (size.w === size.h) return fail('cannot-turn');
+  const turned = !building.turned;
+  const spot = anchorFor(ctx, run, building.type, building.x, building.y, building.id, turned);
+  if (!spot) return fail('no-room-to-turn');
+  return {
+    ok: true,
+    run: {
+      ...run,
+      buildings: run.buildings.map(b => {
+        if (b.id !== building.id) return b;
+        const { turned: _was, ...rest } = b;
+        return turned ? { ...rest, ...spot, turned: true } : { ...rest, ...spot };
+      }),
     },
   };
 }
@@ -371,6 +398,9 @@ export function applyAction(ctx: Ctx, run: Run, action: Action): ActionResult {
       break;
     case 'move':
       result = move(ctx, run, action);
+      break;
+    case 'turn':
+      result = turn(ctx, run, action);
       break;
     case 'merge':
       result = merge(ctx, run, action);

@@ -74,6 +74,8 @@ const SQUASH_TOP_DOWN = 1;
 
 const BOX_INSET = 0.72;
 const BOX_W = HALF_W * BOX_INSET;
+/** Ground left clear round a building, as a share of a tile, on each side. */
+const MARGIN = (1 - BOX_INSET) / 2;
 const BOX_BASE_HEIGHT = 12;
 const BOX_HEIGHT_PER_LEVEL = 3;
 const SLAB_HEIGHT = 10;
@@ -181,9 +183,6 @@ function labelWidth(text: string): number {
   }
   return width;
 }
-
-/** Ground left clear round a building, as a share of a tile, on each side. */
-const MARGIN = (1 - BOX_INSET) / 2;
 
 /** How far the middle of a footprint is from the middle of its corner tile, on screen. */
 function footOffset(w: number, h: number, halfH: number): { x: number; y: number } {
@@ -323,7 +322,7 @@ const ROOF_BY_TIER = [
 ];
 
 /** What stands on a building's walls. `y` is the height of the top of the walls. */
-function topper(type: string, tier: number, geo: Geometry, y: number): Layer[] {
+function topper(type: string, tier: number, geo: Geometry, y: number, fw = 1, fh = 1, grown = 1): Layer[] {
   const r = geo.rise;
   const h = geo.boxH;
   const w = BOX_W;
@@ -376,11 +375,24 @@ function topper(type: string, tier: number, geo: Geometry, y: number): Layer[] {
         { cx: 8, cy: y + 1, r: 5, color: '#FFFFFF' },
         { cx: 0, cy: y + 5, r: 4.5, color: '#FCE4EE' },
       ];
-    case 'loom':
+    case 'loom': {
+      // Corners of the real footprint at the top of the walls, shrunk by what the topper is later grown by.
+      const ax = fw / 2 - MARGIN;
+      const ay = fh / 2 - MARGIN;
+      const at = (dx: number, dy: number): [number, number] => [((dx - dy) * HALF_W) / grown, y + ((dx + dy) * geo.halfH) / grown];
+      const north = at(-ax, -ay);
+      const east = at(ax, -ay);
+      const south = at(ax, ay);
+      const west = at(-ax, ay);
+      const apex: [number, number] = [0, y - 8 * r];
       return [
-        ...hipRoof(w, h, y, 7 * r, '#C9B6F2', '#A48BE0', '#8368C4'),
-        { path: poly([[-9, y + 3], [9, y + 3], [9, y + 7], [-9, y + 7]]), color: '#F4F0FF' },
+        { path: poly([west, north, apex]), color: '#C9B6F2' },
+        { path: poly([north, east, apex]), color: '#C9B6F2' },
+        { path: poly([west, south, apex]), color: '#8368C4' },
+        { path: poly([east, south, apex]), color: '#A48BE0' },
+        { path: poly([[-7, y + 5], [7, y + 5], [7, y + 8], [-7, y + 8]]), color: '#F4F0FF' },
       ];
+    }
     case 'workshop':
       return [
         { cx: 0, cy: y - 2 * r, r: 9.5, color: '#8D6E1F' },
@@ -442,10 +454,10 @@ function topper(type: string, tier: number, geo: Geometry, y: number): Layer[] {
 }
 
 const toppers = new Map<string, Layer[]>();
-function topperFor(type: string, tier: number, level: number, geo: Geometry, y: number): Layer[] {
-  const key = `${geo.halfH}|${type}|${tier}|${level}`;
+function topperFor(type: string, tier: number, level: number, geo: Geometry, y: number, fw = 1, fh = 1, grown = 1): Layer[] {
+  const key = `${geo.halfH}|${type}|${tier}|${level}|${fw}|${fh}`;
   let made = toppers.get(key);
-  if (!made) toppers.set(key, (made = topper(type, tier, geo, y)));
+  if (!made) toppers.set(key, (made = topper(type, tier, geo, y, fw, fh, grown)));
   return made;
 }
 
@@ -486,9 +498,9 @@ const BuildingSprite = React.memo(function BuildingSprite({
   const look = BUILDING_LOOK[type] ?? FALLBACK_BUILDING;
   const box = sizedBox(geo, w, h, Math.min(Math.max(level, 1), 4));
   const paused = status === 'paused';
-  const layers = topperFor(type, tier ?? 0, level, geo, -box.height);
   // What stands on a bigger building is drawn bigger, about the top of its walls.
   const grown = w * h >= 4 ? 1.6 : w * h >= 2 ? 1.25 : 1;
+  const layers = topperFor(type, tier ?? 0, level, geo, -box.height, w, h, grown);
   const topperTransform = [{ translateY: -box.height }, { scale: grown }, { translateY: box.height }];
   // Looking straight down nothing stands up to tell buildings apart, so they keep a letter.
   const flat = geo.rise < 0.2;
@@ -748,7 +760,7 @@ export const IslandMap: React.FC<IslandMapProps> = ({
     const widths = new Array<number>(count).fill(1);
     const heights = new Array<number>(count).fill(1);
     for (const b of run.buildings) {
-      const { w, h } = sizeOf(defs, b.type);
+      const { w, h } = sizeOf(defs, b.type, b.turned);
       for (let dy = 0; dy < h; dy++) {
         for (let dx = 0; dx < w; dx++) {
           const tile = (b.y + dy) * grid + b.x + dx;
@@ -1070,7 +1082,7 @@ export const IslandMap: React.FC<IslandMapProps> = ({
     for (const c of run.crews) if (c) clearing.set(c.tile, 1 - c.remaining / Math.max(1, c.total));
     const byTile = new Map(
       run.buildings.map(b => {
-        const { w, h } = sizeOf(defs, b.type);
+        const { w, h } = sizeOf(defs, b.type, b.turned);
         return [(b.y + h - 1) * grid + b.x + w - 1, b] as const;
       })
     );
@@ -1124,7 +1136,7 @@ export const IslandMap: React.FC<IslandMapProps> = ({
       }
       const building = byTile.get(i);
       if (building && building.id !== dragging?.id) {
-        const { w, h } = sizeOf(defs, building.type);
+        const { w, h } = sizeOf(defs, building.type, building.turned);
         const corner = centre(building.y * grid + building.x);
         const off = footOffset(w, h, geo.halfH);
         out.push(
@@ -1183,13 +1195,13 @@ export const IslandMap: React.FC<IslandMapProps> = ({
     () => (selectedTile === null ? undefined : buildingAt(defs, run, selectedTile % grid, Math.floor(selectedTile / grid))),
     [selectedTile, defs, run, grid]
   );
-  const selectedSize = selectedBuilding ? sizeOf(defs, selectedBuilding.type) : { w: 1, h: 1 };
+  const selectedSize = selectedBuilding ? sizeOf(defs, selectedBuilding.type, selectedBuilding.turned) : { w: 1, h: 1 };
   const selectedTransform = useMemo(() => {
     if (selectedTile === null) return null;
     const c = centre(selectedBuilding ? selectedBuilding.y * grid + selectedBuilding.x : selectedTile);
     return [{ translateX: c.x }, { translateY: c.y }];
   }, [selectedTile, selectedBuilding, grid, centre]);
-  const draggingSize = dragging ? sizeOf(defs, dragging.type) : { w: 1, h: 1 };
+  const draggingSize = dragging ? sizeOf(defs, dragging.type, dragging.turned) : { w: 1, h: 1 };
 
   return (
     <GestureDetector gesture={gesture}>
