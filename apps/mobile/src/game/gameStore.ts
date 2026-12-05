@@ -7,7 +7,7 @@
 import AsyncStorage from '@react-native-async-storage/async-storage';
 import { create } from 'zustand';
 import { persist, type PersistStorage, type StorageValue } from 'zustand/middleware';
-import { HOME_GREW_BY, sprints, world as worldDef } from '@skybound/content';
+import { HOME_GREW_BY, sprints, worldFor } from '@skybound/content';
 import {
   advanceSprint,
   applySprintAction,
@@ -33,7 +33,15 @@ import {
   type WorldError,
 } from '@skybound/sim';
 
-export { worldDef };
+/**
+ * The world this game is played in: the same for everyone but for the home it began on.
+ * It changes only when a saved game is loaded or a new one begun, and everything that
+ * reads it does so afresh each time, so it is a plain variable.
+ */
+export let worldDef = worldFor(null);
+function playFrom(start: string | null | undefined): void {
+  worldDef = worldFor(start);
+}
 
 /** Bump when the saved shape or the rules change in a way old saves cannot survive. */
 const SAVE_VERSION = 6;
@@ -98,6 +106,8 @@ export interface ReturnSummary {
 
 interface Saved {
   world: World | null;
+  /** Which home the game began on (see `starts` in the content). Null until one has been chosen. */
+  start: string | null;
   /** Wall-clock time, in ms, that the world has been advanced up to. */
   lastWall: number;
   /** The island on screen. */
@@ -167,7 +177,8 @@ interface GameState extends Saved {
   /** Advance for time that passed with the app closed or in the background. */
   resume: (now: number) => void;
   dismissSummary: () => void;
-  restart: (now: number) => void;
+  /** Begin a new world on the home chosen. */
+  restart: (now: number, start: string) => void;
   setGuide: (on: boolean) => void;
   setHaptics: (on: boolean) => void;
   setSound: (on: boolean) => void;
@@ -287,6 +298,7 @@ function stillViewing(world: World, viewing: string): string {
 
 const fresh: Saved = {
   world: null,
+  start: null,
   lastWall: 0,
   viewing: worldDef.home.id,
   guide: true,
@@ -339,6 +351,7 @@ export const useGame = create<GameState>()(
 
       ensureWorld: now => {
         const state = get();
+        playFrom(state.start);
         if (state.world && state.world.islands[worldDef.home.id]) {
           if (!state.world.islands[state.viewing]) set({ viewing: worldDef.home.id });
           return;
@@ -491,8 +504,10 @@ export const useGame = create<GameState>()(
         set({ world: after, viewing: stillViewing(after, viewing) });
       },
 
-      restart: now =>
+      restart: (now, start) => {
+        playFrom(start);
         set({
+          start,
           world: createWorld(worldDef, newSeed(now)),
           lastWall: now,
           viewing: worldDef.home.id,
@@ -501,7 +516,8 @@ export const useGame = create<GameState>()(
           sprintsPlayed: 0,
           sprintReadyAt: 0,
           screen: 'world',
-        }),
+        });
+      },
 
       debugSkip: seconds => {
         const { world } = get();
@@ -520,8 +536,11 @@ export const useGame = create<GameState>()(
       name: SAVE_KEY,
       version: SAVE_VERSION,
       storage,
+      // The saved game says which home it began on; everything is read against that world.
+      onRehydrateStorage: () => state => playFrom(state?.start),
       partialize: state => ({
         world: state.world,
+        start: state.start,
         lastWall: state.lastWall,
         viewing: state.viewing,
         guide: state.guide,

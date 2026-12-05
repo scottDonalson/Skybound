@@ -148,6 +148,8 @@ export interface MilestoneDef {
 export interface WorldDef {
   defs: GameDefs;
   home: IslandDef;
+  /** Ships tied up at home when the game begins. None when omitted. */
+  startShips?: number;
   sky: SkyIslandDef[];
   sectors: string[];
   rules: WorldRules;
@@ -512,8 +514,8 @@ export function createWorld(def: WorldDef, seed: number): World {
     islands: { [def.home.id]: createRun({ defs: def.defs, island: def.home }, seed) },
     sighted: [],
     glimpsed: [],
-    ships: [],
-    nextShipId: 1,
+    ships: Array.from({ length: def.startShips ?? 0 }, (_, i): Ship => ({ id: i + 1, home: def.home.id, task: { kind: 'idle' } })),
+    nextShipId: (def.startShips ?? 0) + 1,
     lastScout: null,
     sailing: null,
     lastJoin: null,
@@ -616,7 +618,14 @@ export function challengeProgress(def: WorldDef, world: World, goal: ChallengeGo
     case 'people':
       return { have: Math.floor(peopleCount(def, world)[goal.tier] ?? 0), want: goal.count };
     case 'build':
-      return { have: runs.reduce((n, run) => n + (run.purchases[goal.building] ?? 0), 0), want: goal.count };
+      // Ones bought, or ones standing: a home that began with one has built it as far as this goes.
+      return {
+        have: Math.max(
+          runs.reduce((n, run) => n + (run.purchases[goal.building] ?? 0), 0),
+          runs.reduce((n, run) => n + run.buildings.filter(b => b.type === goal.building).length, 0)
+        ),
+        want: goal.count,
+      };
     case 'level':
       return { have: runs.reduce((top, run) => run.buildings.reduce((t, b) => Math.max(t, b.level), top), 0), want: goal.level };
     case 'ships':

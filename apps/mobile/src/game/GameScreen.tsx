@@ -19,6 +19,7 @@ import {
 } from 'react-native';
 import * as Haptics from 'expo-haptics';
 import { play, playFor } from './sound';
+import { starts } from '@skybound/content';
 import { shareProblemReport } from './problemReport';
 import { GestureHandlerRootView } from 'react-native-gesture-handler';
 import { overlapped, ctxOf, deriveWorld, withPurse, islandName as nameOfIsland, type Action, type ChallengeGoal, type WorldAction } from '@skybound/sim';
@@ -90,6 +91,9 @@ export const GameScreen: React.FC = () => {
   const [peopleOpen, setPeopleOpen] = useState(false);
   const topDown = useGame(s => s.topDown) ?? false;
   const facing = useGame(s => s.facing) ?? 0;
+  const startChosen = useGame(s => s.start);
+  // Choosing where to begin: asked for from the menu, or on a first game that has not been asked yet.
+  const [choosing, setChoosing] = useState(false);
   const hapticsOn = useGame(s => s.haptics) ?? true;
   const soundOn = useGame(s => s.sound) ?? true;
   const toastTimer = useRef<ReturnType<typeof setTimeout> | null>(null);
@@ -115,6 +119,8 @@ export const GameScreen: React.FC = () => {
   }, [loaded]);
 
   const worldView = useMemo(() => (world ? deriveWorld(worldDef, world) : null), [world]);
+  // A brand new game that has not been asked where to begin. A game from before there was a choice is left alone.
+  const firstGame = startChosen === null && world !== null && world.time < 60;
   // Seen with the world's purse in hand: coin is kept at home but spent anywhere.
   const run = useMemo(() => {
     const raw = world?.islands[viewing];
@@ -536,6 +542,39 @@ export const GameScreen: React.FC = () => {
       </Modal>
 
       {/* Menu: playtest tools */}
+      <Modal visible={choosing || firstGame} transparent animationType="fade" onRequestClose={() => setChoosing(false)}>
+        <View style={styles.scrim}>
+          <ScrollView style={styles.card} contentContainerStyle={styles.cardScroll}>
+            <Text style={styles.cardTitle}>Where will you begin?</Text>
+            <Text style={styles.cardNote}>
+              {firstGame ? 'Each home is good at one thing and poor at another.' : 'This starts the whole world again. Everything you have built is lost.'}
+            </Text>
+            {starts.map(start => (
+              <TouchableOpacity
+                key={start.id}
+                style={styles.start}
+                accessibilityRole="button"
+                accessibilityLabel={`Begin on ${start.name}. ${start.blurb} Good: ${start.good} Hard: ${start.hard}`}
+                onPress={() => {
+                  setChoosing(false);
+                  setSelected(null);
+                  useGame.getState().restart(Date.now(), start.id);
+                }}
+              >
+                <Text style={styles.startName}>{start.name}</Text>
+                <Text style={styles.cardLine}>{start.blurb}</Text>
+                <Text style={styles.startGood}>＋ {start.good}</Text>
+                <Text style={styles.startHard}>− {start.hard}</Text>
+              </TouchableOpacity>
+            ))}
+            {!firstGame ? (
+              <TouchableOpacity style={styles.cardButton} onPress={() => setChoosing(false)}>
+                <Text style={styles.cardButtonText}>Keep my world</Text>
+              </TouchableOpacity>
+            ) : null}
+          </ScrollView>
+        </View>
+      </Modal>
       <Modal visible={menuOpen} transparent animationType="fade" onRequestClose={() => setMenuOpen(false)}>
         <View style={styles.scrim}>
           <ScrollView style={styles.card} contentContainerStyle={styles.cardScroll}>
@@ -605,7 +644,7 @@ export const GameScreen: React.FC = () => {
               onPress={() => {
                 setMenuOpen(false);
                 setSelected(null);
-                useGame.getState().restart(Date.now());
+                setChoosing(true);
               }}
             >
               <Text style={styles.cardButtonText}>Start the whole world again</Text>
@@ -685,6 +724,10 @@ const styles = StyleSheet.create({
     justifyContent: 'center',
   },
   turnText: { color: '#FFFFFF', fontWeight: '700', fontSize: 22 },
+  start: { backgroundColor: 'rgba(255,255,255,0.08)', borderRadius: 12, padding: 12, marginTop: 10 },
+  startName: { color: '#FFE066', fontSize: 17, fontWeight: '800' },
+  startGood: { color: '#8FE3A8', fontSize: 13, marginTop: 4 },
+  startHard: { color: '#FFB3A8', fontSize: 13, marginTop: 2 },
   scrim: { flex: 1, backgroundColor: 'rgba(0,0,0,0.55)', alignItems: 'center', justifyContent: 'center', padding: 24 },
   card: { backgroundColor: '#1D2D40', borderRadius: 14, padding: 18, width: '100%', maxWidth: 380, flexGrow: 0 },
   cardScroll: { paddingBottom: 18 },

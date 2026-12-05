@@ -9,7 +9,7 @@ import { world } from './world';
 export const CONTENT_VERSION = 5;
 
 export { defs } from './defs';
-export { world } from './world';
+export { world, starts, worldFor, type StartDef } from './world';
 export { HOME_GREW_BY } from './islands/homestead';
 export { getSprint, sprints } from './sprints';
 export { islandFromMaps, shapedIsland, type IslandSource } from './islandMap';

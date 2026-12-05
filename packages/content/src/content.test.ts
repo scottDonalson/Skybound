@@ -1,7 +1,7 @@
 import { describe, expect, it } from 'vitest';
 import { endlessId, endlessSky } from '@skybound/sim';
 import { blockerCost, createRun, storageCaps } from '@skybound/sim';
-import { ctxFor, defs, islandFromMaps, islands, validateDefs, validateIsland, validateWorld, world } from './index';
+import { ctxFor, defs, islandFromMaps, islands, starts, validateDefs, validateIsland, validateWorld, world, worldFor } from './index';
 
 describe('content', () => {
   it('has valid shared definitions', () => {
@@ -156,5 +156,27 @@ describe('island outlines', () => {
       }
       expect(plots, island.id).toBeGreaterThanOrEqual(3);
     }
+  });
+});
+
+describe('places to begin', () => {
+  it('are all sound worlds with the same home id, so the rest of the game cannot tell them apart', () => {
+    expect(starts.length).toBeGreaterThanOrEqual(3);
+    for (const start of starts) {
+      expect(validateWorld(start.world), start.id).toEqual([]);
+      expect(start.world.home.id, start.id).toBe(world.home.id);
+    }
+    expect(worldFor('nowhere')).toBe(starts[0]!.world);
+    expect(worldFor(null)).toBe(world);
+  });
+
+  it('differ in what they are good at', () => {
+    const land = (id: string) => worldFor(id).home.tiles.filter(t => !t.gap).length;
+    const has = (id: string, node: string) => worldFor(id).home.tiles.filter(t => t.node === node).length;
+    expect(land('meadow')).toBeGreaterThan(land('shelf'));
+    expect(land('meadow')).toBeGreaterThan(land('reach'));
+    expect(has('meadow', 'oreVein')).toBe(0);
+    expect(has('shelf', 'oreVein')).toBeGreaterThan(0);
+    expect(has('meadow', 'fertileSoil')).toBeGreaterThan(has('shelf', 'fertileSoil'));
   });
 });

@@ -8,7 +8,7 @@
  * decision.
  */
 
-import { validateWorld, world } from '@skybound/content';
+import { starts, validateWorld, worldFor } from '@skybound/content';
 import { WORLD_POLICIES, runWorldBot, type WorldBotResult } from './worldBot';
 
 const HOURS = Number(process.argv[2] ?? 24);
@@ -22,6 +22,10 @@ function clock(seconds: number | undefined): string {
   return h > 0 ? `${h}h ${String(m).padStart(2, '0')}m` : `${m}m`;
 }
 
+// `npm run balance:world -- 40 shelf` plays from another start.
+const start = starts.find(s => s.id === process.argv[3]) ?? starts[0]!;
+const world = worldFor(start.id);
+console.log(`Start: ${start.name}`);
 const problems = validateWorld(world);
 if (problems.length > 0) {
   console.log('Content problems:\n' + problems.map(p => `  - ${p}`).join('\n'));

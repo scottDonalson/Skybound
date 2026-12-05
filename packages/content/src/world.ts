@@ -1,6 +1,8 @@
 import type { WorldDef } from '@skybound/sim';
 import { defs } from './defs';
 import { homestead } from './islands/homestead';
+import { ironShelf } from './islands/ironShelf';
+import { windwardReach } from './islands/windwardReach';
 import { ironRidge } from './islands/ironRidge';
 import { amberHollow } from './islands/amberHollow';
 import { farhaven } from './islands/farhaven';
@@ -194,3 +196,50 @@ export const world: WorldDef = {
     { id: 'windwrights-30', tier: 2, count: 30, reward: { goods: { lamps: 80, tools: 60 } } },
   ],
 };
+
+/**
+ * Where a game can begin. Each is a different home, good at one thing and
+ * poor at another; everything else about the world is the same. The first is
+ * the one every game began on before there was a choice.
+ */
+export interface StartDef {
+  id: string;
+  name: string;
+  /** One line on what it is. */
+  blurb: string;
+  good: string;
+  hard: string;
+  world: WorldDef;
+}
+
+export const starts: StartDef[] = [
+  {
+    id: 'meadow',
+    name: 'Homestead',
+    blurb: 'A broad meadow with plenty of soil.',
+    good: 'The most land. People are easy to feed, so there are many of them and they pay well.',
+    hard: 'No ore. Metal has to come by ship, so upgrades wait.',
+    world,
+  },
+  {
+    id: 'shelf',
+    name: 'Iron Shelf',
+    blurb: 'A shelf of rock with ore in it.',
+    good: 'Ore at home. Metal and the best upgrades come early, without a ship.',
+    hard: 'Small, with less soil: fewer people, less tax, and never enough hands.',
+    world: { ...world, home: ironShelf },
+  },
+  {
+    id: 'reach',
+    name: 'Windward Reach',
+    blurb: 'A long reach of land with a Skydock and a ship.',
+    good: 'A Skydock and a ship from the first minute. The sky is open at once.',
+    hard: 'Thin, awkward land. What it lacks must be shipped in.',
+    world: { ...world, home: windwardReach, startShips: 1 },
+  },
+];
+
+/** The world as it is for a game that began at `start`. Unknown or missing: the first. */
+export function worldFor(start: string | null | undefined): WorldDef {
+  return (starts.find(s => s.id === start) ?? starts[0]!).world;
+}
