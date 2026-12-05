@@ -920,7 +920,7 @@ describe('the endless sky', () => {
     expect(run.gridSize).toBe(5);
     expect(run.goods.driftwood).toBe(60);
     // Seven open tiles to land on, and the rest to clear.
-    expect(run.tiles.filter(t => t.blocker === null)).toHaveLength(8);
+    expect(run.tiles.filter(t => t.blocker === null && !t.gap)).toHaveLength(8);
     expect(deriveWorld(endless, world).islands[id]!.frontier.length).toBeGreaterThan(0);
     // The same id always means the same island.
     const again = advanceWorld(endless, go(stock(charted(), 'home', { driftwood: 400 }), { type: 'scout', shipId: 1, sector: 'south', range: 3 }), 200);

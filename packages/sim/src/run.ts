@@ -72,7 +72,7 @@ function computeRings(ctx: Ctx): number[] {
   const queue: number[] = [];
 
   for (let i = 0; i < count; i++) {
-    if (!island.tiles[i]?.blocker && i !== keel) {
+    if (!island.tiles[i]?.blocker && !island.tiles[i]?.gap && i !== keel) {
       rings[i] = 0;
       queue.push(i);
     }
@@ -80,7 +80,7 @@ function computeRings(ctx: Ctx): number[] {
   for (let head = 0; head < queue.length; head++) {
     const current = queue[head]!;
     for (const n of neighbours(island.gridSize, current)) {
-      if (rings[n] === -1) {
+      if (rings[n] === -1 && !island.tiles[n]?.gap) {
         rings[n] = rings[current]! + 1;
         queue.push(n);
       }
@@ -98,6 +98,7 @@ export function createRun(ctx: Ctx, seed: number): Run {
     blocker: t.blocker ?? null,
     node: t.node ?? null,
     ring: rings[i] ?? 0,
+    ...(t.gap ? { gap: true as const } : {}),
   }));
 
   const rng = placeFinds(ctx, tiles, seed);

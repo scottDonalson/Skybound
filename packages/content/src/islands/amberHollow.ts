@@ -1,4 +1,4 @@
-import { islandFromMaps } from '../islandMap';
+import { shapedIsland } from '../islandMap';
 
 /**
  * Amber Hollow. Two units south of home.
@@ -7,7 +7,7 @@ import { islandFromMaps } from '../islandMap';
  * made into Lanterns: the light Windwrights will not live without. One tile of
  * Fertile Soil. Its Keelstone is behind Rockfall, so it takes metal to reach.
  */
-export const amberHollow = islandFromMaps({
+export const amberHollow = shapedIsland(37, 0.24, {
   id: 'amberHollow',
   name: 'Amber Hollow',
   ground: [

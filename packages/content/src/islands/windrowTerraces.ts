@@ -1,4 +1,4 @@
-import { islandFromMaps } from '../islandMap';
+import { shapedIsland } from '../islandMap';
 
 /**
  * Windrow Terraces. Three units west of home: the far edge of what a scout can reach.
@@ -7,7 +7,7 @@ import { islandFromMaps } from '../islandMap';
  * Water make Flatbread, which Windwrights eat in place of Berries. Its
  * Keelstone is behind Stormwall, which costs Rigging and Sailcloth.
  */
-export const windrowTerraces = islandFromMaps({
+export const windrowTerraces = shapedIsland(41, 0.18, {
   id: 'windrowTerraces',
   name: 'Windrow Terraces',
   ground: [

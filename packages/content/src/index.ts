@@ -12,7 +12,7 @@ export { defs } from './defs';
 export { world } from './world';
 export { HOME_GREW_BY } from './islands/homestead';
 export { getSprint, sprints } from './sprints';
-export { islandFromMaps, type IslandSource } from './islandMap';
+export { islandFromMaps, shapedIsland, type IslandSource } from './islandMap';
 export { validateDefs, validateIsland, validateWorld } from './validate';
 
 /** Every island in the sky, home first. */

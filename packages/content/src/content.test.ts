@@ -56,7 +56,7 @@ describe('content', () => {
         expect(validateIsland(defs, sky.island)).toEqual([]);
         expect(endlessSky(world, endlessId(12345, index, sector))!.island).toEqual(sky.island);
         // Somewhere to stand, and a Keelstone that asks for something the island yields.
-        expect(sky.island.tiles.filter(t => !t.blocker)).toHaveLength(8);
+        expect(sky.island.tiles.filter(t => !t.blocker && !t.gap)).toHaveLength(8);
         expect(Object.keys(sky.island.keel.stages[0]!)).toHaveLength(1);
         names.add(sky.island.name);
       }
@@ -108,5 +108,53 @@ describe('islandFromMaps', () => {
     expect(() => islandFromMaps({ ...base, ground: ['..K', '..', '...'], nodes: ['...', '...', '...'] })).toThrow();
     expect(() => islandFromMaps({ ...base, ground: ['.xK', '...', '...'], nodes: ['...', '...', '...'] })).toThrow();
     expect(() => islandFromMaps({ ...base, ground: ['...', '...', '...'], nodes: ['...', '...', '...'] })).toThrow();
+  });
+});
+
+describe('island outlines', () => {
+  const all = [world.home, ...world.sky.map(s => s.island)];
+
+  it('gives every island its own outline and amount of land', () => {
+    const outlines = new Set(all.map(i => i.tiles.map(t => (t.gap ? '~' : '#')).join('')));
+    expect(outlines.size).toBe(all.length);
+    for (const island of all) {
+      const sky = island.tiles.filter(t => t.gap).length;
+      expect(sky, island.id).toBeGreaterThan(0);
+      expect(sky, island.id).toBeLessThan(island.tiles.length * 0.4);
+    }
+  });
+
+  it('never takes the landing ground, the Keelstone or anything in the ground', () => {
+    for (const island of all) {
+      const size = island.gridSize;
+      expect(island.tiles[island.keel.y * size + island.keel.x]!.gap, island.id).toBeUndefined();
+      for (const b of island.start.buildings) expect(island.tiles[b.y * size + b.x]!.gap, island.id).toBeUndefined();
+      expect(validateIsland(defs, island), island.id).toEqual([]);
+    }
+  });
+
+  it('leaves the land in one piece with room for the biggest buildings', () => {
+    for (const island of all) {
+      const size = island.gridSize;
+      const land = island.tiles.map(t => !t.gap);
+      const seen = new Set<number>([island.keel.y * size + island.keel.x]);
+      const queue = [...seen];
+      for (const i of queue) {
+        const x = i % size;
+        for (const n of [x > 0 ? i - 1 : -1, x < size - 1 ? i + 1 : -1, i - size, i + size]) {
+          if (n >= 0 && n < land.length && land[n] && !seen.has(n)) {
+            seen.add(n);
+            queue.push(n);
+          }
+        }
+      }
+      expect(seen.size, island.id).toBe(land.filter(Boolean).length);
+      let plots = 0;
+      for (let y = 0; y < size - 1; y++) for (let x = 0; x < size - 1; x++) {
+        const i = y * size + x;
+        if (land[i] && land[i + 1] && land[i + size] && land[i + size + 1]) plots++;
+      }
+      expect(plots, island.id).toBeGreaterThanOrEqual(3);
+    }
   });
 });

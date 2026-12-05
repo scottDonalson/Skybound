@@ -106,7 +106,11 @@ const islandSchema = z.object({
   name: z.string().min(1),
   gridSize: z.number().int().min(3).max(9),
   tiles: z.array(
-    z.object({ blocker: z.string().optional(), node: z.enum(NODE_KINDS as [NodeKind, ...NodeKind[]]).optional() })
+    z.object({
+      blocker: z.string().optional(),
+      node: z.enum(NODE_KINDS as [NodeKind, ...NodeKind[]]).optional(),
+      gap: z.literal(true).optional(),
+    })
   ),
   keel: z.object({
     x: z.number().int().nonnegative(),
@@ -209,12 +213,14 @@ export function validateIsland(defs: GameDefs, island: IslandDef): string[] {
   }
   island.tiles.forEach((t, i) => {
     if (t.blocker && !defs.blockers[t.blocker]) issues.push(`${where}: tile ${i}: unknown blocker "${t.blocker}"`);
+    if (t.gap && (t.blocker || t.node)) issues.push(`${where}: tile ${i}: open sky cannot hold a blocker or a node`);
   });
 
   const { keel } = island;
   if (keel.x >= size || keel.y >= size) issues.push(`${where}: Keelstone is outside the grid`);
   const keelTile = keel.y * size + keel.x;
   if (island.tiles[keelTile]?.blocker) issues.push(`${where}: the Keelstone tile must not hold a blocker`);
+  if (island.tiles[keelTile]?.gap) issues.push(`${where}: the Keelstone must stand on land`);
   keel.stages.forEach((stage, i) => checkGoods(`Keelstone stage ${i + 1}`, stage));
 
   for (const id of island.buildable) {
@@ -232,7 +238,7 @@ export function validateIsland(defs: GameDefs, island: IslandDef): string[] {
   const taken = new Set<number>();
   let openTiles = 0;
   island.tiles.forEach((t, i) => {
-    if (!t.blocker && i !== keelTile) openTiles++;
+    if (!t.blocker && !t.gap && i !== keelTile) openTiles++;
   });
   if (openTiles === 0) issues.push(`${where}: no open tiles to land on`);
 

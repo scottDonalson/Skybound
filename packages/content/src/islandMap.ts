@@ -1,4 +1,4 @@
-import type { IslandDef, IslandTileDef, NodeKind } from '@skybound/sim';
+import { shaped, type IslandDef, type IslandTileDef, type NodeKind } from '@skybound/sim';
 
 /**
  * Islands are written as two small text maps so a layout can be read at a
@@ -74,4 +74,14 @@ export function islandFromMaps(source: IslandSource): IslandDef {
   if (!keel) throw new Error(`${source.id}: no Keelstone on the map`);
 
   return { ...rest, gridSize, tiles, keel: { ...keel, stages: keelStages } };
+}
+
+/**
+ * An island from its maps, then given its own outline: `share` of the square
+ * is bitten out of the coast, the same way every time for the same seed.
+ * The maps stay square and easy to read; the outline is what makes one island
+ * look unlike another, and gives each a different amount of land.
+ */
+export function shapedIsland(seed: number, share: number, source: IslandSource): IslandDef {
+  return shaped(islandFromMaps(source), seed, share);
 }

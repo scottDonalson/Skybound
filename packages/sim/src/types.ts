@@ -223,6 +223,8 @@ export interface GameDefs {
 export interface IslandTileDef {
   blocker?: string;
   node?: NodeKind;
+  /** Open sky: the island does not reach this far. Nothing else is set on such a tile. See shape.ts. */
+  gap?: true;
 }
 
 export interface IslandDef {

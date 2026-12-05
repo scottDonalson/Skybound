@@ -10,6 +10,7 @@
  * Keelstone than the last. There is no last one.
  */
 
+import { shaped } from './shape';
 import { nextFloat, seedRng } from './rng';
 import { powInt } from './rules';
 import { NODE_KINDS, type Goods, type IslandDef, type IslandTileDef, type NodeKind } from './types';
@@ -157,7 +158,7 @@ function generate(def: WorldDef, rules: EndlessDef, id: string, seed: number, in
       : [{ [raw]: amount }, made && made !== raw ? { [made]: amount, water: amount } : { [raw]: amount * 2, water: amount }];
 
   const name = `${pick(rules.names[main] ?? ['Far'])} ${pick(rules.places)}`;
-  const island: IslandDef = {
+  const square: IslandDef = {
     id,
     name,
     gridSize: size,
@@ -170,6 +171,9 @@ function generate(def: WorldDef, rules: EndlessDef, id: string, seed: number, in
     costScale: rules.costScale + rules.costScaleStep * index,
     timeScale: rules.timeScale + rules.timeScaleStep * index,
   };
+  // Its own outline and size: between a tenth and a third of the square is open sky.
+  const outline = Math.imul(seed, 131) + Math.imul(index + 1, 613) + 7;
+  const island = shaped(square, outline, 0.1 + nextFloat(seedRng(outline)).value * 0.23);
 
   return {
     island,

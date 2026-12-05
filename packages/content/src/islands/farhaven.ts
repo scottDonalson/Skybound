@@ -1,4 +1,4 @@
-import { islandFromMaps } from '../islandMap';
+import { shapedIsland } from '../islandMap';
 
 /**
  * Farhaven. Four units north, past anything an ordinary scout can reach: it
@@ -8,7 +8,7 @@ import { islandFromMaps } from '../islandMap';
  * of it is under the heaviest blockers there are. It is what Windwrights are
  * for: the long project after everything nearer has been brought home.
  */
-export const farhaven = islandFromMaps({
+export const farhaven = shapedIsland(59, 0.22, {
   id: 'farhaven',
   name: 'Farhaven',
   ground: [

@@ -1,4 +1,4 @@
-import { islandFromMaps } from '../islandMap';
+import { shapedIsland } from '../islandMap';
 
 /**
  * Iron Ridge. One unit east of home.
@@ -8,7 +8,7 @@ import { islandFromMaps } from '../islandMap';
  * metal. There is a single tile of Fertile Soil: a mining camp can feed itself,
  * a mining town has to be supplied by ship.
  */
-export const ironRidge = islandFromMaps({
+export const ironRidge = shapedIsland(11, 0.2, {
   id: 'ironRidge',
   name: 'Iron Ridge',
   ground: [

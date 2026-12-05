@@ -1,4 +1,4 @@
-import { islandFromMaps } from '../islandMap';
+import { shapedIsland } from '../islandMap';
 
 /**
  * Home. Where every game starts, and the island you never leave.
@@ -17,7 +17,7 @@ import { islandFromMaps } from '../islandMap';
  */
 export const HOME_GREW_BY = 1;
 
-export const homestead = islandFromMaps({
+export const homestead = shapedIsland(3, 0.1, {
   id: 'homestead',
   name: 'Homestead',
   ground: [

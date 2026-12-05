@@ -1,4 +1,4 @@
-import { islandFromMaps } from '../islandMap';
+import { shapedIsland } from '../islandMap';
 
 /**
  * Mist Meadow. Two units north of home.
@@ -8,7 +8,7 @@ import { islandFromMaps } from '../islandMap';
  * Keelstone is behind Stormwall, which costs Rigging and Sailcloth, so rigging it
  * needs metal from Iron Ridge as well as its own cloth.
  */
-export const mistMeadow = islandFromMaps({
+export const mistMeadow = shapedIsland(23, 0.14, {
   id: 'mistMeadow',
   name: 'Mist Meadow',
   ground: [
