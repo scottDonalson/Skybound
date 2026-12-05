@@ -328,6 +328,7 @@ export function validateWorld(world: WorldDef): string[] {
   }
   checkGoods('scout supplies', world.rules.scoutSupplies);
 
+  const money = world.defs.goods.find(g => g.money)?.id;
   // The first ship, and a Skydock to build it at, must be affordable from home alone.
   const homeMakes = makeableWith(world.defs, world.home.buildable, new Set(world.home.tiles.map(t => t.node)));
   const dock = Object.values(world.defs.buildings).find(b => b.kind === 'dock');
@@ -338,7 +339,8 @@ export function validateWorld(world: WorldDef): string[] {
     ['a Skydock', dock?.baseCost ?? {}],
   ] as const) {
     for (const good in bag) {
-      if (!homeMakes.has(good)) issues.push(`world: ${what} costs ${good}, which home cannot make`);
+      // Coin is paid by people wherever they live.
+      if (!homeMakes.has(good) && good !== money) issues.push(`world: ${what} costs ${good}, which home cannot make`);
     }
   }
   if ((dock?.workforceTier ?? 0) !== 0) issues.push('world: the Skydock must be staffed by the first tier');
@@ -352,7 +354,8 @@ export function validateWorld(world: WorldDef): string[] {
     ['the nearest landing kit', nearest?.landingKit ?? {}],
   ] as const) {
     for (const good in bag) {
-      if ((bag[good] ?? 0) > (world.home.baseCaps[good] ?? 0) * 0.9) {
+      // Coin needs no storage.
+      if (good !== money && (bag[good] ?? 0) > (world.home.baseCaps[good] ?? 0) * 0.9) {
         issues.push(`world: ${what} costs ${bag[good]} ${good}, too close to what home can store (${world.home.baseCaps[good] ?? 0})`);
       }
     }

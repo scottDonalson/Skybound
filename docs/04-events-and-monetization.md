@@ -79,6 +79,10 @@ The original design document made five promises: no pay-to-win, no premium curre
 
 **Recommendation: B.** It monetizes the moment the author already pays for (wanting to win an event that is nearly over) without selling randomised power. Moving from B to C later is possible. Moving from C back to B is not, because players will have paid for what is being removed.
 
+**The owner's position (2026-12-05):** open to whichever model the genre has shown to work best, and sees coin as a reason for players to spend. That removes the objection to option C on principle; what is left is the practical difference between B and C, which is paid random items. Those earn the most in this genre and carry the most risk: several countries restrict or require disclosure for them, and both stores require published odds. The decision is still to be made before M7, and B then C remains the order that cannot go wrong, because B can become C but not the reverse.
+
+**Coin and money.** Coin (`01-game-design.md` section 7) is the currency everything in the game is priced in, earned from people's tax. It can be sold under either B or C. The usual way in this genre is not to sell the earned currency directly but to sell the premium one (Aether here) and let it be turned into coin at a rate that grows with the player's own income, so that a purchase is always worth the same amount of play time however far along they are. Coin already suits this: it is one purse, needs no storage, and upkeep can never drain it, so nothing bought can be lost by being away.
+
 ### What is sold under option B
 
 | Product | What it does | Notes |

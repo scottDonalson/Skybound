@@ -732,7 +732,8 @@ export function applyWorldAction(def: WorldDef, world: World, action: WorldActio
       if (ship.task.kind !== 'idle') return fail('ship-busy');
       const from = world.islands[action.from];
       if (!from || !world.islands[action.to] || action.from === action.to) return fail('bad-route');
-      const known = (good: string) => def.defs.goods.some(g => g.id === good);
+      // Coin is not cargo: it is one purse wherever you are.
+      const known = (good: string) => def.defs.goods.some(g => g.id === good && !g.money);
       if (!known(action.good) || (action.returnGood !== undefined && !known(action.returnGood))) return fail('bad-route');
 
       const loaded = load(from, action.good, shipCapacity(def, world));

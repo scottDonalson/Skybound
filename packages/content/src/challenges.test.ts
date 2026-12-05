@@ -61,7 +61,7 @@ describe('opening challenges', () => {
     // Up to the first landing, a reward in metal would undo the reason to leave.
     const landing = list.findIndex(c => c.goal.kind === 'islands');
     for (const c of list.slice(0, landing + 1)) {
-      for (const good of Object.keys(c.reward)) expect(['driftwood', 'water', 'berries'], c.id).toContain(good);
+      for (const good of Object.keys(c.reward)) expect(['coin', 'driftwood', 'water', 'berries'], c.id).toContain(good);
     }
   });
 

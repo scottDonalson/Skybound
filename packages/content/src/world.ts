@@ -68,7 +68,7 @@ export const world: WorldDef = {
     unriggedFactor: 2,
     // Basic goods only, so a first ship can be afforded from home alone, by
     // going without everything else for a while.
-    shipCost: { driftwood: 350, water: 150, berries: 100 },
+    shipCost: { driftwood: 350, water: 150, berries: 100, coin: 595 },
     shipPriceGrowth: 1.6,
     // The first ship is driftwood and stores. A second needs metal, so it waits
     // for Iron Ridge. After that they need Sailcloth, and then Rigging.
@@ -165,21 +165,21 @@ export const world: WorldDef = {
   // The opening, one small thing at a time. Each pays roughly what the next
   // one costs, so following them keeps a new player moving. Never metal.
   challenges: [
-    { id: 'first-roost', goal: { kind: 'build', building: 'dwelling', count: 1 }, reward: { driftwood: 40 } },
-    { id: 'first-condenser', goal: { kind: 'build', building: 'condenser', count: 1 }, reward: { driftwood: 50, water: 20 } },
-    { id: 'drifters-8', goal: { kind: 'people', tier: 0, count: 8 }, reward: { driftwood: 60, water: 30 } },
-    { id: 'first-garden', goal: { kind: 'build', building: 'skyGarden', count: 1 }, reward: { berries: 40 } },
-    { id: 'roosts-3', goal: { kind: 'build', building: 'dwelling', count: 3 }, reward: { driftwood: 80 } },
-    { id: 'level-2', goal: { kind: 'level', level: 2 }, reward: { driftwood: 100, water: 40 } },
-    { id: 'drifters-25', goal: { kind: 'people', tier: 0, count: 25 }, reward: { water: 80, berries: 50 } },
-    { id: 'first-hold', goal: { kind: 'build', building: 'warehouse', count: 1 }, reward: { driftwood: 150 } },
-    { id: 'first-windbreak', goal: { kind: 'build', building: 'windbreak', count: 1 }, reward: { driftwood: 120, water: 60 } },
-    { id: 'drifters-50', goal: { kind: 'people', tier: 0, count: 50 }, reward: { driftwood: 200, berries: 80 } },
-    { id: 'first-dock', goal: { kind: 'build', building: 'dock', count: 1 }, reward: { driftwood: 200, water: 80 } },
-    { id: 'first-ship', goal: { kind: 'ships', count: 1 }, reward: { water: 100, berries: 80 } },
-    { id: 'second-island', goal: { kind: 'islands', count: 2 }, reward: { driftwood: 300, water: 100, berries: 100 } },
-    { id: 'home-keel', goal: { kind: 'keel' }, reward: { driftwood: 300, berries: 150 } },
-    { id: 'riggers-4', goal: { kind: 'people', tier: 1, count: 4 }, reward: { cloth: 40 } },
+    { id: 'first-roost', goal: { kind: 'build', building: 'dwelling', count: 1 }, reward: { driftwood: 40, coin: 20 } },
+    { id: 'first-condenser', goal: { kind: 'build', building: 'condenser', count: 1 }, reward: { driftwood: 50, water: 20, coin: 20 } },
+    { id: 'drifters-8', goal: { kind: 'people', tier: 0, count: 8 }, reward: { driftwood: 60, water: 30, coin: 30 } },
+    { id: 'first-garden', goal: { kind: 'build', building: 'skyGarden', count: 1 }, reward: { berries: 40, coin: 30 } },
+    { id: 'roosts-3', goal: { kind: 'build', building: 'dwelling', count: 3 }, reward: { driftwood: 80, coin: 40 } },
+    { id: 'level-2', goal: { kind: 'level', level: 2 }, reward: { driftwood: 100, water: 40, coin: 50 } },
+    { id: 'drifters-25', goal: { kind: 'people', tier: 0, count: 25 }, reward: { water: 80, berries: 50, coin: 60 } },
+    { id: 'first-hold', goal: { kind: 'build', building: 'warehouse', count: 1 }, reward: { driftwood: 150, coin: 60 } },
+    { id: 'first-windbreak', goal: { kind: 'build', building: 'windbreak', count: 1 }, reward: { driftwood: 120, water: 60, coin: 80 } },
+    { id: 'drifters-50', goal: { kind: 'people', tier: 0, count: 50 }, reward: { driftwood: 200, berries: 80, coin: 100 } },
+    { id: 'first-dock', goal: { kind: 'build', building: 'dock', count: 1 }, reward: { driftwood: 200, water: 80, coin: 120 } },
+    { id: 'first-ship', goal: { kind: 'ships', count: 1 }, reward: { water: 100, berries: 80, coin: 150 } },
+    { id: 'second-island', goal: { kind: 'islands', count: 2 }, reward: { driftwood: 300, water: 100, berries: 100, coin: 200 } },
+    { id: 'home-keel', goal: { kind: 'keel' }, reward: { driftwood: 300, berries: 150, coin: 200 } },
+    { id: 'riggers-4', goal: { kind: 'people', tier: 1, count: 4 }, reward: { cloth: 40, coin: 250 } },
   ],
   milestones: [
     { id: 'drifters-10', tier: 0, count: 10, reward: { goods: { driftwood: 150, water: 60 } } },

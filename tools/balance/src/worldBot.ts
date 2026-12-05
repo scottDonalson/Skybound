@@ -18,6 +18,8 @@ import {
   berthHolds,
   berthOffsets,
   buildingPrice,
+  moneyOf,
+  withPurse,
   canAfford,
   createWorld,
   ctxOf,
@@ -282,6 +284,7 @@ export function runWorldBot(
     // --- Routes --------------------------------------------------------------
     // Every island is short of whatever it cannot make. A route carries one such
     // good out from home and, on the way back, one that home is short of.
+    const money = moneyOf(def.defs);
     const made = (id: string) => makeable(ctxOf(def, id, world.islands[id])!, world.islands[id]!);
     const fittings = def.defs.rules.upgradeFittings.flatMap(bag => Object.keys(bag));
     const needsOf = (id: string): string[] => {
@@ -293,7 +296,8 @@ export function runWorldBot(
       for (const f of island.frontier) list.push(...Object.keys(f.cost));
       if (island.keel.required) list.push(...Object.keys(island.keel.required));
       list.push(...fittings, ...Object.keys(want[id] ?? {}), ...Object.keys(holding[id] ?? {}));
-      return [...new Set(list)];
+      // Coin is not cargo.
+      return [...new Set(list)].filter(good => good !== money);
     };
     const stockShare = (id: string, good: string) =>
       (world.islands[id]!.goods[good] ?? 0) / Math.max(1, view.islands[id]!.caps[good] ?? 1);
@@ -411,7 +415,8 @@ export function runWorldBot(
         const run = world.islands[id];
         const ctx = run ? ctxOf(def, id, run) : undefined;
         if (!run || !ctx) break;
-        const action = decideHolding(ctx, run, ISLAND_POLICY, hold[id] ?? {}, want[id] ?? {});
+        // With the world's purse in hand, as a player has.
+        const action = decideHolding(ctx, withPurse(def, world, id, run), ISLAND_POLICY, hold[id] ?? {}, want[id] ?? {});
         if (!action || !act({ type: 'island', islandId: id, action })) break;
       }
     }
