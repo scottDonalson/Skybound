@@ -101,6 +101,35 @@ export interface TierDef {
   minLand?: number;
 }
 
+/**
+ * Inside a workplace there are three jobs in a row: bringing materials in,
+ * working them, and sending the goods out. Each has a pace, and the slowest
+ * sets how much the workplace makes.
+ *
+ * A job's pace is its share of the crew, times what its station has learned,
+ * and for bringing in, less whatever haul distance costs. So a workplace whose
+ * inputs come a long way does better with more of its crew carrying.
+ */
+export interface StationRules {
+  /** Crew points on each job until the player moves them. Three times this is shared out. */
+  evenPoints: number;
+  /** Seconds of work a station needs to reach each level after its first. */
+  levelSeconds: number[];
+  /** Pace a station gains per level. */
+  levelBonus: number;
+  /**
+   * Seconds of work, with the app open, before something breaks at one station;
+   * the seconds its own people then take to mend it; and the share of that
+   * station's pace lost until they have. Nothing breaks while the player is away.
+   */
+  wearSeconds: number;
+  mendSeconds: number;
+  wearLoss: number;
+  /** Seconds of work between finds, and how many minutes of the workplace's own output a find is worth. */
+  findSeconds: number;
+  findMinutes: number;
+}
+
 export interface RulesDef {
   maxLevel: number;
   /** Index 0 is level 1. */
@@ -153,6 +182,8 @@ export interface RulesDef {
    * counts. Left out, distance costs nothing.
    */
   haul?: { freeTiles: number; lossPerTile: number; maxLoss: number };
+  /** The three jobs inside every workplace. Left out, a workplace is one undivided thing. */
+  stations?: StationRules;
   /** Level from which a building's advanced recipe applies. */
   advancedLevel: number;
   /** Share of value kept when trading, by the level of the best Trading Post. */
@@ -246,6 +277,14 @@ export interface Building {
   tier?: number;
   /** Turned a quarter: its footprint runs along y where it would run along x. */
   turned?: true;
+  /** Workplaces only: crew points on bringing in, working and sending out. Even when omitted. */
+  crew?: readonly number[];
+  /** Seconds each of the three stations has been worked. */
+  worked?: readonly number[];
+  /** Seconds of open-app work since something last broke here. Past the rules' wearSeconds, something has. */
+  wear?: number;
+  /** Seconds of work toward the next find. At the rules' findSeconds, one is waiting. */
+  found?: number;
 }
 
 export interface Clearing {
@@ -310,6 +349,12 @@ export type Action =
   | { type: 'merge'; sourceId: number; targetId: number }
   /** Switch a producing building off or on. The way out when one chain starves another. */
   | { type: 'setPaused'; id: number; paused: boolean }
+  /** Share a workplace's crew between its three jobs: points for bringing in, working, sending out. */
+  | { type: 'setCrew'; id: number; crew: number[] }
+  /** Mend what has broken at a workplace now, rather than wait for its people to. */
+  | { type: 'mend'; id: number }
+  /** Take what a workplace has turned up. */
+  | { type: 'collectFind'; id: number }
   /**
    * Take a building down for good. Part of its base cost comes back, as far as
    * there is room to store it; the rest is lost.
@@ -360,6 +405,9 @@ export type ActionError =
   | 'no-free-crew'
   | 'crew-idle'
   | 'keel-unreachable'
-  | 'nothing-to-deliver';
+  | 'nothing-to-deliver'
+  | 'bad-crew'
+  | 'not-broken'
+  | 'nothing-found';
 
 export type ActionResult = { ok: true; run: Run } | { ok: false; error: ActionError };

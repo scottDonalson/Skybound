@@ -89,6 +89,7 @@ export const GameScreen: React.FC = () => {
   const [worldOpen, setWorldOpen] = useState(false);
   const [peopleOpen, setPeopleOpen] = useState(false);
   const topDown = useGame(s => s.topDown) ?? false;
+  const facing = useGame(s => s.facing) ?? 0;
   const hapticsOn = useGame(s => s.haptics) ?? true;
   const soundOn = useGame(s => s.sound) ?? true;
   const toastTimer = useRef<ReturnType<typeof setTimeout> | null>(null);
@@ -362,6 +363,7 @@ export const GameScreen: React.FC = () => {
           view={view}
           selectedTile={selected}
           topDown={topDown}
+          turns={facing}
           onPickUp={onPickUp}
           onTapTile={onTapTile}
           onDrop={onDrop}
@@ -382,14 +384,24 @@ export const GameScreen: React.FC = () => {
             <Text style={styles.crateText}>🎈 Crate</Text>
           </TouchableOpacity>
         ) : null}
-        <TouchableOpacity
-          style={styles.tilt}
-          accessibilityRole="button"
-          accessibilityLabel={topDown ? 'Switch to the angled view' : 'Switch to the top-down view'}
-          onPress={() => useGame.getState().setTopDown(!topDown)}
-        >
-          <Text style={styles.tiltText}>{topDown ? '◆ Angled view' : '◼ Top-down view'}</Text>
-        </TouchableOpacity>
+        <View style={styles.turns}>
+          <TouchableOpacity
+            style={styles.turn}
+            accessibilityRole="button"
+            accessibilityLabel="Turn the island to the left"
+            onPress={() => useGame.getState().turnMap(-1)}
+          >
+            <Text style={styles.turnText}>↺</Text>
+          </TouchableOpacity>
+          <TouchableOpacity
+            style={styles.turn}
+            accessibilityRole="button"
+            accessibilityLabel="Turn the island to the right"
+            onPress={() => useGame.getState().turnMap(1)}
+          >
+            <Text style={styles.turnText}>↻</Text>
+          </TouchableOpacity>
+        </View>
         {toast ? (
           <View style={styles.toast} pointerEvents="none">
             <Text style={styles.toastText}>{toast}</Text>
@@ -659,16 +671,16 @@ const styles = StyleSheet.create({
     elevation: 4,
   },
   crateText: { color: '#1F2430', fontWeight: '800', fontSize: 15 },
-  tilt: {
-    position: 'absolute',
-    top: 10,
-    left: 10,
+  turns: { position: 'absolute', top: 10, left: 10, flexDirection: 'row', gap: 8 },
+  turn: {
     backgroundColor: 'rgba(20, 30, 45, 0.85)',
-    paddingHorizontal: 12,
-    paddingVertical: 8,
-    borderRadius: 16,
+    width: 44,
+    height: 44,
+    borderRadius: 22,
+    alignItems: 'center',
+    justifyContent: 'center',
   },
-  tiltText: { color: '#FFFFFF', fontWeight: '700', fontSize: 13 },
+  turnText: { color: '#FFFFFF', fontWeight: '700', fontSize: 22 },
   scrim: { flex: 1, backgroundColor: 'rgba(0,0,0,0.55)', alignItems: 'center', justifyContent: 'center', padding: 24 },
   card: { backgroundColor: '#1D2D40', borderRadius: 14, padding: 18, width: '100%', maxWidth: 380, flexGrow: 0 },
   cardScroll: { paddingBottom: 18 },

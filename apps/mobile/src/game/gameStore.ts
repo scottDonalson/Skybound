@@ -112,6 +112,8 @@ interface Saved {
   haptics: boolean;
   /** Whether the map is looked at straight down. Remembered between sessions. */
   topDown: boolean;
+  /** Quarter turns clockwise the map is being looked at from. */
+  facing: number;
   /** The Sprint in progress or just finished, if any, and how many have been played. */
   sprint: SprintSave | null;
   sprintsPlayed: number;
@@ -172,6 +174,7 @@ interface GameState extends Saved {
   /** Put a tip away for good. */
   seeTip: (key: string) => void;
   setTopDown: (on: boolean) => void;
+  turnMap: (by: number) => void;
   /** Which is on screen: the world or the Sprint. Not saved. */
   screen: 'world' | 'sprint';
   setScreen: (screen: 'world' | 'sprint') => void;
@@ -291,6 +294,7 @@ const fresh: Saved = {
   sound: true,
   tipsSeen: [],
   topDown: false,
+  facing: 0,
   sprint: null,
   sprintsPlayed: 0,
   sprintReadyAt: 0,
@@ -405,6 +409,7 @@ export const useGame = create<GameState>()(
       setSound: on => set({ sound: on }),
       seeTip: key => set(state => ({ tipsSeen: (state.tipsSeen ?? []).includes(key) ? state.tipsSeen : [...(state.tipsSeen ?? []), key] })),
       setTopDown: on => set({ topDown: on }),
+      turnMap: by => set(state => ({ facing: ((((state.facing ?? 0) + by) % 4) + 4) % 4 })),
 
       screen: 'world',
       setScreen: screen => set({ screen: screen === 'sprint' && !get().sprint ? 'world' : screen }),
@@ -524,6 +529,7 @@ export const useGame = create<GameState>()(
         sound: state.sound,
         tipsSeen: state.tipsSeen,
         topDown: state.topDown,
+        facing: state.facing,
         sprint: state.sprint,
         sprintsPlayed: state.sprintsPlayed,
         sprintReadyAt: state.sprintReadyAt,

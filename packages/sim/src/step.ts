@@ -8,6 +8,8 @@
  */
 
 import {
+  crewOf,
+  haulLosses,
   housingCapacity,
   outputBonuses,
   outputMultiplier,
@@ -29,12 +31,27 @@ export interface Tally {
   stalled: Record<number, StallReason>;
   /** Building id to what it made this second. */
   output: Record<number, number>;
+  /** Building id to how each of its three jobs went this second. Workplaces that are switched on only. */
+  work: Record<number, Work>;
   /** Per citizen tier. */
   staffing: number[];
   /** Per tier: how fully the workplaces that are not vital are staffed. See vitalGoods. */
   restStaffing: number[];
   workforceSupply: number[];
   workforceDemand: number[];
+}
+
+/**
+ * A workplace's three jobs, each as a share of what it could do, 0 to 1. Its
+ * output is the three multiplied together (and by its layout bonus).
+ */
+export interface Work {
+  /** Bringing in: how much of the inputs it asked for were there to take. 1 when it needs none. */
+  intake: number;
+  /** Working: how many of the workers it needs it has. */
+  staffed: number;
+  /** Sending out: how much of what it could make there is room to store. */
+  room: number;
 }
 
 interface Producer {
@@ -47,6 +64,16 @@ interface Producer {
   vital: boolean;
   /** 1 + layout bonus. Applies to output only. */
   bonus: number;
+  /** The same in its two parts: what neighbours add, and what haul distance takes. */
+  adj: number;
+  loss: number;
+  /** Crew points on the three jobs, and which station is the one that breaks. */
+  crew: readonly number[];
+  weak: number;
+  /** Where its stations stood when this stretch of time began. */
+  worked: readonly number[];
+  wear: number;
+  found: number;
   inputs: { good: string; perSecond: number }[];
 }
 
@@ -89,6 +116,8 @@ interface Frame {
 function buildFrame(ctx: Ctx, run: Run): Frame {
   const { rules } = ctx.defs;
   const bonuses = outputBonuses(ctx, run);
+  const hauls = haulLosses(ctx, run);
+  const st = rules.stations;
   const producers: Producer[] = [];
   const vital = vitalGoods(ctx.defs);
   const vitalDemand = new Array<number>(rules.tiers.length).fill(0);
@@ -114,6 +143,13 @@ function buildFrame(ctx: Ctx, run: Run): Frame {
         out: def.produces.good,
         outPerSecond: (def.produces.perMinute / 60) * mult * (advanced?.outputFactor ?? 1),
         bonus: 1 + (bonuses[b.id] ?? 0),
+        adj: (bonuses[b.id] ?? 0) + (hauls[b.id]?.loss ?? 0),
+        loss: hauls[b.id]?.loss ?? 0,
+        crew: st ? crewOf(st, b) : [1, 1, 1],
+        weak: (b.id + b.level) % 3,
+        worked: b.worked ?? [0, 0, 0],
+        wear: b.wear ?? 0,
+        found: b.found ?? 0,
         inputs: (def.consumes ?? []).map(c => ({
           good: c.good,
           perSecond: (c.perMinute / 60) * mult * (advanced?.inputFactor ?? 1),
@@ -141,6 +177,9 @@ interface Working {
   time: number;
   crateTimer: number;
   crateReady: boolean;
+  /** One per producer in the frame, in the same order; null where the rules have no stations. */
+  stations: { worked: number[]; wear: number; found: number }[] | null;
+  stationsChanged: boolean;
 }
 
 function stepSecond(ctx: Ctx, frame: Frame, w: Working, foreground: boolean, tally: Tally | null): void {
@@ -171,23 +210,54 @@ function stepSecond(ctx: Ctx, frame: Frame, w: Working, foreground: boolean, tal
   }
 
   // Production.
-  for (const p of frame.producers) {
+  const st = rules.stations;
+  for (let k = 0; k < frame.producers.length; k++) {
+    const p = frame.producers[k]!;
     const staffed = (p.vital ? vitalStaffing[p.tier] : restStaffing[p.tier]) ?? 0;
-    const full = p.outPerSecond * staffed * p.bonus;
-    if (full <= 0) {
-      if (tally) tally.stalled[p.id] = 'no-workers';
-      continue;
+    const sw = st && w.stations ? w.stations[k]! : null;
+    let layout = p.bonus;
+    if (st && sw) {
+      // Something broken is mended by the people there, whether or not anyone is watching.
+      if (sw.wear >= st.wearSeconds) {
+        sw.wear = sw.wear + 1 >= st.wearSeconds + st.mendSeconds ? 0 : sw.wear + 1;
+        w.stationsChanged = true;
+      }
+      // The slowest of the three jobs sets the pace (see StationRules).
+      let pipe = Infinity;
+      for (let j = 0; j < 3; j++) {
+        let level = 0;
+        for (const needed of st.levelSeconds) if ((sw.worked[j] ?? 0) >= needed) level++;
+        let pace = ((p.crew[j] ?? 0) / st.evenPoints) * (1 + st.levelBonus * level);
+        if (j === 0) pace *= 1 - p.loss;
+        if (j === p.weak && sw.wear >= st.wearSeconds) pace *= 1 - st.wearLoss;
+        if (pace < pipe) pipe = pace;
+      }
+      layout = (1 + p.adj) * pipe;
     }
+    const full = p.outPerSecond * staffed * layout;
     const space = (frame.caps[p.out] ?? 0) - (goods[p.out] ?? 0);
-    if (space <= 0) {
-      if (tally) tally.stalled[p.id] = 'storage-full';
+    if (full <= 0) {
+      if (tally) {
+        tally.stalled[p.id] = 'no-workers';
+        // With nobody working nothing is asked for; say what is waiting for them.
+        tally.work[p.id] = { intake: p.inputs.every(i => (goods[i.good] ?? 0) > 0) ? 1 : 0, staffed: 0, room: space > 0 ? 1 : 0 };
+      }
       continue;
     }
-    let ratio = Math.min(1, space / full);
+    if (space <= 0) {
+      if (tally) {
+        tally.stalled[p.id] = 'storage-full';
+        tally.work[p.id] = { intake: 1, staffed, room: 0 };
+      }
+      continue;
+    }
+    const room = Math.min(1, space / full);
+    let ratio = room;
     for (const input of p.inputs) {
       const needed = input.perSecond * staffed * ratio;
       if (needed > 0) ratio = Math.min(ratio, (ratio * (goods[input.good] ?? 0)) / needed);
     }
+    if (tally) tally.work[p.id] = { intake: Math.max(0, ratio / room), staffed, room };
     if (ratio <= 0) {
       if (tally) tally.stalled[p.id] = 'no-input';
       continue;
@@ -199,6 +269,18 @@ function stepSecond(ctx: Ctx, frame: Frame, w: Working, foreground: boolean, tal
     }
     const made = full * ratio;
     goods[p.out] = (goods[p.out] ?? 0) + made;
+    if (st && sw) {
+      // A second of work: each station learns as fast as it is crewed, wear builds only while
+      // the player is here to see to it, and the next find comes a second nearer.
+      const top = st.levelSeconds[st.levelSeconds.length - 1] ?? 0;
+      for (let j = 0; j < 3; j++) {
+        const before = sw.worked[j] ?? 0;
+        if (before < top) sw.worked[j] = Math.min(top, before + (p.crew[j] ?? 0) / st.evenPoints);
+      }
+      if (foreground && sw.wear < st.wearSeconds) sw.wear++;
+      if (sw.found < st.findSeconds) sw.found++;
+      w.stationsChanged = true;
+    }
     if (tally) {
       tally.produced[p.out] = (tally.produced[p.out] ?? 0) + made;
       tally.output[p.id] = made;
@@ -282,7 +364,7 @@ function stepSecond(ctx: Ctx, frame: Frame, w: Working, foreground: boolean, tal
 }
 
 function emptyTally(): Tally {
-  return { produced: {}, consumed: {}, stalled: {}, output: {}, staffing: [], restStaffing: [], workforceSupply: [], workforceDemand: [] };
+  return { produced: {}, consumed: {}, stalled: {}, output: {}, work: {}, staffing: [], restStaffing: [], workforceSupply: [], workforceDemand: [] };
 }
 
 function workingCopy(run: Run): Working {
@@ -297,7 +379,32 @@ function workingCopy(run: Run): Working {
     time: run.time,
     crateTimer: run.crate.timer,
     crateReady: run.crate.ready,
+    stations: null,
+    stationsChanged: false,
   };
+}
+
+function openStations(ctx: Ctx, frame: Frame, w: Working): void {
+  if (!ctx.defs.rules.stations) return;
+  w.stations = frame.producers.map(p => ({ worked: p.worked.slice(), wear: p.wear, found: p.found }));
+}
+
+/** The buildings with what their stations have been through written back. */
+function closeStations(run: Run, frame: Frame, w: Working): Run['buildings'] {
+  if (!w.stations || !w.stationsChanged) return run.buildings;
+  const at = new Map(frame.producers.map((p, k) => [p.id, k]));
+  return run.buildings.map(b => {
+    const k = at.get(b.id);
+    const sw = k === undefined ? undefined : w.stations![k];
+    if (!sw) return b;
+    const { worked: _w, wear: _r, found: _f, ...rest } = b;
+    return {
+      ...rest,
+      ...(sw.worked.some(s => s > 0) ? { worked: sw.worked } : {}),
+      ...(sw.wear > 0 ? { wear: sw.wear } : {}),
+      ...(sw.found > 0 ? { found: sw.found } : {}),
+    };
+  });
 }
 
 /** A compact fingerprint of everything a second can change. */
@@ -334,6 +441,7 @@ export function advance(ctx: Ctx, run: Run, seconds: number, options: AdvanceOpt
 
   const frame = buildFrame(ctx, run);
   const w = workingCopy(run);
+  openStations(ctx, frame, w);
   const foreground = options.foreground === true;
   const goodIds = ctx.defs.goods.map(g => g.id);
 
@@ -350,6 +458,7 @@ export function advance(ctx: Ctx, run: Run, seconds: number, options: AdvanceOpt
     time: run.time + whole,
     foregroundTime: run.foregroundTime + (foreground ? whole : 0),
     goods: w.goods,
+    buildings: closeStations(run, frame, w),
     citizens: w.citizens,
     satisfaction: w.satisfaction,
     crews: w.crews,
@@ -366,7 +475,9 @@ export function advance(ctx: Ctx, run: Run, seconds: number, options: AdvanceOpt
 export function previewSecond(ctx: Ctx, run: Run): Tally {
   const frame = buildFrame(ctx, run);
   const tally = emptyTally();
-  stepSecond(ctx, frame, workingCopy(run), true, tally);
+  const w = workingCopy(run);
+  openStations(ctx, frame, w);
+  stepSecond(ctx, frame, w, true, tally);
   for (const b of run.buildings) if (b.paused) tally.stalled[b.id] = 'paused';
   return tally;
 }

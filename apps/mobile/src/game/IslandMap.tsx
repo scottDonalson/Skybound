@@ -6,8 +6,9 @@
  * - A touch that does not travel is a tap, reported with the tile it landed on.
  * - Touch picks what is drawn: buildings are tested front to back against their
  *   outline, so one can be grabbed by its roof when its base is hidden.
- * - The camera can look from an angle or straight down. Straight down, nothing
- *   hides anything else, which makes crowded ground easier to work.
+ * - The island can be turned a quarter at a time to see behind what stands on
+ *   it. The camera can also look straight down (a setting), where nothing
+ *   hides anything else.
  *
  * Pan, zoom and the dragged building run on the UI thread through shared
  * values. React re-renders only when the island itself changes.
@@ -818,12 +819,16 @@ function Box({ box, colours, opacity = 1 }: { box: BoxPaths; colours: BoxColours
 // Map
 // ---------------------------------------------------------------------------
 
-export interface IslandMapProps {
+interface BoardProps {
   defs: GameDefs;
   island: IslandDef;
   run: Run;
   view: View;
   selectedTile: number | null;
+  /** The Keelstone's tile. */
+  keelTile: number;
+  /** Which way round the island has been handed over, 0 to 3. Only used to notice a turn. */
+  facing: number;
   /** Look straight down instead of from an angle. */
   topDown?: boolean;
   onTapTile: (tile: number) => void;
@@ -833,12 +838,14 @@ export interface IslandMapProps {
   onPickUp?: () => void;
 }
 
-export const IslandMap: React.FC<IslandMapProps> = ({
+const Board: React.FC<BoardProps> = ({
   defs,
   island,
   run,
   view,
   selectedTile,
+  keelTile,
+  facing,
   topDown = false,
   onPickUp,
   onTapTile,
@@ -846,7 +853,7 @@ export const IslandMap: React.FC<IslandMapProps> = ({
 }) => {
   const grid = run.gridSize;
   const maxLevel = defs.rules.maxLevel;
-  const keel = keelIndex(island);
+  const keel = keelTile;
   const [dragging, setDragging] = useState<Building | null>(null);
   const [art, setArt] = useState<ArtSet>(NO_ART);
 
@@ -931,8 +938,24 @@ export const IslandMap: React.FC<IslandMapProps> = ({
   }, [run]);
   // Fit the whole island in the view, both ways: looking straight down it is twice as tall as from an angle.
   // Tilting fits it again, so neither view starts with a corner off the screen.
+  const faced = useRef(facing);
   useEffect(() => {
     if (size.width === 0) return;
+    if (faced.current !== facing) {
+      // The island was turned. Keep the zoom, and keep whatever was in the middle of the screen in the middle.
+      const by = (facing - faced.current + 4) % 4;
+      faced.current = facing;
+      const s = scale.value;
+      const wx = (size.width / 2 - tx.value) / s;
+      const wy = (size.height / 2 - ty.value) / s;
+      const p = spun(grid, by, (wx / HALF_W + wy / halfH) / 2, (wy / halfH - wx / HALF_W) / 2);
+      const x = size.width / 2 - (p.x - p.y) * HALF_W * s;
+      const y = size.height / 2 - (p.x + p.y) * halfH * s;
+      tx.value = x;
+      ty.value = y;
+      setViewport({ tx: x, ty: y, scale: s });
+      return;
+    }
     const [minX = 0, minY = 0, maxX = 0, maxY = 0] = land.split(',').map(Number);
     const across = maxX - minX + 1 + (maxY - minY + 1);
     // Room above for what stands on the far tiles and below for the rock under the near ones.
@@ -946,7 +969,7 @@ export const IslandMap: React.FC<IslandMapProps> = ({
     tx.value = x;
     ty.value = y;
     setViewport({ tx: x, ty: y, scale: fit });
-  }, [size, land, island.id, halfH, rise, scale, tx, ty]);
+  }, [size, land, island.id, halfH, rise, scale, tx, ty, facing, grid]);
 
   // --- JS-side handlers, called from worklets -----------------------------
 
@@ -1277,6 +1300,8 @@ export const IslandMap: React.FC<IslandMapProps> = ({
         const { w, h } = sizeOf(defs, building.type, building.turned);
         const corner = centre(building.y * grid + building.x);
         const off = footOffset(w, h, geo.halfH);
+        const inside = view.stations[building.id];
+        const call = inside?.broken !== undefined && inside.broken >= 0 ? 'broken' : inside?.findReady ? 'find' : null;
         out.push(
           <Group key={`building-${building.id}`} transform={[{ translateX: corner.x + off.x }, { translateY: corner.y + off.y }]}>
             <BuildingSprite
@@ -1292,12 +1317,25 @@ export const IslandMap: React.FC<IslandMapProps> = ({
               image={buildingArt(art, building.type, building.level, building.tier)}
               mirrored={building.turned === true}
             />
+            {call && (
+              // Something inside wants a look: a red square for a breakdown, a yellow diamond for a find.
+              <Group transform={[{ translateX: 15 }, { translateY: sizedBox(geo, w, h, Math.min(Math.max(building.level, 1), 4)).roof - 30 * geo.rise - 6 }]}>
+                <Circle cx={0} cy={0} r={8.5} color="#1F2430" />
+                {call === 'broken' ? (
+                  <Rect x={-4.5} y={-4.5} width={9} height={9} color="#FF5C5C" />
+                ) : (
+                  <Group transform={[{ rotate: Math.PI / 4 }]}>
+                    <Rect x={-4} y={-4} width={8} height={8} color="#FFE066" />
+                  </Group>
+                )}
+              </Group>
+            )}
           </Group>
         );
       }
     }
     return out;
-  }, [run.tiles, run.buildings, run.crews, run.keelRiggedAt, view.frontier, view.hints, view.stalled, view.bonuses, view.keel.reachable, grid, keel, dragging, geo, centre, viewport, size, gapCount, defs, art]);
+  }, [run.tiles, run.buildings, run.crews, run.keelRiggedAt, view.frontier, view.hints, view.stalled, view.bonuses, view.stations, view.keel.reachable, grid, keel, dragging, geo, centre, viewport, size, gapCount, defs, art]);
 
   // A ring spreads from wherever something was just built, upgraded or cleared.
   const pulse = useSharedValue(1);
@@ -1307,9 +1345,10 @@ export const IslandMap: React.FC<IslandMapProps> = ({
     const levels = new Map(run.buildings.map(b => [b.id, b.level]));
     const blockers = run.tiles.map(t => t.blocker);
     const was = before.current;
-    before.current = { levels, blockers, island: run.islandId + ':' + grid };
+    const which = run.islandId + ':' + grid + ':' + facing;
+    before.current = { levels, blockers, island: which };
     // Nothing to compare with on first sight of an island, or once joining has moved every tile.
-    if (!was || was.island !== run.islandId + ':' + grid) return;
+    if (!was || was.island !== which) return;
     let tile: number | null = null;
     for (const b of run.buildings) {
       const old = was.levels.get(b.id);
@@ -1323,7 +1362,7 @@ export const IslandMap: React.FC<IslandMapProps> = ({
     setPulseTile(tile);
     pulse.value = 0;
     pulse.value = withTiming(1, { duration: 520 });
-  }, [run.buildings, run.tiles, run.islandId, grid, pulse]);
+  }, [run.buildings, run.tiles, run.islandId, grid, facing, pulse]);
   const pulseRadius = useDerivedValue(() => 8 + pulse.value * 34);
   const pulseOpacity = useDerivedValue(() => (pulse.value >= 1 ? 0 : 0.9 * (1 - pulse.value)));
   const pulseTransform = useMemo(() => {
@@ -1547,5 +1586,114 @@ export const IslandMap: React.FC<IslandMapProps> = ({
 const styles = StyleSheet.create({
   root: { flex: 1, backgroundColor: '#BFE6F5' },
 });
+
+// ---------------------------------------------------------------------------
+// Turning the map
+//
+// The board above always draws its grid the same way round. To look at the
+// island from another side, everything it is given is turned first, and what
+// it reports back (taps, drops) is turned back again. The game itself never
+// knows which way the player is looking.
+// ---------------------------------------------------------------------------
+
+/** Where a point on the grid goes when the map is turned `turns` quarter turns clockwise. */
+function spun(grid: number, turns: number, x: number, y: number): { x: number; y: number } {
+  const n = grid - 1;
+  switch (((turns % 4) + 4) % 4) {
+    case 1:
+      return { x: n - y, y: x };
+    case 2:
+      return { x: n - x, y: n - y };
+    case 3:
+      return { x: y, y: n - x };
+    default:
+      return { x, y };
+  }
+}
+
+function spunTile(grid: number, turns: number, tile: number): number {
+  const p = spun(grid, turns, tile % grid, Math.floor(tile / grid));
+  return p.y * grid + p.x;
+}
+
+export interface IslandMapProps extends Omit<BoardProps, 'keelTile' | 'facing'> {
+  /** Quarter turns clockwise from the way the island is stored. */
+  turns?: number;
+}
+
+export const IslandMap: React.FC<IslandMapProps> = ({ turns = 0, defs, island, run, view, selectedTile, onTapTile, onDrop, ...rest }) => {
+  const grid = run.gridSize;
+  const facing = ((Math.round(turns) % 4) + 4) % 4;
+  const back = (4 - facing) % 4;
+
+  // Each part is turned on its own, so a part that has not changed keeps the board from redrawing it.
+  const tiles = useMemo(() => {
+    if (facing === 0) return run.tiles;
+    const out = run.tiles.slice();
+    run.tiles.forEach((tile, i) => {
+      out[spunTile(grid, facing, i)] = tile;
+    });
+    return out;
+  }, [run.tiles, grid, facing]);
+  const buildings = useMemo(() => {
+    if (facing === 0) return run.buildings;
+    return run.buildings.map((b): Building => {
+      const { w, h } = sizeOf(defs, b.type, b.turned);
+      const a = spun(grid, facing, b.x, b.y);
+      const c = spun(grid, facing, b.x + w - 1, b.y + h - 1);
+      const { turned, ...rest } = b;
+      // Seen from the side, a long building runs the other way; its picture is mirrored to match.
+      const nowTurned = facing % 2 === 1 ? !turned : turned === true;
+      return { ...rest, x: Math.min(a.x, c.x), y: Math.min(a.y, c.y), ...(nowTurned ? { turned: true as const } : {}) };
+    });
+  }, [run.buildings, defs, grid, facing]);
+  const crews = useMemo(
+    () => (facing === 0 ? run.crews : run.crews.map(c => (c ? { ...c, tile: spunTile(grid, facing, c.tile) } : c))),
+    [run.crews, grid, facing]
+  );
+  const shownRun = useMemo(() => (facing === 0 ? run : { ...run, tiles, buildings, crews }), [run, tiles, buildings, crews, facing]);
+
+  const frontier = useMemo(
+    () => (facing === 0 ? view.frontier : view.frontier.map(f => ({ ...f, tile: spunTile(grid, facing, f.tile) }))),
+    [view.frontier, grid, facing]
+  );
+  const hints = useMemo(() => {
+    if (facing === 0) return view.hints;
+    const out: View['hints'] = {};
+    for (const key in view.hints) out[spunTile(grid, facing, Number(key))] = view.hints[key]!;
+    return out;
+  }, [view.hints, grid, facing]);
+  const shownView = useMemo(() => (facing === 0 ? view : { ...view, frontier, hints }), [view, frontier, hints, facing]);
+
+  const tapped = useCallback((tile: number) => onTapTile(spunTile(grid, back, tile)), [onTapTile, grid, back]);
+  const dropped = useCallback(
+    (id: number, x: number, y: number) => {
+      const building = run.buildings.find(b => b.id === id);
+      if (!building) return;
+      const size = sizeOf(defs, building.type, building.turned);
+      const w = facing % 2 === 1 ? size.h : size.w;
+      const h = facing % 2 === 1 ? size.w : size.h;
+      const a = spun(grid, back, x, y);
+      const c = spun(grid, back, x + w - 1, y + h - 1);
+      onDrop(id, Math.min(a.x, c.x), Math.min(a.y, c.y));
+    },
+    [onDrop, run.buildings, defs, grid, facing, back]
+  );
+
+  return (
+    <Board
+      {...rest}
+      defs={defs}
+      island={island}
+      run={shownRun}
+      view={shownView}
+      keelTile={spunTile(grid, facing, keelIndex(island))}
+      facing={facing}
+      selectedTile={selectedTile === null ? null : spunTile(grid, facing, selectedTile)}
+      onTapTile={tapped}
+      onDrop={dropped}
+    />
+  );
+};
 
 export default IslandMap;

@@ -23,6 +23,7 @@ export function SprintScreen({ save, template, now }: { save: SprintSave; templa
   const run = save.sprint.run;
   const [selected, setSelected] = useState<number | null>(null);
   const topDown = useGame(s => s.topDown) ?? false;
+  const facing = useGame(s => s.facing) ?? 0;
   const [note, setNote] = useState<string | null>(null);
   const shipTile = keelIndex(template.island);
   const left = Math.max(0, Math.floor((save.endsWall - Math.max(now, save.latestWall ?? 0)) / 1000));
@@ -96,12 +97,28 @@ export function SprintScreen({ save, template, now }: { save: SprintSave; templa
           view={view.island}
           selectedTile={selected}
           topDown={topDown}
+          turns={facing}
           onTapTile={tile => setSelected(previous => (previous === tile ? null : tile))}
           onDrop={onDrop}
         />
-        <TouchableOpacity style={styles.tilt} onPress={() => useGame.getState().setTopDown(!topDown)}>
-          <Text style={styles.tiltText}>{topDown ? '◆ Angled view' : '◼ Top-down view'}</Text>
-        </TouchableOpacity>
+        <View style={styles.turns}>
+          <TouchableOpacity
+            style={styles.turn}
+            accessibilityRole="button"
+            accessibilityLabel="Turn the island to the left"
+            onPress={() => useGame.getState().turnMap(-1)}
+          >
+            <Text style={styles.turnText}>↺</Text>
+          </TouchableOpacity>
+          <TouchableOpacity
+            style={styles.turn}
+            accessibilityRole="button"
+            accessibilityLabel="Turn the island to the right"
+            onPress={() => useGame.getState().turnMap(1)}
+          >
+            <Text style={styles.turnText}>↻</Text>
+          </TouchableOpacity>
+        </View>
         {view.island.crate.ready && !over ? (
           <TouchableOpacity style={styles.crate} onPress={() => act({ type: 'openCrate' })}>
             <Text style={styles.crateText}>🎈 Crate</Text>
@@ -198,8 +215,9 @@ const styles = StyleSheet.create({
   clock: { color: '#E6DDF5', fontSize: 13 },
   clockLate: { color: '#FF8A80', fontWeight: '700' },
   map: { flex: 1 },
-  tilt: { position: 'absolute', top: 10, left: 10, backgroundColor: 'rgba(20, 30, 45, 0.85)', paddingHorizontal: 12, paddingVertical: 8, borderRadius: 16 },
-  tiltText: { color: '#FFFFFF', fontWeight: '700', fontSize: 13 },
+  turns: { position: 'absolute', top: 10, left: 10, flexDirection: 'row', gap: 8 },
+  turn: { backgroundColor: 'rgba(20, 30, 45, 0.85)', width: 44, height: 44, borderRadius: 22, alignItems: 'center', justifyContent: 'center' },
+  turnText: { color: '#FFFFFF', fontWeight: '700', fontSize: 22 },
   crate: { position: 'absolute', top: 10, right: 10, backgroundColor: '#FFD166', paddingHorizontal: 14, paddingVertical: 10, borderRadius: 20 },
   crateText: { color: '#1F2430', fontWeight: '800', fontSize: 15 },
   toast: { position: 'absolute', bottom: 12, alignSelf: 'center', backgroundColor: 'rgba(20, 30, 45, 0.92)', paddingHorizontal: 14, paddingVertical: 8, borderRadius: 16, maxWidth: '92%' },

@@ -47,6 +47,18 @@ const defsSchema = z.object({
     haul: z
       .object({ freeTiles: z.number().int().min(1), lossPerTile: z.number().positive().max(1), maxLoss: z.number().positive().max(0.9) })
       .optional(),
+    stations: z
+      .object({
+        evenPoints: z.number().int().min(2),
+        levelSeconds: z.array(z.number().positive()).min(1),
+        levelBonus: z.number().nonnegative().max(0.5),
+        wearSeconds: z.number().positive(),
+        mendSeconds: z.number().positive(),
+        wearLoss: z.number().nonnegative().max(0.9),
+        findSeconds: z.number().positive(),
+        findMinutes: z.number().positive(),
+      })
+      .optional(),
     advancedLevel: z.number().int().min(1),
     tradeRateByLevel: z.array(z.number().positive().max(1)).min(1),
     crateIntervalSeconds: z.number().positive(),

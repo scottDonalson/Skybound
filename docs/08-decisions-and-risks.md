@@ -14,7 +14,7 @@ The other documents make recommendations wherever a choice was needed. This one 
 | 2 | Spending guardrails: per-event cap, confirmation thresholds | Adopt a per-event cap | M7 | `04-events-and-monetization.md` §4 |
 | 3 | Backend: TypeScript on a managed platform, or Spring Boot | TypeScript, to share the simulation | M6 | `05-technical-architecture.md` §7 |
 | 4 | Blockers cleared by paying goods, or by mergeable units | Goods and a crew; test in M1 | End of M1 | `02-strategy-and-balance.md` §6 |
-| 5 | Where the art comes from: self-made, commissioned, or an asset pack | Placeholder until M4; commission a small consistent set for M5 | M5 | `06-roadmap.md` |
+| 5 | Where the art comes from: self-made, commissioned, or an asset pack | **Decided: self-made.** The owner makes it (2026-12-02), and wants the island in 3D so it can be turned freely, with the rooms inside buildings as flat pictures (2026-12-05). Open: which 3D tool, and how the game will draw models | M5 | `09-art-guide.md`, `06-roadmap.md` |
 | 6 | The game's name | Check the trademark before investing in a store presence | Before M5 | Risk R1 below |
 | 7 | Keep the web build alive | Only while it costs nothing | M0 | `05-technical-architecture.md` §9 |
 | 8 | Launch scope: Era 1 only, or Eras 1 and 2 | Era 1 complete, Era 2 playable | M5 | `01-game-design.md` §8 |

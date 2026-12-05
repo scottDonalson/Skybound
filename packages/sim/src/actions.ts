@@ -29,6 +29,9 @@ import {
   upgradeCost,
   demolishRefund,
   landCount,
+  brokenStation,
+  findOf,
+  hasStations,
 } from './rules';
 import { previewSecond } from './step';
 import type { Action, ActionError, ActionResult, Building, Ctx, CrateReward, Goods, Run } from './types';
@@ -163,6 +166,71 @@ function setPaused(ctx: Ctx, run: Run, action: Extract<Action, { type: 'setPause
         if (b.id !== building.id) return b;
         const { paused: _was, ...rest } = b;
         return action.paused ? { ...rest, paused: true } : rest;
+      }),
+    },
+  };
+}
+
+function setCrew(ctx: Ctx, run: Run, action: Extract<Action, { type: 'setCrew' }>): ActionResult {
+  const building = run.buildings.find(b => b.id === action.id);
+  if (!building) return fail('no-such-building');
+  const st = ctx.defs.rules.stations;
+  if (!st || !hasStations(ctx, building)) return fail('bad-crew');
+  const crew = action.crew;
+  // Every job keeps someone, and nobody is left over.
+  if (crew.length !== 3 || crew.some(n => !Number.isInteger(n) || n < 1) || crew[0]! + crew[1]! + crew[2]! !== 3 * st.evenPoints) {
+    return fail('bad-crew');
+  }
+  const even = crew.every(n => n === st.evenPoints);
+  return {
+    ok: true,
+    run: {
+      ...run,
+      buildings: run.buildings.map(b => {
+        if (b.id !== building.id) return b;
+        const { crew: _was, ...rest } = b;
+        return even ? rest : { ...rest, crew: crew.slice() };
+      }),
+    },
+  };
+}
+
+function mend(ctx: Ctx, run: Run, action: Extract<Action, { type: 'mend' }>): ActionResult {
+  const building = run.buildings.find(b => b.id === action.id);
+  if (!building) return fail('no-such-building');
+  const st = ctx.defs.rules.stations;
+  if (!st || brokenStation(st, building) < 0) return fail('not-broken');
+  return {
+    ok: true,
+    run: {
+      ...run,
+      buildings: run.buildings.map(b => {
+        if (b.id !== building.id) return b;
+        const { wear: _was, ...rest } = b;
+        return rest;
+      }),
+    },
+  };
+}
+
+function collectFind(ctx: Ctx, run: Run, action: Extract<Action, { type: 'collectFind' }>): ActionResult {
+  const building = run.buildings.find(b => b.id === action.id);
+  if (!building) return fail('no-such-building');
+  const st = ctx.defs.rules.stations;
+  if (!st || !hasStations(ctx, building) || (building.found ?? 0) < st.findSeconds) return fail('nothing-found');
+  // Like what a cleared blocker hides, a find is never lost to a full store: it can sit above the cap.
+  const find = findOf(ctx, building);
+  const goods: Record<string, number> = { ...run.goods };
+  for (const good in find) goods[good] = (goods[good] ?? 0) + (find[good] ?? 0);
+  return {
+    ok: true,
+    run: {
+      ...run,
+      goods,
+      buildings: run.buildings.map(b => {
+        if (b.id !== building.id) return b;
+        const { found: _was, ...rest } = b;
+        return rest;
       }),
     },
   };
@@ -412,6 +480,15 @@ export function applyAction(ctx: Ctx, run: Run, action: Action): ActionResult {
       break;
     case 'setPaused':
       result = setPaused(ctx, run, action);
+      break;
+    case 'setCrew':
+      result = setCrew(ctx, run, action);
+      break;
+    case 'mend':
+      result = mend(ctx, run, action);
+      break;
+    case 'collectFind':
+      result = collectFind(ctx, run, action);
       break;
     case 'promote':
       result = promote(ctx, run, action);

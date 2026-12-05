@@ -128,6 +128,9 @@ export const ERROR_TEXT: Record<string, string> = {
   'different-buildings': 'Only matching buildings of the same level merge.',
   'max-level': 'Already at the highest level.',
   'cannot-pause': 'That building cannot be switched off.',
+  'bad-crew': 'Every job needs someone on it.',
+  'not-broken': 'Nothing is broken there.',
+  'nothing-found': 'Nothing has turned up there yet.',
   'not-a-dwelling': 'Only Roosts can be promoted.',
   'max-tier': 'They cannot rise any higher on this island.',
   'island-too-small': 'They will only settle on a bigger home. Join more islands to it.',
@@ -169,4 +172,75 @@ export const ERROR_TEXT: Record<string, string> = {
   'crew-idle': 'That crew is not clearing anything.',
   'keel-unreachable': 'Clear a path to the Keelstone first.',
   'nothing-to-deliver': 'Nothing the Keelstone needs right now.',
+};
+
+/**
+ * The three jobs inside each workplace: bringing in, working, sending out.
+ * Names only; how each is going comes from the game's own numbers.
+ */
+export const JOBS: Record<string, readonly [string, string, string]> = {
+  driftNet: ['Watch the wind', 'Haul the nets', 'Stack the wood'],
+  condenser: ['Stoke with driftwood', 'Draw the water', 'Fill the casks'],
+  skyGarden: ['Water the bushes', 'Pick the berries', 'Pack the baskets'],
+  oreCollector: ['Shore up the pit', 'Dig the ore', 'Load the carts'],
+  smelter: ['Feed the furnace', 'Smelt the ore', 'Cart out the metal'],
+  cottonField: ['Tend the rows', 'Pick the cotton', 'Bale it'],
+  loom: ['Card the cotton', 'Weave the cloth', 'Fold and send it'],
+  workshop: ['Bring in the metal', 'Forge the tools', 'Rack and send them'],
+  resinTap: ['Tend the trees', 'Tap the amber', 'Fill the buckets'],
+  lampworks: ['Bring in the stock', 'Blow the lamps', 'Crate them'],
+  grainTerrace: ['Water the terraces', 'Cut the grain', 'Sack it'],
+  bakehouse: ['Feed the oven', 'Bake the bread', 'Rack the loaves'],
+};
+export const FALLBACK_JOBS: readonly [string, string, string] = ['Bring in materials', 'Do the work', 'Send out the goods'];
+
+/**
+ * The room inside each workplace: its floor, what stands at the middle of it, and what is
+ * shown where materials arrive for a building that has nothing carried in.
+ */
+export const ROOMS: Record<string, { floor: string; coming: string; bench: string }> = {
+  driftNet: { floor: '#5B6E7C', coming: '💨', bench: '🕸️' },
+  condenser: { floor: '#3F5F73', coming: '💨', bench: '⚗️' },
+  skyGarden: { floor: '#4E7048', coming: '☀️', bench: '🌿' },
+  oreCollector: { floor: '#544B45', coming: '🪜', bench: '⛏️' },
+  smelter: { floor: '#5A3A30', coming: '📦', bench: '🔥' },
+  cottonField: { floor: '#6B7350', coming: '☀️', bench: '🌱' },
+  loom: { floor: '#6A5068', coming: '📦', bench: '🧶' },
+  workshop: { floor: '#4F4A44', coming: '📦', bench: '🔨' },
+  resinTap: { floor: '#5E5236', coming: '☀️', bench: '🌳' },
+  lampworks: { floor: '#4A4460', coming: '📦', bench: '🕯️' },
+  grainTerrace: { floor: '#77693A', coming: '☀️', bench: '🌾' },
+  bakehouse: { floor: '#6B4F38', coming: '📦', bench: '🍞' },
+};
+
+/** What a workplace turns up now and then. */
+export const FINDS: Record<string, string> = {
+  driftNet: 'A lost crate came in with the nets',
+  condenser: 'A night of heavy mist filled the spare casks',
+  skyGarden: 'A wild bush by the wall came into fruit',
+  oreCollector: 'The diggers struck a rich seam',
+  smelter: 'The slag heap gave up good metal',
+  cottonField: 'A second flowering',
+  loom: 'A bolt found at the back of the store',
+  workshop: 'A chest of old tools, good as new',
+  resinTap: 'An old tree ran freely',
+  lampworks: 'A crate of lamps thought broken was not',
+  grainTerrace: 'A sheltered terrace ripened early',
+  bakehouse: 'The night batch came out double',
+};
+
+/** What breaks at each of a workplace's three stations. */
+export const BROKEN: Record<string, readonly [string, string, string]> = {
+  driftNet: ['The lookout pole has snapped', 'A net has torn', 'The stacking sledge has lost a runner'],
+  condenser: ['The burner grate has cracked', 'A vane has bent', 'A cask is leaking'],
+  skyGarden: ['The water channel is blocked', 'The ladders need new rungs', 'The baskets have split'],
+  oreCollector: ['A pit prop has slipped', 'The picks are blunt', 'A cart has lost a wheel'],
+  smelter: ['The charging door has jammed', 'The bellows have split', 'A mould has cracked'],
+  cottonField: ['The hoes are blunt', 'The picking sacks have torn', 'The baling press has stuck'],
+  loom: ['The carding combs are clogged', 'A warp thread has snapped', 'The folding table has a broken leg'],
+  workshop: ['The hoist chain has slipped', 'The anvil has come off its block', 'The racks have come down'],
+  resinTap: ['The pruning hooks are blunt', 'A tap has clogged', 'A bucket handle has gone'],
+  lampworks: ['The stock shelves have given way', 'The blowpipe is blocked', 'The crates need new slats'],
+  grainTerrace: ['A water channel has silted up', 'The scythes are blunt', 'The sacks have split'],
+  bakehouse: ['The oven door has dropped', 'The kneading trough has cracked', 'A cooling rack has collapsed'],
 };

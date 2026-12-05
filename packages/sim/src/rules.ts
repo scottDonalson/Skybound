@@ -6,7 +6,7 @@
  * to reproduce a client's run exactly.
  */
 
-import type { ActionError, Building, BuildingDef, Ctx, GameDefs, Goods, IslandDef, Run, Tile } from './types';
+import type { ActionError, Building, BuildingDef, Ctx, GameDefs, Goods, IslandDef, Run, StationRules, Tile } from './types';
 
 /** Tolerance when comparing a stock to a cost, to absorb floating point dust. */
 export const EPSILON = 1e-9;
@@ -599,4 +599,85 @@ export function scoutRange(ctx: Ctx, buildings: readonly Building[]): number {
     if (ctx.defs.buildings[b.type]?.kind === 'observatory' && b.level > best) best = b.level;
   }
   return best;
+}
+
+// ---------------------------------------------------------------------------
+// The three jobs inside a workplace (see StationRules)
+// ---------------------------------------------------------------------------
+
+/** Is this a building with the three jobs: one that makes something? */
+export function hasStations(ctx: Ctx, building: Building): boolean {
+  const def = ctx.defs.buildings[building.type];
+  return ctx.defs.rules.stations !== undefined && def?.produces !== undefined && (def.kind === 'extractor' || def.kind === 'processor');
+}
+
+export function crewOf(st: StationRules, building: Pick<Building, 'crew'>): readonly number[] {
+  return building.crew ?? [st.evenPoints, st.evenPoints, st.evenPoints];
+}
+
+/** A station's level, counting from 0, for the seconds it has been worked. */
+export function stationLevel(st: StationRules, worked: number): number {
+  let level = 0;
+  for (const needed of st.levelSeconds) if (worked >= needed) level++;
+  return level;
+}
+
+/** Which station something has broken at (0, 1 or 2), or -1. */
+export function brokenStation(st: StationRules, building: Pick<Building, 'id' | 'level' | 'wear'>): number {
+  return (building.wear ?? 0) >= st.wearSeconds ? (building.id + building.level) % 3 : -1;
+}
+
+/** What a workplace's find is worth: some minutes of what it makes. */
+export function findOf(ctx: Ctx, building: Building): Goods {
+  const def = ctx.defs.buildings[building.type];
+  const st = ctx.defs.rules.stations;
+  if (!def?.produces || !st) return {};
+  return { [def.produces.good]: Math.ceil(def.produces.perMinute * outputMultiplier(ctx, building.level) * st.findMinutes) };
+}
+
+export interface StationsView {
+  /** Crew points on each of the three jobs. */
+  crew: number[];
+  /** Each station's level, from 0, and the seconds of work until its next (null at the top). */
+  levels: number[];
+  nextLevelIn: (number | null)[];
+  /** Each job's pace, where 1 is an even crew at a new station with nothing far to carry. */
+  pace: number[];
+  /** The slowest of the three: what the workplace's output is multiplied by. */
+  pipe: number;
+  /** The station something has broken at, or -1, and the seconds until its people have mended it. */
+  broken: number;
+  mendIn: number;
+  findReady: boolean;
+  findIn: number;
+  find: Goods;
+}
+
+/** How the three jobs of one workplace stand. `loss` is what haul distance costs it (see haulFor). */
+export function stationsOf(ctx: Ctx, building: Building, loss: number): StationsView | null {
+  const st = ctx.defs.rules.stations;
+  if (!st || !hasStations(ctx, building)) return null;
+  const crew = crewOf(st, building).slice();
+  const worked = building.worked ?? [0, 0, 0];
+  const broken = brokenStation(st, building);
+  const levels = [0, 1, 2].map(j => stationLevel(st, worked[j] ?? 0));
+  const pace = [0, 1, 2].map(
+    j => ((crew[j] ?? 0) / st.evenPoints) * (1 + st.levelBonus * (levels[j] ?? 0)) * (j === 0 ? 1 - loss : 1) * (j === broken ? 1 - st.wearLoss : 1)
+  );
+  return {
+    crew,
+    levels,
+    nextLevelIn: [0, 1, 2].map(j => {
+      const next = st.levelSeconds[levels[j] ?? 0];
+      const share = (crew[j] ?? 0) / st.evenPoints;
+      return next === undefined || share <= 0 ? null : Math.ceil((next - (worked[j] ?? 0)) / share);
+    }),
+    pace,
+    pipe: Math.min(...pace),
+    broken,
+    mendIn: broken < 0 ? 0 : Math.max(0, st.wearSeconds + st.mendSeconds - (building.wear ?? 0)),
+    findReady: (building.found ?? 0) >= st.findSeconds,
+    findIn: Math.max(0, st.findSeconds - (building.found ?? 0)),
+    find: findOf(ctx, building),
+  };
 }

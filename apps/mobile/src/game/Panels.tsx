@@ -3,8 +3,9 @@
  * top and the panel at the bottom that changes with what is selected.
  */
 
-import React, { useState } from 'react';
-import { Alert, ScrollView, StyleSheet, Text, TouchableOpacity, View as RNView } from 'react-native';
+import React, { useEffect, useRef, useState } from 'react';
+import { Alert, Animated, Easing, Modal, ScrollView, StyleSheet, Text, TouchableOpacity, View as RNView } from 'react-native';
+import { Room } from './Inside';
 import {
   anchorFor,
   buildingAt,
@@ -23,6 +24,7 @@ import {
   upgradeCost,
   workforceNeeded,
   type Action,
+  type Building,
   type Ctx,
   type Goods,
   type Run,
@@ -33,7 +35,11 @@ import {
   BLOCKER_LOOK,
   FALLBACK_BLOCKER,
   FALLBACK_BUILDING,
+  BROKEN,
+  FALLBACK_JOBS,
   FAMILY_NAME,
+  FINDS,
+  JOBS,
   GOOD_ICON,
   NODE_NAME,
   formatDuration,
@@ -316,7 +322,199 @@ const STALL_TEXT: Record<string, string> = {
   paused: 'Switched off.',
 };
 
+/** A bar that fills to `share`, with a worker's dot running along it as fast as the job is going. */
+function JobBar({ share }: { share: number }) {
+  const along = useRef(new Animated.Value(0)).current;
+  // In steps, so the run is not restarted by every small change.
+  const pace = Math.ceil(Math.max(0, Math.min(1, share)) * 4) / 4;
+  useEffect(() => {
+    if (pace <= 0) {
+      along.stopAnimation();
+      along.setValue(0);
+      return;
+    }
+    along.setValue(0);
+    const loop = Animated.loop(
+      Animated.timing(along, { toValue: 1, duration: 1100 / pace, easing: Easing.linear, useNativeDriver: true })
+    );
+    loop.start();
+    return () => loop.stop();
+  }, [along, pace]);
+  const width = Math.round(Math.max(0, Math.min(1, share)) * JOB_BAR);
+  return (
+    <RNView style={styles.jobBar}>
+      <RNView style={[styles.jobFill, { width }, share < 0.995 && styles.jobFillShort, share <= 0 && styles.jobFillStopped]} />
+      <Animated.View
+        style={[styles.jobDot, { transform: [{ translateX: along.interpolate({ inputRange: [0, 1], outputRange: [0, JOB_BAR - 8] }) }] }]}
+      />
+    </RNView>
+  );
+}
+
+const JOB_BAR = 64;
+const percent = (share: number) => `${Math.round(share * 100)}%`;
+
+/**
+ * The work board of a workplace: its three jobs and how each is going, who is working there, and
+ * how much of what it could make it is making. Everything on it is read from the game as it stands.
+ */
+function WorkBoard({ ctx, run, view, building, act }: { ctx: Ctx; run: Run; view: View; building: Building; act: (action: Action) => void }) {
+  const def = ctx.defs.buildings[building.type];
+  if (!def?.produces) return null;
+  const { rules } = ctx.defs;
+  const work = view.work[building.id];
+  const jobs = JOBS[building.type] ?? FALLBACK_JOBS;
+  const who = rules.tiers[def.workforceTier ?? 0]?.name.toLowerCase() ?? 'workers';
+  const needed = workforceNeeded(ctx, { ...building, paused: false });
+  if (!work) {
+    return (
+      <RNView style={styles.board}>
+        <Text style={styles.boardTitle}>Work board</Text>
+        <Text style={styles.note}>
+          {building.paused ? `Switched off. Its ${needed} ${who} are working elsewhere.` : 'Nothing here for it to work on.'}
+        </Text>
+      </RNView>
+    );
+  }
+  const present = Math.round(needed * work.staffed * 10) / 10;
+  const advanced = building.level >= rules.advancedLevel ? (def.advanced?.outputFactor ?? 1) : 1;
+  const possible = def.produces.perMinute * outputMultiplier(ctx, building.level) * advanced;
+  const running = possible > 0 ? (view.output[building.id] ?? 0) / possible : 0;
+  const haul = view.haul[building.id];
+  const inputs = (def.consumes ?? []).map(c => GOOD_ICON[c.good] ?? c.good).join(' ');
+  const out = GOOD_ICON[def.produces.good] ?? def.produces.good;
+  const idle = work.staffed <= 0;
+
+  const rows: { job: string; share: number; detail: string }[] = [
+    {
+      job: jobs[0],
+      share: idle ? 0 : work.intake,
+      detail: idle
+        ? 'Waiting for workers.'
+        : !def.consumes || def.consumes.length === 0
+          ? 'Needs nothing brought in.'
+          : work.intake <= 0
+            ? `No ${inputs} to take.`
+            : work.intake < 0.995
+              ? `Short of ${inputs}.`
+              : haul
+                ? `${GOOD_ICON[haul.good] ?? haul.good} carried ${haul.tiles} tiles: ${percent(haul.loss)} less made.`
+                : `${inputs} arriving.`,
+    },
+    {
+      job: jobs[1],
+      share: work.staffed,
+      detail: `${present} of ${needed} ${who} here.`,
+    },
+    {
+      job: jobs[2],
+      share: idle ? 0 : work.room,
+      detail: idle
+        ? 'Waiting for workers.'
+        : work.room <= 0
+          ? `No room to store ${out}.`
+          : work.room < 0.995
+            ? `Storage for ${out} is nearly full.`
+            : `Room to store ${out}.`,
+    },
+  ];
+  const bonus = view.bonuses[building.id] ?? 0;
+  const st = view.stations[building.id];
+  // Moving a point onto a job takes it from whichever other job has most; taking one off gives it to whichever has least.
+  const shift = (job: number, by: 1 | -1) => {
+    if (!st) return;
+    const crew = st.crew.slice();
+    const others = [0, 1, 2].filter(j => j !== job);
+    const other = others.sort((a, b) => (by > 0 ? (crew[b] ?? 0) - (crew[a] ?? 0) : (crew[a] ?? 0) - (crew[b] ?? 0)))[0]!;
+    if ((by > 0 ? crew[other] : crew[job]) === undefined || (by > 0 ? crew[other]! : crew[job]!) <= 1) return;
+    crew[job] = (crew[job] ?? 0) + by;
+    crew[other] = (crew[other] ?? 0) - by;
+    act({ type: 'setCrew', id: building.id, crew });
+  };
+  const slowest = st ? st.pace.indexOf(Math.min(...st.pace)) : -1;
+  const uneven = st ? Math.max(...st.pace) - Math.min(...st.pace) > 0.005 : false;
+  return (
+    <RNView style={styles.board}>
+      <RNView style={styles.boardHead}>
+        <Text style={styles.boardTitle}>Work board</Text>
+        <Text style={styles.boardTitle}>Running at {percent(running)}</Text>
+      </RNView>
+      {rows.map((row, i) => (
+        <RNView key={row.job} style={styles.job}>
+          <JobBar share={row.share} />
+          <RNView style={styles.jobText}>
+            <Text style={styles.rowTitle}>
+              {i + 1}. {row.job} · {percent(row.share)}
+            </Text>
+            <Text style={styles.note}>{row.detail}</Text>
+            {st ? (
+              <>
+                <RNView style={styles.crewRow}>
+                  <TouchableOpacity
+                    style={styles.crewButton}
+                    accessibilityRole="button"
+                    accessibilityLabel={`Fewer of the crew on ${row.job}`}
+                    onPress={() => shift(i, -1)}
+                  >
+                    <Text style={styles.crewButtonText}>−</Text>
+                  </TouchableOpacity>
+                  <Text style={styles.crewDots} accessibilityLabel={`${st.crew[i]} parts of the crew`}>
+                    {'●'.repeat(st.crew[i] ?? 0)}
+                  </Text>
+                  <TouchableOpacity
+                    style={styles.crewButton}
+                    accessibilityRole="button"
+                    accessibilityLabel={`More of the crew on ${row.job}`}
+                    onPress={() => shift(i, 1)}
+                  >
+                    <Text style={styles.crewButtonText}>+</Text>
+                  </TouchableOpacity>
+                  <Text style={styles.note}>
+                    {' '}
+                    pace {percent(st.pace[i] ?? 0)}
+                    {uneven && i === slowest ? ' · the slowest' : ''}
+                  </Text>
+                </RNView>
+                <Text style={styles.note}>
+                  {(st.levels[i] ?? 0) > 0 ? `${'★'.repeat(st.levels[i] ?? 0)} practised` : 'New station'}
+                  {st.nextLevelIn[i] !== null && st.nextLevelIn[i] !== undefined ? ` · better after ${formatDuration(st.nextLevelIn[i]!)} more work` : ''}
+                </Text>
+                {st.broken === i ? (
+                  <RNView style={styles.crewRow}>
+                    <Text style={styles.warn}>🔧 {BROKEN[building.type]?.[i] ?? 'Something has broken'}. Mended in {formatDuration(st.mendIn)}. </Text>
+                    <Button label="Mend now" onPress={() => act({ type: 'mend', id: building.id })} />
+                  </RNView>
+                ) : null}
+              </>
+            ) : null}
+          </RNView>
+        </RNView>
+      ))}
+      {st ? (
+        <Text style={styles.note}>The slowest of the three jobs sets how much is made. Move the crew toward it.</Text>
+      ) : null}
+      {st?.findReady ? (
+        <RNView style={styles.crewRow}>
+          <Text style={styles.body}>
+            ✨ {FINDS[building.type] ?? 'They turned something up'}: {formatGoods(st.find)}{' '}
+          </Text>
+          <Button label="Take it" onPress={() => act({ type: 'collectFind', id: building.id })} />
+        </RNView>
+      ) : st ? (
+        <Text style={styles.note}>Next find after {formatDuration(st.findIn)} more work.</Text>
+      ) : null}
+      {Math.abs(bonus) > 0.001 ? (
+        <Text style={styles.note}>
+          Where it stands: {bonus > 0 ? '+' : '−'}
+          {percent(Math.abs(bonus))} on what it makes.
+        </Text>
+      ) : null}
+    </RNView>
+  );
+}
+
 function BuildingPanel({ ctx, run, view, act, close, buildingId }: PanelProps & { buildingId: number }) {
+  const [inside, setInside] = useState(false);
   const building = run.buildings.find(b => b.id === buildingId);
   const def = building ? ctx.defs.buildings[building.type] : undefined;
   if (!building || !def) return null;
@@ -362,7 +560,7 @@ function BuildingPanel({ ctx, run, view, act, close, buildingId }: PanelProps & 
       `Making ${GOOD_ICON[def.produces.good] ?? def.produces.good} ${Math.round(now * 10) / 10}/min of a possible ${Math.round(full * 10) / 10}.`
     );
   }
-  if (def.kind !== 'dwelling') {
+  if (def.kind !== 'dwelling' && !producing) {
     const who = rules.tiers[def.workforceTier ?? 0]?.name.toLowerCase() ?? 'workers';
     lines.push(`Needs ${workforceNeeded(ctx, { ...building, paused: false })} ${who}.`);
   }
@@ -438,6 +636,22 @@ function BuildingPanel({ ctx, run, view, act, close, buildingId }: PanelProps & 
         </Text>
       ))}
       {stalled ? <Text style={styles.warn}>{STALL_TEXT[stalled]}</Text> : null}
+      {producing ? <WorkBoard ctx={ctx} run={run} view={view} building={building} act={act} /> : null}
+      {producing ? (
+        <RNView style={styles.actions}>
+          <Button label="Look inside" onPress={() => setInside(true)} />
+        </RNView>
+      ) : null}
+      {producing ? (
+        <Modal visible={inside} animationType="slide" onRequestClose={() => setInside(false)}>
+          <ScrollView style={styles.inside} contentContainerStyle={styles.insideScroll}>
+            <Header title={`Inside the ${def.name}`} subtitle={`Level ${building.level}`} close={() => setInside(false)} />
+            <Room ctx={ctx} view={view} building={building} />
+            {stalled ? <Text style={styles.warn}>{STALL_TEXT[stalled]}</Text> : null}
+            <WorkBoard ctx={ctx} run={run} view={view} building={building} act={act} />
+          </ScrollView>
+        </Modal>
+      ) : null}
       <Text style={styles.note}>{mergeNote}</Text>
       {!maxed ? <Cost cost={upgradeCost(ctx, building)} goods={run.goods} /> : null}
       {canRise && nextTier ? (
@@ -710,6 +924,22 @@ const styles = StyleSheet.create({
   row: { flexDirection: 'row', alignItems: 'center', paddingVertical: 6, borderTopWidth: StyleSheet.hairlineWidth, borderTopColor: '#2B3B4E' },
   rowText: { flex: 1, paddingRight: 8 },
   rowTitle: { color: '#FFFFFF', fontSize: 14, fontWeight: '600' },
+  inside: { flex: 1, backgroundColor: '#17202C' },
+  insideScroll: { padding: 14, paddingTop: 48, gap: 6 },
+  board: { marginTop: 8, marginBottom: 6, padding: 10, borderRadius: 10, backgroundColor: 'rgba(255,255,255,0.07)' },
+  boardHead: { flexDirection: 'row', justifyContent: 'space-between' },
+  boardTitle: { color: '#FFE066', fontSize: 13, fontWeight: '700' },
+  job: { flexDirection: 'row', alignItems: 'flex-start', marginTop: 10, gap: 10 },
+  crewRow: { flexDirection: 'row', alignItems: 'center', flexWrap: 'wrap', marginTop: 4 },
+  crewButton: { width: 32, height: 32, borderRadius: 16, backgroundColor: 'rgba(255,255,255,0.16)', alignItems: 'center', justifyContent: 'center' },
+  crewButtonText: { color: '#FFFFFF', fontSize: 18, fontWeight: '700' },
+  crewDots: { color: '#FFE066', fontSize: 13, minWidth: 96, textAlign: 'center', letterSpacing: 1 },
+  jobText: { flex: 1 },
+  jobBar: { width: 64, height: 14, borderRadius: 7, backgroundColor: 'rgba(255,255,255,0.14)', overflow: 'hidden', justifyContent: 'center' },
+  jobFill: { position: 'absolute', left: 0, top: 0, bottom: 0, backgroundColor: '#3DDC84' },
+  jobFillShort: { backgroundColor: '#FFD166' },
+  jobFillStopped: { backgroundColor: '#FF5C5C' },
+  jobDot: { width: 8, height: 8, borderRadius: 4, backgroundColor: '#1F2430' },
   size: { color: '#9FB2C6', fontWeight: '400', fontSize: 13 },
   chip: { width: 28, height: 28, borderRadius: 6, marginRight: 10, alignItems: 'center', justifyContent: 'center' },
   chipText: { color: '#1F2430', fontWeight: '800' },

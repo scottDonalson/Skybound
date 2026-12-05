@@ -4,6 +4,13 @@ How to make a picture, get it into the game, and keep forty of them looking like
 
 The map draws everything itself, in flat shapes. Any picture you add takes the place of the shape it is named after, and everything without a picture keeps its shape. So you can replace one building, look at it on your phone, and carry on from there.
 
+## Before making a full set
+
+Two things changed on 2026-12-05 that affect what is worth drawing:
+
+- **The island is meant to become 3D**, so that it can be turned freely. That will replace the flat pictures of buildings described below with models, and needs new work on the game's side first. Until that is planned, make one or two building pictures for practice and to settle a style, not all nineteen.
+- **Each workplace now has a room inside it**, seen from straight above, which never turns. Rooms will stay flat pictures whatever happens to the island: one floor picture per workplace, three stations, and a few poses of a worker (standing, walking, carrying, working). The game draws these itself for now and cannot take pictures for them yet; ask Claude when you want to start on them. The twelve rooms and their stations are listed in `JOBS` and `ROOMS` in `apps/mobile/src/game/look.ts`.
+
 ## Getting a picture into the game
 
 1. Save it as a PNG with a transparent background into `apps/mobile/assets/art/`, named as in the tables below (for example `dwelling.png`).
@@ -28,9 +35,11 @@ Open the matching template from `docs/art-templates/` as the bottom layer of you
 | **Transparent background, no ground, no cast shadow on the ground.** | The game draws the ground. A baked-in patch of grass or shadow shows as a mismatched square. |
 | **Readable at thumbnail size.** | On a phone a one-tile building is about a centimetre wide. One strong shape and three or four colours beat fine detail. |
 
-Pictures are used in the angled view only. In the top-down view the map keeps its own flat shapes and letters, because a picture drawn from an angle would be wrong there.
+Pictures are used in the angled view only. Looking straight down (a setting) the map keeps its own flat shapes and letters, because a picture drawn from an angle would be wrong there.
 
-A long building that the player has turned is shown mirrored left to right, so a 2×1 picture should not contain writing or anything else that reads wrongly when flipped.
+The player can turn the island a quarter at a time. A building has one picture, shown from every side; on the two side-on quarters it is mirrored left to right, which is enough to make the turn read. So no picture should contain writing or anything else that reads wrongly when flipped.
+
+A long building that the player has turned is shown mirrored in the same way.
 
 ## The pictures
 

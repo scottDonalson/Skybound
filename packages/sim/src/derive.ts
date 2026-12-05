@@ -19,13 +19,15 @@ import {
   isOpen,
   neighbours,
   outputBonuses,
+  stationsOf,
+  type StationsView,
   scoutRange,
   storageCaps,
   touchesOpen,
   tradeRate,
   occupancy,
 } from './rules';
-import { previewSecond, type StallReason } from './step';
+import { previewSecond, type StallReason, type Work } from './step';
 import type { BlockerFamily, Ctx, Goods, NodeKind, Run } from './types';
 
 export type Hint = NodeKind | 'keel' | null;
@@ -88,6 +90,10 @@ export interface View {
   stalled: Record<number, StallReason>;
   /** Building id to its current output per minute. */
   output: Record<number, number>;
+  /** Building id to how each of its three jobs is going: bringing in, working, sending out. */
+  work: Record<number, Work>;
+  /** Building id to its crew, station levels, anything broken and anything found. Workplaces only. */
+  stations: Record<number, StationsView>;
   /** Building id to its layout bonus, as a fraction of output. */
   bonuses: Record<number, number>;
   /** Building id to how far its inputs are carried, for every building that loses output to it. */
@@ -280,6 +286,12 @@ export function derive(ctx: Ctx, run: Run): View {
     }
   }
 
+  const hauls = haulLosses(ctx, run);
+  const stations: Record<number, StationsView> = {};
+  for (const b of run.buildings) {
+    const s = stationsOf(ctx, b, hauls[b.id]?.loss ?? 0);
+    if (s) stations[b.id] = s;
+  }
   const partial: Partial = {
     caps,
     rates,
@@ -298,9 +310,11 @@ export function derive(ctx: Ctx, run: Run): View {
     freeCrews: run.crews.filter(c => c === null).length,
     stalled: tally.stalled,
     output: Object.fromEntries(Object.entries(tally.output).map(([id, perSecond]) => [id, perSecond * 60])),
+    work: tally.work,
+    stations: stations,
     bonuses: outputBonuses(ctx, run),
     served: housingBonuses(ctx, run.buildings),
-    haul: haulLosses(ctx, run),
+    haul: hauls,
     routes: haulRoutes(ctx, run.buildings),
     tradeRate: tradeRate(ctx, run.buildings),
     crate: {

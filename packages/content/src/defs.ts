@@ -82,6 +82,18 @@ export const defs: GameDefs = {
     auraBonus: 0.1,
     // Two tiles is next door or one building between. Past that a tenth of output goes per tile.
     haul: { freeTiles: 2, lossPerTile: 0.1, maxLoss: 0.5 },
+    // Inside each workplace. A station is practised after half an hour, three hours and twelve.
+    // Something breaks about every forty minutes of play and is mended in three if left alone.
+    stations: {
+      evenPoints: 4,
+      levelSeconds: [1800, 10800, 43200],
+      levelBonus: 0.06,
+      wearSeconds: 2400,
+      mendSeconds: 180,
+      wearLoss: 0.5,
+      findSeconds: 1200,
+      findMinutes: 4,
+    },
     advancedLevel: 3,
     tradeRateByLevel: [0.4, 0.5, 0.6, 0.7],
 
