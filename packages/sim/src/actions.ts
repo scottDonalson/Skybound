@@ -32,6 +32,8 @@ import {
   brokenStation,
   findOf,
   hasStations,
+  hurryCost,
+  moneyOf,
 } from './rules';
 import { previewSecond } from './step';
 import type { Action, ActionError, ActionResult, Building, Ctx, CrateReward, Goods, Run } from './types';
@@ -421,6 +423,24 @@ function cancelClear(ctx: Ctx, run: Run, action: Extract<Action, { type: 'cancel
   };
 }
 
+function hurryClear(ctx: Ctx, run: Run, action: Extract<Action, { type: 'hurryClear' }>): ActionResult {
+  const clearing = run.crews[action.crew];
+  if (!clearing) return fail('crew-idle');
+  const money = moneyOf(ctx.defs);
+  if (!ctx.defs.rules.coin || money === null) return fail('cannot-afford');
+  const cost = { [money]: hurryCost(ctx, clearing.remaining) };
+  if (!canAfford(run.goods, cost)) return fail('cannot-afford');
+  // It is done on the next second, the same way as if the time had run out.
+  return {
+    ok: true,
+    run: {
+      ...run,
+      goods: subtract(run.goods, cost),
+      crews: run.crews.map((c, i) => (i === action.crew && c ? { ...c, remaining: 1 } : c)),
+    },
+  };
+}
+
 function deliver(ctx: Ctx, run: Run, action: Extract<Action, { type: 'deliver' }>): ActionResult {
   const { keel } = ctx.island;
   const stage = keel.stages[run.keelStage];
@@ -504,6 +524,9 @@ export function applyAction(ctx: Ctx, run: Run, action: Action): ActionResult {
       break;
     case 'cancelClear':
       result = cancelClear(ctx, run, action);
+      break;
+    case 'hurryClear':
+      result = hurryClear(ctx, run, action);
       break;
     case 'deliver':
       result = deliver(ctx, run, action);

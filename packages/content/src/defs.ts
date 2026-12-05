@@ -37,6 +37,7 @@ export const defs: GameDefs = {
       {
         id: 'drifters',
         name: 'Drifters',
+        tax: 1,
         needs: [
           { good: 'water', perMinute: 2 },
           { good: 'berries', perMinute: 1 },
@@ -46,6 +47,7 @@ export const defs: GameDefs = {
       {
         id: 'riggers',
         name: 'Riggers',
+        tax: 3,
         needs: [
           { good: 'water', perMinute: 2 },
           { good: 'berries', perMinute: 1 },
@@ -60,6 +62,7 @@ export const defs: GameDefs = {
         // joining islands is for. A few make do on Berries; a real community of
         // them expects Flatbread as well.
         id: 'windwrights',
+        tax: 8,
         name: 'Windwrights',
         needs: [
           { good: 'water', perMinute: 2 },
@@ -82,6 +85,8 @@ export const defs: GameDefs = {
     auraBonus: 0.1,
     // Two tiles is next door or one building between. Past that a tenth of output goes per tile.
     haul: { freeTiles: 2, lossPerTile: 0.1, maxLoss: 0.5 },
+    // A building costs half a coin a minute for each tile and level. A crew hurried is paid a coin for every five seconds saved.
+    coin: { upkeepPerTile: 0.5, hurryPerSecond: 0.2 },
     // Inside each workplace. A station is practised after half an hour, three hours and twelve.
     // Something breaks about every forty minutes of play and is mended in three if left alone.
     stations: {
@@ -119,6 +124,8 @@ export const defs: GameDefs = {
     { id: 'lamps', name: 'Lanterns', value: 30 },
     { id: 'grain', name: 'Skygrain', value: 3 },
     { id: 'bread', name: 'Flatbread', value: 7 },
+    // What people pay in tax. Kept last: the first good is the one crates fall back on.
+    { id: 'coin', name: 'Coin', value: 4, money: true },
   ],
 
   // Sizes: most things stand on one tile. Stores and workshops are two tiles

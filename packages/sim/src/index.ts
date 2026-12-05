@@ -19,6 +19,9 @@ export { derive, hintFor, type FrontierEntry, type Hint, type TierView, type Vie
 export { replay } from './replay';
 export {
   keelIndex,
+  moneyOf,
+  upkeepOf,
+  hurryCost,
   hasStations,
   crewOf,
   stationLevel,
@@ -99,6 +102,7 @@ export {
   createWorld,
   ctxOf,
   deriveWorld,
+  withPurse,
   isJoined,
   chartedSkyKnown,
   islandDef,

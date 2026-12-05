@@ -45,6 +45,11 @@ export interface GoodDef {
   name: string;
   /** Worth of one unit when trading. Goods without a value cannot be traded. */
   value?: number;
+  /**
+   * Coin: what people pay in tax. It needs no storage, and a world keeps one
+   * purse of it for all its islands. At most one good is money.
+   */
+  money?: true;
 }
 
 export interface BuildingDef {
@@ -94,6 +99,8 @@ export interface TierDef {
   needs: Need[];
   /** Cost to promote a Dwelling into this tier. Empty for the first tier. */
   promotionCost: Goods;
+  /** Coin one citizen of this tier pays a minute when they have everything they need; less in proportion when they do not. */
+  tax?: number;
   /**
    * Tiles of land an island needs before anyone of this tier will live there.
    * This is what joining islands is for: some people only settle on a big home.
@@ -184,6 +191,14 @@ export interface RulesDef {
   haul?: { freeTiles: number; lossPerTile: number; maxLoss: number };
   /** The three jobs inside every workplace. Left out, a workplace is one undivided thing. */
   stations?: StationRules;
+  /**
+   * Coin. Every building but a Dwelling costs upkeepPerTile a minute for each
+   * tile it stands on and each level it has, taken out of the tax before it
+   * is paid in. Upkeep can eat all of the tax but never more: the purse does
+   * not go down for standing still. hurryPerSecond is what a crew is paid to
+   * finish clearing now, per second it had left.
+   */
+  coin?: { upkeepPerTile: number; hurryPerSecond: number };
   /** Level from which a building's advanced recipe applies. */
   advancedLevel: number;
   /** Share of value kept when trading, by the level of the best Trading Post. */
@@ -367,6 +382,8 @@ export type Action =
   | { type: 'openCrate' }
   | { type: 'startClear'; x: number; y: number }
   | { type: 'cancelClear'; crew: number }
+  /** Pay a crew coin to finish what it is clearing now. */
+  | { type: 'hurryClear'; crew: number }
   /** Deliver to the Keelstone's current stage. Omit `good` to deliver everything it will take. */
   | { type: 'deliver'; good?: GoodId };
 

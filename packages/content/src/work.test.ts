@@ -1,5 +1,19 @@
 import { describe, expect, it } from 'vitest';
-import { advance, applyAction, createRun, derive, stationsOf, type Building, type Ctx, type Run } from '@skybound/sim';
+import {
+  advance,
+  advanceWorld,
+  applyAction,
+  applyWorldAction,
+  createRun,
+  createWorld,
+  derive,
+  deriveWorld,
+  stationsOf,
+  upkeepOf,
+  type Building,
+  type Ctx,
+  type Run,
+} from '@skybound/sim';
 import { world as def } from './index';
 
 const ctx: Ctx = { defs: def.defs, island: def.home };
@@ -107,5 +121,59 @@ describe('the stations inside a workplace', () => {
     if (!taken.ok) throw new Error(taken.error);
     expect(taken.run.goods.driftwood).toBe(90 * st.findMinutes);
     expect(taken.run.buildings.find(b => b.id === net.id)!.found).toBeUndefined();
+  });
+});
+
+describe('coin', () => {
+  const start = createRun(ctx, 1);
+  const fed = (run: Run, drifters: number): Run => ({ ...run, goods: { water: 1000, berries: 1000 }, citizens: [drifters, 0, 0] });
+  const upkeep = start.buildings.reduce((sum, b) => sum + upkeepOf(ctx, b), 0);
+
+  it('people who have what they need pay tax, less what the buildings cost to keep', () => {
+    const view = derive(ctx, fed(start, 20));
+    expect(view.coin).toMatchObject({ id: 'coin', upkeep });
+    expect(view.coin!.tax).toBeCloseTo(20);
+    expect(view.coin!.net).toBeCloseTo(20 - upkeep);
+    // One second's worth: with no Roost for them these twenty will not stay long.
+    expect(advance(ctx, fed(start, 20), 1).goods.coin).toBeCloseTo((20 - upkeep) / 60);
+  });
+
+  it('upkeep can eat all the tax but never takes from the purse', () => {
+    const poor = { ...fed(start, 0), goods: { water: 1000, berries: 1000, coin: 50 } };
+    expect(derive(ctx, poor).coin).toMatchObject({ tax: 0, net: 0 });
+    expect(advance(ctx, poor, 600).goods.coin).toBe(50);
+  });
+
+  it('people going without pay less', () => {
+    const hungry = { ...fed(start, 20), goods: { water: 1000 } };
+    expect(derive(ctx, hungry).coin!.tax).toBeCloseTo(10);
+  });
+
+  it('takes no storage and does not turn up in crates', () => {
+    expect(derive(ctx, start).caps.coin).toBe(Infinity);
+  });
+
+  it('pays a crew to finish now', () => {
+    const tile = derive(ctx, start).frontier.find(f => f.affordable)!;
+    const begun = applyAction(ctx, start, { type: 'startClear', x: tile.x, y: tile.y });
+    if (!begun.ok) throw new Error(begun.error);
+    const crew = begun.run.crews.findIndex(c => c !== null);
+    expect(applyAction(ctx, begun.run, { type: 'hurryClear', crew })).toEqual({ ok: false, error: 'cannot-afford' });
+    const rich = { ...begun.run, goods: { ...begun.run.goods, coin: 10000 } };
+    const hurried = applyAction(ctx, rich, { type: 'hurryClear', crew });
+    if (!hurried.ok) throw new Error(hurried.error);
+    expect(hurried.run.goods.coin).toBeLessThan(10000);
+    expect(advance(ctx, hurried.run, 1).crews[crew]).toBeNull();
+  });
+
+  it('is one purse for the world: kept at home, spent anywhere', () => {
+    const w = createWorld(def, 1);
+    const home = def.home.id;
+    // A second island, standing in for an outpost, with coin of its own to begin with.
+    const two = { ...w, islands: { ...w.islands, [home]: { ...w.islands[home]!, goods: { ...w.islands[home]!.goods, coin: 70 } } } };
+    expect(deriveWorld(def, two).islands[home]!.coin!.have).toBe(70);
+    const later = advanceWorld(def, two, 10);
+    expect(later.islands[home]!.goods.coin).toBeGreaterThanOrEqual(70);
+    expect(applyWorldAction(def, later, { type: 'island', islandId: home, action: { type: 'openCrate' } }).ok).toBe(false);
   });
 });

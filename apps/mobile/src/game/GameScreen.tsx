@@ -21,7 +21,7 @@ import * as Haptics from 'expo-haptics';
 import { play, playFor } from './sound';
 import { shareProblemReport } from './problemReport';
 import { GestureHandlerRootView } from 'react-native-gesture-handler';
-import { overlapped, ctxOf, deriveWorld, islandName as nameOfIsland, type Action, type ChallengeGoal, type WorldAction } from '@skybound/sim';
+import { overlapped, ctxOf, deriveWorld, withPurse, islandName as nameOfIsland, type Action, type ChallengeGoal, type WorldAction } from '@skybound/sim';
 import { IslandMap } from './IslandMap';
 import { Hud, Panel } from './Panels';
 import { PeopleSheet } from './PeopleSheet';
@@ -115,7 +115,11 @@ export const GameScreen: React.FC = () => {
   }, [loaded]);
 
   const worldView = useMemo(() => (world ? deriveWorld(worldDef, world) : null), [world]);
-  const run = world?.islands[viewing] ?? null;
+  // Seen with the world's purse in hand: coin is kept at home but spent anywhere.
+  const run = useMemo(() => {
+    const raw = world?.islands[viewing];
+    return world && raw ? withPurse(worldDef, world, viewing, raw) : null;
+  }, [world, viewing]);
   // A joined island is played under rules put together from all its parts.
   const parts = run?.parts;
   const gridSize = run?.gridSize;

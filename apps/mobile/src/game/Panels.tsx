@@ -15,6 +15,8 @@ import {
   blockerSeconds,
   demolishRefund,
   dwellingCapacity,
+  hurryCost,
+  upkeepOf,
   serviceReach,
   landCount,
   outputMultiplier,
@@ -108,7 +110,7 @@ function rate(perMinute: number): string {
 // ---------------------------------------------------------------------------
 
 export function Hud({ ctx, run, view, onMenu }: { ctx: Ctx; run: Run; view: View; onMenu: () => void }) {
-  const goods = ctx.defs.goods.filter(g => (view.caps[g.id] ?? 0) > 0);
+  const goods = ctx.defs.goods.filter(g => (view.caps[g.id] ?? 0) > 0 && !g.money);
   const busy = run.crews.filter(c => c !== null);
   return (
     <RNView style={styles.hud}>
@@ -139,6 +141,16 @@ export function Hud({ ctx, run, view, onMenu }: { ctx: Ctx; run: Run; view: View
         })}
       </RNView>
 
+      {view.coin ? (
+        <Text
+          style={styles.hudLine}
+          accessibilityLabel={`Coin: ${Math.floor(view.coin.have)}. ${rate(view.coin.net)} a minute: ${Math.round(view.coin.tax * 10) / 10} in tax, less ${Math.round(view.coin.upkeep * 10) / 10} for upkeep.`}
+        >
+          {GOOD_ICON[view.coin.id] ?? 'Coin'} {Math.floor(view.coin.have).toLocaleString('en-US')} ·{' '}
+          <Text style={view.coin.net > 0.05 ? styles.enough : view.coin.upkeep > 0 ? styles.short : undefined}>{rate(view.coin.net)}</Text>
+          {'  '}(tax {Math.round(view.coin.tax * 10) / 10} − upkeep {Math.round(view.coin.upkeep * 10) / 10})
+        </Text>
+      ) : null}
       {view.tiers
         .filter(t => t.capacity > 0 || t.count > 0 || t.demand > 0 || t.tier === 0)
         .map(t => (
@@ -564,6 +576,15 @@ function BuildingPanel({ ctx, run, view, act, close, buildingId }: PanelProps & 
     const who = rules.tiers[def.workforceTier ?? 0]?.name.toLowerCase() ?? 'workers';
     lines.push(`Needs ${workforceNeeded(ctx, { ...building, paused: false })} ${who}.`);
   }
+  if (view.coin) {
+    const icon = GOOD_ICON[view.coin.id] ?? 'coin';
+    const keep = upkeepOf(ctx, { ...building, paused: false });
+    if (keep > 0) lines.push(building.paused ? `Costs nothing to keep while switched off (${icon} ${keep} a minute when on).` : `Costs ${icon} ${keep} a minute to keep, taken out of your tax.`);
+    const pays = tierDef?.tax ?? 0;
+    if (def.kind === 'dwelling' && pays > 0) {
+      lines.push(`Its people pay ${icon} ${Math.round(dwellingCapacity(ctx, building, view.served[building.id] ?? 0) * pays * 10) / 10} a minute in tax when it is full and they have all they need.`);
+    }
+  }
   const size = sizeOf(ctx.defs, building.type, building.turned);
   if (size.w * size.h > 1) lines.push(`Stands on ${size.w}×${size.h} tiles.`);
   // What its neighbours add, and what carrying its inputs a long way takes off.
@@ -749,6 +770,13 @@ function BlockerPanel({ ctx, run, view, tile, act, close, x, y }: PanelProps & {
       <>
         <Text style={styles.body}>Clearing: {formatDuration(clearing.remaining)} left.</Text>
         <RNView style={styles.actions}>
+          {view.coin ? (
+            <Button
+              label={`Finish now ${GOOD_ICON[view.coin.id] ?? ''} ${hurryCost(ctx, clearing.remaining)}`}
+              disabled={view.coin.have < hurryCost(ctx, clearing.remaining)}
+              onPress={() => act({ type: 'hurryClear', crew: crewIndex })}
+            />
+          ) : null}
           <Button kind="danger" label="Cancel (half back)" onPress={() => act({ type: 'cancelClear', crew: crewIndex })} />
         </RNView>
       </>
@@ -794,7 +822,11 @@ function BlockerPanel({ ctx, run, view, tile, act, close, x, y }: PanelProps & {
 
 /** Swap goods at the Trading Post. */
 function TradeDesk({ ctx, run, act }: { ctx: Ctx; run: Run; act: (action: Action) => void }) {
-  const tradable = ctx.defs.goods.filter(g => (g.value ?? 0) > 0 && (ctx.island.baseCaps[g.id] ?? 0) > 0);
+  // Coin first: selling for it and buying with it is what a Mooring is mostly for.
+  const tradable = [
+    ...ctx.defs.goods.filter(g => g.money && (g.value ?? 0) > 0),
+    ...ctx.defs.goods.filter(g => !g.money && (g.value ?? 0) > 0 && (ctx.island.baseCaps[g.id] ?? 0) > 0),
+  ];
   const [from, setFrom] = useState(tradable[0]?.id ?? '');
   const [to, setTo] = useState(tradable[1]?.id ?? '');
   const have = Math.floor(run.goods[from] ?? 0);

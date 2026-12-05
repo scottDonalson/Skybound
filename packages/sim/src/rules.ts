@@ -438,7 +438,8 @@ export function storageCaps(ctx: Ctx, buildings: readonly Building[]): Goods {
   }
   const caps: Record<string, number> = {};
   for (const good of ctx.defs.goods) {
-    caps[good.id] = Math.floor((ctx.island.baseCaps[good.id] ?? 0) + bonus);
+    // Coin takes no room.
+    caps[good.id] = good.money ? Infinity : Math.floor((ctx.island.baseCaps[good.id] ?? 0) + bonus);
   }
   return caps;
 }
@@ -680,4 +681,27 @@ export function stationsOf(ctx: Ctx, building: Building, loss: number): Stations
     findIn: Math.max(0, st.findSeconds - (building.found ?? 0)),
     find: findOf(ctx, building),
   };
+}
+
+// ---------------------------------------------------------------------------
+// Coin (see RulesDef.coin)
+// ---------------------------------------------------------------------------
+
+/** The id of the good that is money, or null where there is none. */
+export function moneyOf(defs: GameDefs): string | null {
+  return defs.goods.find(g => g.money)?.id ?? null;
+}
+
+/** Coin a minute a building costs to keep. Dwellings and anything switched off cost nothing. */
+export function upkeepOf(ctx: Ctx, building: Building): number {
+  const coin = ctx.defs.rules.coin;
+  const def = ctx.defs.buildings[building.type];
+  if (!coin || !def || def.kind === 'dwelling' || building.paused) return 0;
+  const { w, h } = sizeOf(ctx.defs, building.type);
+  return coin.upkeepPerTile * w * h * building.level;
+}
+
+/** Coin to have a crew finish now. */
+export function hurryCost(ctx: Ctx, remaining: number): number {
+  return Math.ceil(Math.max(0, remaining) * (ctx.defs.rules.coin?.hurryPerSecond ?? 0));
 }

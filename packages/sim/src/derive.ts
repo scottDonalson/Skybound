@@ -20,6 +20,7 @@ import {
   neighbours,
   outputBonuses,
   stationsOf,
+  moneyOf,
   type StationsView,
   scoutRange,
   storageCaps,
@@ -92,6 +93,8 @@ export interface View {
   output: Record<number, number>;
   /** Building id to how each of its three jobs is going: bringing in, working, sending out. */
   work: Record<number, Work>;
+  /** Coin, a minute: what is in the purse, the tax people pay, what the buildings cost, and what is left of the tax. Null where there is no money. */
+  coin: { id: string; have: number; tax: number; upkeep: number; net: number } | null;
   /** Building id to its crew, station levels, anything broken and anything found. Workplaces only. */
   stations: Record<number, StationsView>;
   /** Building id to its layout bonus, as a fraction of output. */
@@ -287,6 +290,7 @@ export function derive(ctx: Ctx, run: Run): View {
   }
 
   const hauls = haulLosses(ctx, run);
+  const money = defs.rules.coin ? moneyOf(defs) : null;
   const stations: Record<number, StationsView> = {};
   for (const b of run.buildings) {
     const s = stationsOf(ctx, b, hauls[b.id]?.loss ?? 0);
@@ -312,6 +316,10 @@ export function derive(ctx: Ctx, run: Run): View {
     output: Object.fromEntries(Object.entries(tally.output).map(([id, perSecond]) => [id, perSecond * 60])),
     work: tally.work,
     stations: stations,
+    coin:
+      money === null
+        ? null
+        : { id: money, have: run.goods[money] ?? 0, tax: tally.tax * 60, upkeep: tally.upkeep * 60, net: Math.max(0, tally.tax - tally.upkeep) * 60 },
     bonuses: outputBonuses(ctx, run),
     served: housingBonuses(ctx, run.buildings),
     haul: hauls,

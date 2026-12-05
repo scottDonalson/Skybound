@@ -79,6 +79,7 @@ export const GOOD_ICON: Record<string, string> = {
   lamps: '🏮',
   grain: '🌾',
   bread: '🫓',
+  coin: '🪙',
 };
 
 export const FAMILY_NAME: Record<BlockerFamily, string> = {

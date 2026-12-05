@@ -8,6 +8,8 @@
  */
 
 import {
+  moneyOf,
+  upkeepOf,
   crewOf,
   haulLosses,
   housingCapacity,
@@ -33,6 +35,9 @@ export interface Tally {
   output: Record<number, number>;
   /** Building id to how each of its three jobs went this second. Workplaces that are switched on only. */
   work: Record<number, Work>;
+  /** Coin this second: what people paid in tax, and what the buildings cost to keep. */
+  tax: number;
+  upkeep: number;
   /** Per citizen tier. */
   staffing: number[];
   /** Per tier: how fully the workplaces that are not vital are staffed. See vitalGoods. */
@@ -111,6 +116,9 @@ interface Frame {
   vitalDemand: number[];
   capacity: number[];
   producers: Producer[];
+  /** The good that is money, and the coin a second every building together costs to keep. */
+  money: string | null;
+  upkeep: number;
 }
 
 function buildFrame(ctx: Ctx, run: Run): Frame {
@@ -163,6 +171,8 @@ function buildFrame(ctx: Ctx, run: Run): Frame {
     vitalDemand,
     capacity: housingCapacity(ctx, run.buildings),
     producers,
+    money: rules.coin ? moneyOf(ctx.defs) : null,
+    upkeep: run.buildings.reduce((sum, b) => sum + upkeepOf(ctx, b), 0) / 60,
   };
 }
 
@@ -289,6 +299,7 @@ function stepSecond(ctx: Ctx, frame: Frame, w: Working, foreground: boolean, tal
 
   // Citizens consume, lowest tier first, and each tier's population moves
   // toward what the island supports.
+  let tax = 0;
   for (let tier = 0; tier < rules.tiers.length; tier++) {
     const needs = rules.tiers[tier]!.needs;
     const count = w.citizens[tier] ?? 0;
@@ -312,6 +323,7 @@ function stepSecond(ctx: Ctx, frame: Frame, w: Working, foreground: boolean, tal
     }
     const satisfaction = asked === 0 ? 1 : met / asked;
     w.satisfaction[tier] = satisfaction;
+    tax += (heads * (rules.tiers[tier]!.tax ?? 0) * satisfaction) / 60;
 
     const target = (frame.capacity[tier] ?? 0) * satisfaction;
     if (count < target) {
@@ -322,6 +334,15 @@ function stepSecond(ctx: Ctx, frame: Frame, w: Working, foreground: boolean, tal
       // was taken down) leave either way.
       const stay = foreground ? target : (frame.capacity[tier] ?? 0);
       if (count > stay) w.citizens[tier] = Math.max(stay, count - 1 / rules.departureSeconds);
+    }
+  }
+
+  // Coin: tax, less what the buildings cost to keep, and never less than nothing.
+  if (frame.money !== null) {
+    if (tax > frame.upkeep) goods[frame.money] = (goods[frame.money] ?? 0) + tax - frame.upkeep;
+    if (tally) {
+      tally.tax = tax;
+      tally.upkeep = frame.upkeep;
     }
   }
 
@@ -364,7 +385,7 @@ function stepSecond(ctx: Ctx, frame: Frame, w: Working, foreground: boolean, tal
 }
 
 function emptyTally(): Tally {
-  return { produced: {}, consumed: {}, stalled: {}, output: {}, work: {}, staffing: [], restStaffing: [], workforceSupply: [], workforceDemand: [] };
+  return { produced: {}, consumed: {}, stalled: {}, output: {}, work: {}, tax: 0, upkeep: 0, staffing: [], restStaffing: [], workforceSupply: [], workforceDemand: [] };
 }
 
 function workingCopy(run: Run): Working {

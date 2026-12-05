@@ -34,6 +34,7 @@ const defsSchema = z.object({
           needs: z.array(flowSchema.extend({ from: z.number().int().positive().optional() })),
           promotionCost: goodsSchema,
           minLand: z.number().int().positive().optional(),
+          tax: z.number().nonnegative().optional(),
         })
       )
       .min(1),
@@ -59,6 +60,7 @@ const defsSchema = z.object({
         findMinutes: z.number().positive(),
       })
       .optional(),
+    coin: z.object({ upkeepPerTile: z.number().nonnegative(), hurryPerSecond: z.number().nonnegative() }).optional(),
     advancedLevel: z.number().int().min(1),
     tradeRateByLevel: z.array(z.number().positive().max(1)).min(1),
     crateIntervalSeconds: z.number().positive(),
@@ -67,7 +69,7 @@ const defsSchema = z.object({
     crateClearSeconds: z.number().nonnegative(),
   }),
   goods: z
-    .array(z.object({ id: z.string().min(1), name: z.string().min(1), value: z.number().positive().optional() }))
+    .array(z.object({ id: z.string().min(1), name: z.string().min(1), value: z.number().positive().optional(), money: z.literal(true).optional() }))
     .min(1),
   buildings: z.record(
     z.string(),

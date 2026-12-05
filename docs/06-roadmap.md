@@ -146,7 +146,9 @@ The owner dropped the week-of-play requirement on 2026-12-02 and moved on to M3.
 - [x] A pulse where something is built, upgraded or cleared.
 - [x] Inside a workplace (2026-12-05): a work board with its three jobs (bringing in, working, sending out, named per building), how each is going, workers present of needed and what share of its possible output it is making; and a room, seen from above, where figures carry and work at the pace of each job. Drawn in plain shapes and emoji until there is art.
 - [x] Four rules inside workplaces: the crew is shared between the three jobs by the player, stations are practised with work, something breaks now and then while the game is open, and finds turn up. `01-game-design.md` section 7. Bots leave crews even and take no finds; with that, the long-play check has first landing about 2h, first join about 17h 30m and second about 33h 30m, and the Sprint bots score 84% and 90% of the top step.
-- [ ] Not seen on a phone yet: the room, the work board's controls, the marks over buildings, and turning the island.
+- [x] Coin (2026-12-05): tax from people, gentle upkeep that never puts the purse in debt, one purse for all islands, selling and buying at a Mooring, and paying a crew to finish now. `01-game-design.md` section 7. The bots neither earn for a purpose nor spend, so the pacing figures above are unchanged.
+- [ ] Coin in building prices, with every price retuned and the bots taught to use it.
+- [ ] Not seen on a phone yet: coin on the top bar, the room, the work board's controls, the marks over buildings, and turning the island.
 - [ ] Art for the rooms: one flat picture per workplace and a few worker poses. Not yet possible to drop in; `09-art-guide.md`.
 - [ ] Workers seen on the island itself, at their buildings and on the roads.
 - [ ] 3D models and free rotation (owner's wish, 2026-12-05), to start with the artwork. Needs a 3D renderer in place of the flat map.

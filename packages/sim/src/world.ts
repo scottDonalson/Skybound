@@ -9,7 +9,7 @@
 
 import { applyAction } from './actions';
 import { derive, type View } from './derive';
-import { EPSILON, add, canAfford, housingCapacity, powInt, storageCaps, subtract } from './rules';
+import { EPSILON, add, canAfford, housingCapacity, powInt, storageCaps, subtract, moneyOf } from './rules';
 import { endlessId, endlessSky, type EndlessDef } from './endless';
 import { SIDES, berth, berthHolds, stitch, type Side } from './join';
 import { nextFloat, seedRng } from './rng';
@@ -539,6 +539,54 @@ function withIsland(world: World, islandId: string, run: Run): World {
   return { ...world, islands: { ...world.islands, [islandId]: run } };
 }
 
+/**
+ * Coin is one purse for the whole world, and it is kept at home. Whatever
+ * another island's people have paid in is carried home here.
+ */
+function gathered(def: WorldDef, world: World): World {
+  const money = moneyOf(def.defs);
+  const home = world.islands[def.home.id];
+  if (money === null || !home) return world;
+  let extra = 0;
+  let islands: Record<string, Run> | null = null;
+  for (const id in world.islands) {
+    const run = world.islands[id]!;
+    const here = run.goods[money] ?? 0;
+    if (id === def.home.id || here <= 0) continue;
+    extra += here;
+    islands = islands ?? { ...world.islands };
+    islands[id] = { ...run, goods: { ...run.goods, [money]: 0 } };
+  }
+  if (!islands) return world;
+  islands[def.home.id] = { ...home, goods: { ...home.goods, [money]: (home.goods[money] ?? 0) + extra } };
+  return { ...world, islands };
+}
+
+/** An island as its player sees it: with the world's purse to spend from. Home is returned as it is. */
+export function withPurse(def: WorldDef, world: World, islandId: string, run: Run): Run {
+  const money = moneyOf(def.defs);
+  const home = world.islands[def.home.id];
+  if (money === null || !home || islandId === def.home.id) return run;
+  const purse = home.goods[money] ?? 0;
+  return (run.goods[money] ?? 0) === purse ? run : { ...run, goods: { ...run.goods, [money]: purse } };
+}
+
+/** After something was done on an island with the purse in hand: what is left of it goes back home. */
+function purseReturned(def: WorldDef, world: World, islandId: string, run: Run): World {
+  const money = moneyOf(def.defs);
+  const home = world.islands[def.home.id];
+  if (money === null || !home || islandId === def.home.id) return withIsland(world, islandId, run);
+  const left = run.goods[money] ?? 0;
+  return {
+    ...world,
+    islands: {
+      ...world.islands,
+      [def.home.id]: { ...home, goods: { ...home.goods, [money]: left } },
+      [islandId]: { ...run, goods: { ...run.goods, [money]: 0 } },
+    },
+  };
+}
+
 function withShip(world: World, ship: Ship): World {
   return { ...world, ships: world.ships.map(s => (s.id === ship.id ? ship : s)) };
 }
@@ -609,8 +657,8 @@ export function applyWorldAction(def: WorldDef, world: World, action: WorldActio
           return fail('dock-in-use');
         }
       }
-      const result = applyAction(ctx, run, action.action);
-      return result.ok ? { ok: true, world: withIsland(world, action.islandId, result.run) } : fail(result.error);
+      const result = applyAction(ctx, withPurse(def, world, action.islandId, run), action.action);
+      return result.ok ? { ok: true, world: purseReturned(def, world, action.islandId, result.run) } : fail(result.error);
     }
 
     case 'buildShip': {
@@ -1077,7 +1125,7 @@ function traderArrives(def: WorldDef, world: World): World {
   let payGood: string | null = null;
   let lowest = Infinity;
   for (const g of def.defs.goods) {
-    if (g.id === good || !possible.has(g.id) || value(g.id) <= 0) continue;
+    if (g.id === good || g.money || !possible.has(g.id) || value(g.id) <= 0) continue;
     const share = (home.goods[g.id] ?? 0) / Math.max(1, caps[g.id] ?? 1);
     if (share < lowest) {
       lowest = share;
@@ -1150,7 +1198,7 @@ export function advanceWorld(def: WorldDef, world: World, seconds: number, optio
       const ctx = ctxOf(def, id, run);
       islands[id] = ctx ? advance(ctx, run, step, { foreground: options.viewing === id }) : run;
     }
-    current = { ...current, islands, time: current.time + step };
+    current = gathered(def, { ...current, islands, time: current.time + step });
     remaining -= step;
 
     for (const ship of current.ships) {
@@ -1225,7 +1273,7 @@ export function deriveWorld(def: WorldDef, world: World): WorldView {
     const run = world.islands[id]!;
     const ctx = ctxOf(def, id, run);
     if (!ctx) continue;
-    const view = derive(ctx, run);
+    const view = derive(ctx, withPurse(def, world, id, run));
     islands[id] = view;
     if (hasDock(def, run)) docks.push(id);
     const capacity = housingCapacity(ctx, run.buildings);

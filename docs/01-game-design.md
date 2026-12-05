@@ -57,6 +57,7 @@ The first player is the owner: someone who plays Gold and Goblins daily and spen
 | **Promote** | Raise a Roost and its residents to the next tier. |
 | **Roost** | A dwelling. |
 | **Hold** | A warehouse: raises storage on its island. |
+| **Coin** | Money. People pay it in tax; buildings cost upkeep out of that tax. One purse for all your islands. |
 | **Skydock** | Where ships are built and berthed. |
 | **Ship** | Scouts the sky, carries a landing party, or runs a route. |
 | **Sighting** | An island a scout has found but you have not landed on. |
@@ -114,6 +115,11 @@ Each island runs by the same rules. They are specified in `02-strategy-and-balan
   - *Things break.* About every forty minutes of work with the game open, something breaks at one station and halves its pace. The building's own people mend it in three minutes; a tap mends it at once. Nothing breaks while the player is away, in keeping with the rule that time away never costs anything.
   - *Finds.* Every twenty minutes of work a workplace turns something up, worth four minutes of what it makes, which waits there until taken.
   - *The room.* Each workplace can be looked inside: a room seen from above, with the three stations and the crew moving between them at the pace each job is really going. A work board lists the same in numbers. On the island a small mark hangs over a building with something broken or found. The room does not turn with the island, so it can be one flat picture.
+- **Coin.** Decided 2026-12-05 at the owner's suggestion, after Anno 1800. People pay tax: a Drifter 1 coin a minute, a Rigger 3, a Windwright 8, in full when they have everything they need and less in proportion when they do not, so keeping people supplied and ranking them up pays directly. The landing party pays nothing.
+  - *Upkeep is gentle.* Every building but a Roost costs half a coin a minute for each tile it stands on and each level it has; one switched off costs nothing. Upkeep comes out of the tax before it is paid in and can eat all of it, but never more: there is no debt, and the purse never goes down for standing still or for being away. The owner chose this over Anno's upkeep, which can bankrupt.
+  - *One purse.* Coin takes no storage and is not cargo. Whatever any island's people pay goes into one purse, kept at home and spent from anywhere.
+  - *What it buys, so far.* At a Mooring, goods are sold for coin and bought with it, at the Mooring's usual loss (a coin is worth four Driftwood). A crew can be paid to finish clearing now, a coin for every five seconds saved.
+  - *Not yet.* Buildings are still paid for in goods. Putting coin into their prices means retuning every price and teaching the balance bots to earn and spend it; it is the next step, once the income has been felt in play.
 - **Reach.** A Windbreak (in open sky the wind is what limits a house) lets every Roost within two tiles of it (counted along the grid, not diagonally) house a quarter more people, and reaches one tile further with each level. It needs workers like any workplace, so a Well beside one Roost is a loss and a Well among several is a gain. Being in reach of two does no more than one. Home is nine tiles square to leave room for this. Decided 2026-12-02 at the owner's suggestion, after Anno.
 - **Upgrading.** Two identical buildings merge into one of the next level. The result makes more than the pair on one tile, costs an upgrade fee in goods, and needs more workers than the pair did.
 - **Layout.** A building beside one that makes its input gets a bonus. A top-level building lifts its neighbours. Buildings move freely.

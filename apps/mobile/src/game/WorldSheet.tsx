@@ -107,7 +107,8 @@ function BerthPreview({ host, guest, at, holds }: { host: Run; guest: Run; at: {
 export function WorldSheet({ visible, onClose, def, world, view, viewing, act }: Props) {
   const held = Object.keys(world.islands);
   const nameOf = (id: string) => islandName(def, id);
-  const goods = def.defs.goods;
+  // Coin is not cargo: it is one purse, wherever you are.
+  const goods = def.defs.goods.filter(g => !g.money);
 
   const [shipId, setShipId] = useState<number | null>(null);
   const [sector, setSector] = useState(def.sectors[0] ?? '');
