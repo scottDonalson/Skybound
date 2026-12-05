@@ -10,7 +10,7 @@ The other documents make recommendations wherever a choice was needed. This one 
 
 | # | Decision | Recommendation | Needed by | Detail in |
 |---|---|---|---|---|
-| 1 | Monetization model: A (original promises), B (sell time), or C (full genre model) | B, then C if wanted. The owner is open to whichever the genre has proven (2026-12-05), and wants coin to be buyable | M4, because it shapes event rewards | `04-events-and-monetization.md` §4 |
+| 1 | Monetization model: A (original promises), B (sell time), or C (full genre model) | **Decided 2026-12-05: the hybrid.** B plus an event pass and timed offers; rewarded ads opt-in; no paid random chests at launch. Coin is buyable through the premium currency | M4, because it shapes event rewards | `04-events-and-monetization.md` §4 |
 | 2 | Spending guardrails: per-event cap, confirmation thresholds | Adopt a per-event cap | M7 | `04-events-and-monetization.md` §4 |
 | 3 | Backend: TypeScript on a managed platform, or Spring Boot | TypeScript, to share the simulation | M6 | `05-technical-architecture.md` §7 |
 | 4 | Blockers cleared by paying goods, or by mergeable units | Goods and a crew; test in M1 | End of M1 | `02-strategy-and-balance.md` §6 |
