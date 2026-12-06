@@ -5,4 +5,5 @@
 export const ART: Record<string, number> = {
   'room-condenser': require('../../assets/art/room-condenser.png'),
   'room-driftNet': require('../../assets/art/room-driftNet.png'),
+  'room-skyGarden': require('../../assets/art/room-skyGarden.png'),
 };

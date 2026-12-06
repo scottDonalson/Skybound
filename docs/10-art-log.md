@@ -71,3 +71,26 @@ The story, left to right: fuel is split, carried to the still and burned under i
 - Objects from one room can be carried to another (Duplicate Layer, with the other document as the destination), which keeps the same wood looking the same everywhere.
 - Arrange the stations to tell the story the game's carriers already act out: what is carried from the left station to the middle one should be what the middle one uses.
 
+---
+
+## room-skyGarden.png
+
+The room inside the Sky Garden. Working file: `Ventorum Working Imagesoom-skyGarden.psd`, begun 2026-12-06 from `template-room.psd`.
+
+The story, left to right: cans are filled at the water butt, carried to the bushes, which are watered and picked, and the berries are packed into baskets.
+
+| Date | Part | How it was made | Tool and model | Prompt | Kept |
+|---|---|---|---|---|---|
+| 2026-12-06 | Floor colour | By hand: a solid colour layer, `#6E5A3E` | Photoshop | none | As made |
+| 2026-12-06 | Soil over the floor | Generated into a selection just inside the canvas edge with the room empty, scaled up to cover the canvas, set to 39% opacity over the solid colour | Photoshop, Generative Fill, **Firefly Fill & Expand** | `top-down view of dark garden soil with a few small pebbles, flat colours, simple shapes, even lighting, mobile game background` | Variation 3 of 3 |
+| 2026-12-06 | Left station: water butt | By hand: one barrel carried over from `room-condenser.psd`, so water looks the same in both rooms | Photoshop (the barrel is a Firefly one made for the Condenser) | none new | As placed |
+| 2026-12-06 | Left station: watering cans | One can generated on empty soil, cut out, copied once and turned | Photoshop, Generative Fill, **Firefly Fill & Expand** | `one metal watering can with a long spout, seen from directly above, flat colours, simple shapes, mobile game art, plain background` | Variation 3 of 3, two copies |
+| 2026-12-06 | Middle station: the berry bed | Generated into a selection over the middle square, then cut out | Photoshop, Generative Fill, **Firefly Fill & Expand** | `a square raised wooden garden bed filled with leafy green bushes covered in blue-purple berries, seen from directly above, flat colours, simple shapes, mobile game art, plain background` | Variation 3 of 3 |
+| 2026-12-06 | Right station: baskets of berries | One basket generated; the layer copied twice and each copy set to a different variation; all three cut out and set in a triangle | Photoshop, Generative Fill, **Firefly Fill & Expand** | `one round woven wicker basket filled to the top with blue-purple berries, seen from directly above, flat colours, simple shapes, mobile game art, plain background` | All three variations, one per basket |
+
+### What was learned making this room
+
+- A dark, busy texture wants a lower opacity than a calm one: soil at 39% where the stone was 42% and still looked plain enough.
+- Ask for a container full of things ("a bed filled with bushes", "a basket filled with berries") and the tool does well; it is only counting separate objects that it cannot do.
+- The third room took about half the time of the first, with nothing to correct.
+

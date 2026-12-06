@@ -185,7 +185,7 @@ export const ERROR_TEXT: Record<string, string> = {
 export const JOBS: Record<string, readonly [string, string, string]> = {
   driftNet: ['Cast the nets', 'Haul in and sort', 'Stack the wood'],
   condenser: ['Split the fuel', 'Fire the still', 'Fill the casks'],
-  skyGarden: ['Water the bushes', 'Pick the berries', 'Pack the baskets'],
+  skyGarden: ['Fill the cans', 'Tend and pick', 'Pack the baskets'],
   oreCollector: ['Shore up the pit', 'Dig the ore', 'Load the carts'],
   smelter: ['Feed the furnace', 'Smelt the ore', 'Cart out the metal'],
   cottonField: ['Tend the rows', 'Pick the cotton', 'Bale it'],
@@ -237,7 +237,7 @@ export const FINDS: Record<string, string> = {
 export const BROKEN: Record<string, readonly [string, string, string]> = {
   driftNet: ['A net has torn', 'The sorting hooks are bent', 'The stacking sledge has lost a runner'],
   condenser: ['The splitting axe is blunt', 'The fire grate has cracked', 'A cask is leaking'],
-  skyGarden: ['The water channel is blocked', 'The ladders need new rungs', 'The baskets have split'],
+  skyGarden: ['The water butt has sprung a leak', 'The ladders need new rungs', 'The baskets have split'],
   oreCollector: ['A pit prop has slipped', 'The picks are blunt', 'A cart has lost a wheel'],
   smelter: ['The charging door has jammed', 'The bellows have split', 'A mould has cracked'],
   cottonField: ['The hoes are blunt', 'The picking sacks have torn', 'The baling press has stuck'],
