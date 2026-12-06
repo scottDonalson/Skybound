@@ -259,7 +259,8 @@ export const starts: StartDef[] = [
     blurb: 'A long reach of land with a Skydock and a ship.',
     good: 'A Skydock and a ship from the first minute. The sky is open at once.',
     hard: 'Thin, awkward land. What it lacks must be shipped in.',
-    world: { ...world, home: windwardReach, startShips: 1 },
+    // It begins in the south, in the gales: from the north, in the rains, the bots could not bring an island home.
+    world: { ...world, home: windwardReach, startShips: 1, startSector: 'south' },
   },
 ];
 

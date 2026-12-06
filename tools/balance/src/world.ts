@@ -24,8 +24,9 @@ function clock(seconds: number | undefined): string {
 
 // `npm run balance:world -- 40 shelf` plays from another start.
 const start = starts.find(s => s.id === process.argv[3]) ?? starts[0]!;
-const world = worldFor(start.id);
-console.log(`Start: ${start.name}`);
+// A fourth argument tries the start from another part of the sky: `-- 40 reach south`.
+const world = process.argv[4] ? { ...worldFor(start.id), startSector: process.argv[4] } : worldFor(start.id);
+console.log(`Start: ${start.name}${process.argv[4] ? ` from the ${process.argv[4]}` : ''}`);
 const problems = validateWorld(world);
 if (problems.length > 0) {
   console.log('Content problems:\n' + problems.map(p => `  - ${p}`).join('\n'));

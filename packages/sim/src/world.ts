@@ -179,6 +179,8 @@ export interface WorldDef {
   home: IslandDef;
   /** Ships tied up at home when the game begins. None when omitted. */
   startShips?: number;
+  /** The region home begins in, and so the season it begins with. The first sector when omitted. */
+  startSector?: string;
   sky: SkyIslandDef[];
   sectors: string[];
   rules: WorldRules;
@@ -559,6 +561,7 @@ export function createWorld(def: WorldDef, seed: number): World {
     nextShipId: (def.startShips ?? 0) + 1,
     lastScout: null,
     sailing: null,
+    ...(def.startSector !== undefined && def.sectors.includes(def.startSector) ? { homeSector: def.startSector } : {}),
     lastJoin: null,
     claimed: [],
     traders: [],

@@ -13,8 +13,8 @@ export const windwardReach = shapedIsland(83, 0.22, {
   id: 'homestead',
   name: 'Windward Reach',
   ground: [
-    'CCCCsKsCC',
-    'CCcCCsCCC',
+    'CCCCCKCCC',
+    'CCcCCCCCC',
     'CccCCCCoC',
     'ccccCCCCC',
     'ccc.cCoCC',
