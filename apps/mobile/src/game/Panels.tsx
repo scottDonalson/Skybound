@@ -110,71 +110,124 @@ function rate(perMinute: number): string {
 // ---------------------------------------------------------------------------
 
 export function Hud({ ctx, run, view, onMenu, season }: { ctx: Ctx; run: Run; view: View; onMenu: () => void; season?: string | null }) {
+  // Folded by default: the map is what the screen is for. A tap on the bar opens the detail out.
+  const [open, setOpen] = useState(false);
   const goods = ctx.defs.goods.filter(g => (view.caps[g.id] ?? 0) > 0 && !g.money);
   const busy = run.crews.filter(c => c !== null);
+  // Folded, only what this island has or is making: a dozen goods at nought say nothing.
+  const live = goods.filter(g => (run.goods[g.id] ?? 0) >= 1 || Math.abs(view.rates[g.id]?.net ?? 0) > 0.05);
+  const people = view.tiers.reduce((n, t) => n + t.count, 0);
+  const short = view.tiers.some(t => t.supply < t.demand);
   return (
     <RNView style={styles.hud}>
       <RNView style={styles.hudTop}>
-        <Text style={styles.title}>{ctx.island.name}</Text>
+        <TouchableOpacity
+          style={styles.hudFold}
+          accessibilityRole="button"
+          accessibilityLabel={open ? 'Show less about this island' : 'Show more about this island'}
+          onPress={() => setOpen(!open)}
+          hitSlop={8}
+        >
+          <Text style={styles.title}>
+            {ctx.island.name} <Text style={styles.foldMark}>{open ? '▴' : '▾'}</Text>
+          </Text>
+        </TouchableOpacity>
         <TouchableOpacity accessibilityRole="button" accessibilityLabel="Menu and settings" onPress={onMenu} hitSlop={12}>
           <Text style={styles.menu}>☰</Text>
         </TouchableOpacity>
       </RNView>
 
-      <RNView style={styles.goods}>
-        {goods.map(g => {
-          const amount = Math.floor(run.goods[g.id] ?? 0);
-          const cap = view.caps[g.id] ?? 0;
-          const net = view.rates[g.id]?.net ?? 0;
-          const full = amount >= cap;
-          return (
-            <RNView key={g.id} style={styles.good}>
-              <Text style={[styles.goodAmount, full && styles.full]}>
-                {GOOD_ICON[g.id] ?? g.name} {amount}
-                <Text style={styles.goodCap}>/{cap}</Text>
-              </Text>
-              <Text style={[styles.goodRate, net < -0.05 && styles.short, net > 0.05 && styles.enough]}>
-                {full && net <= 0.05 ? 'full' : rate(net)}
-              </Text>
-            </RNView>
-          );
-        })}
-      </RNView>
+      {open ? (
+        <>
+          <RNView style={styles.goods}>
+            {goods.map(g => {
+              const amount = Math.floor(run.goods[g.id] ?? 0);
+              const cap = view.caps[g.id] ?? 0;
+              const net = view.rates[g.id]?.net ?? 0;
+              const full = amount >= cap;
+              return (
+                <RNView key={g.id} style={styles.good}>
+                  <Text style={[styles.goodAmount, full && styles.full]}>
+                    {GOOD_ICON[g.id] ?? g.name} {amount}
+                    <Text style={styles.goodCap}>/{cap}</Text>
+                  </Text>
+                  <Text style={[styles.goodRate, net < -0.05 && styles.short, net > 0.05 && styles.enough]}>
+                    {full && net <= 0.05 ? 'full' : rate(net)}
+                  </Text>
+                </RNView>
+              );
+            })}
+          </RNView>
 
-      {season ? <Text style={styles.hudLine}>{season}</Text> : null}
-      {view.coin ? (
-        <Text
-          style={styles.hudLine}
-          accessibilityLabel={`Coin: ${Math.floor(view.coin.have)}. ${rate(view.coin.net)} a minute: ${Math.round(view.coin.tax * 10) / 10} in tax, less ${Math.round(view.coin.upkeep * 10) / 10} for upkeep.`}
-        >
-          {GOOD_ICON[view.coin.id] ?? 'Coin'}{' '}
-          <Text style={view.coin.have >= view.coin.cap ? styles.full : undefined}>
-            {Math.floor(view.coin.have).toLocaleString('en-US')}
-            {Number.isFinite(view.coin.cap) ? <Text style={styles.goodCap}>/{view.coin.cap.toLocaleString('en-US')}</Text> : null}
-          </Text>{' '}
-          ·{' '}
-          <Text style={view.coin.net > 0.05 ? styles.enough : view.coin.upkeep > 0 ? styles.short : undefined}>
-            {view.coin.have >= view.coin.cap ? 'purse full' : rate(view.coin.net)}
-          </Text>
-          {'  '}(tax {Math.round(view.coin.tax * 10) / 10} − upkeep {Math.round(view.coin.upkeep * 10) / 10})
-        </Text>
-      ) : null}
-      {view.tiers
-        .filter(t => t.capacity > 0 || t.count > 0 || t.demand > 0 || t.tier === 0)
-        .map(t => (
-          <Text key={t.tier} style={styles.hudLine}>
-            👥 {t.name}: {t.count} here, room for {t.capacity} ·{' '}
-            <Text style={t.supply < t.demand ? styles.short : undefined}>
-              🛠 {t.supply} workers, {t.demand} needed
+          {season ? <Text style={styles.hudLine}>{season}</Text> : null}
+          {view.coin ? (
+            <Text
+              style={styles.hudLine}
+              accessibilityLabel={`Coin: ${Math.floor(view.coin.have)}. ${rate(view.coin.net)} a minute: ${Math.round(view.coin.tax * 10) / 10} in tax, less ${Math.round(view.coin.upkeep * 10) / 10} for upkeep.`}
+            >
+              {GOOD_ICON[view.coin.id] ?? 'Coin'}{' '}
+              <Text style={view.coin.have >= view.coin.cap ? styles.full : undefined}>
+                {Math.floor(view.coin.have).toLocaleString('en-US')}
+                {Number.isFinite(view.coin.cap) ? <Text style={styles.goodCap}>/{view.coin.cap.toLocaleString('en-US')}</Text> : null}
+              </Text>{' '}
+              ·{' '}
+              <Text style={view.coin.net > 0.05 ? styles.enough : view.coin.upkeep > 0 ? styles.short : undefined}>
+                {view.coin.have >= view.coin.cap ? 'purse full' : rate(view.coin.net)}
+              </Text>
+              {'  '}(tax {Math.round(view.coin.tax * 10) / 10} − upkeep {Math.round(view.coin.upkeep * 10) / 10})
             </Text>
+          ) : null}
+          {view.tiers
+            .filter(t => t.capacity > 0 || t.count > 0 || t.demand > 0 || t.tier === 0)
+            .map(t => (
+              <Text key={t.tier} style={styles.hudLine}>
+                👥 {t.name}: {t.count} here, room for {t.capacity} ·{' '}
+                <Text style={t.supply < t.demand ? styles.short : undefined}>
+                  🛠 {t.supply} workers, {t.demand} needed
+                </Text>
+              </Text>
+            ))}
+          <Text style={styles.hudLine}>
+            {busy.length > 0
+              ? `⛏ Clearing, ${formatDuration(Math.min(...busy.map(c => c!.remaining)))} left`
+              : '⛏ Crew idle'}
           </Text>
-        ))}
-      <Text style={styles.hudLine}>
-        {busy.length > 0
-          ? `⛏ Clearing, ${formatDuration(Math.min(...busy.map(c => c!.remaining)))} left`
-          : '⛏ Crew idle'}
-      </Text>
-      {view.bottleneck && <Text style={styles.bottleneck}>⚠ {view.bottleneck}</Text>}
+          {view.bottleneck && <Text style={styles.bottleneck}>⚠ {view.bottleneck}</Text>}
+        </>
+      ) : (
+        <TouchableOpacity activeOpacity={0.8} onPress={() => setOpen(true)} accessibilityRole="button" accessibilityLabel="Show more about this island">
+          <RNView style={styles.goods}>
+            {live.map(g => {
+              const amount = Math.floor(run.goods[g.id] ?? 0);
+              const cap = view.caps[g.id] ?? 0;
+              const net = view.rates[g.id]?.net ?? 0;
+              return (
+                <Text key={g.id} style={[styles.hudChip, amount >= cap && styles.full, net < -0.05 && amount < cap && styles.short]}>
+                  {GOOD_ICON[g.id] ?? g.name} {amount}
+                  {net < -0.05 ? ' ↓' : ''}
+                </Text>
+              );
+            })}
+            {view.coin ? (
+              <Text style={[styles.hudChip, view.coin.have >= view.coin.cap && styles.full]}>
+                {GOOD_ICON[view.coin.id] ?? 'Coin'} {Math.floor(view.coin.have).toLocaleString('en-US')}
+              </Text>
+            ) : null}
+            <Text style={[styles.hudChip, short && styles.short]}>👥 {people}</Text>
+            <Text style={styles.hudChip}>⛏ {busy.length > 0 ? formatDuration(Math.min(...busy.map(c => c!.remaining))) : 'idle'}</Text>
+          </RNView>
+          {season ? (
+            <Text style={styles.hudLine} numberOfLines={1}>
+              {season}
+            </Text>
+          ) : null}
+          {view.bottleneck ? (
+            <Text style={styles.bottleneck} numberOfLines={1}>
+              ⚠ {view.bottleneck}
+            </Text>
+          ) : null}
+        </TouchableOpacity>
+      )}
     </RNView>
   );
 }
@@ -669,10 +722,9 @@ function BuildingPanel({ ctx, run, view, act, close, buildingId, discovery }: Pa
         </Text>
       ))}
       {stalled ? <Text style={styles.warn}>{STALL_TEXT[stalled]}</Text> : null}
-      {producing ? <WorkBoard ctx={ctx} run={run} view={view} building={building} act={act} /> : null}
       {producing ? (
         <RNView style={styles.actions}>
-          <Button label="Look inside" onPress={() => setInside(true)} />
+          <Button label="Look inside: the work board" onPress={() => setInside(true)} />
         </RNView>
       ) : null}
       {producing ? (
@@ -948,6 +1000,9 @@ function KeelPanel({ ctx, run, view, act, close }: PanelProps) {
 const styles = StyleSheet.create({
   hud: { backgroundColor: '#152232', paddingHorizontal: 12, paddingBottom: 8 },
   hudTop: { flexDirection: 'row', justifyContent: 'space-between', alignItems: 'center' },
+  hudFold: { flex: 1 },
+  foldMark: { color: '#9FB2C6', fontSize: 14 },
+  hudChip: { color: '#E6EEF5', fontSize: 14, fontWeight: '600', marginRight: 12, marginBottom: 2 },
   title: { color: '#FFFFFF', fontSize: 18, fontWeight: '700' },
   menu: { color: '#FFFFFF', fontSize: 22, paddingHorizontal: 4 },
   goods: { flexDirection: 'row', flexWrap: 'wrap', marginTop: 4 },
@@ -959,7 +1014,7 @@ const styles = StyleSheet.create({
   hudLine: { color: '#C8D5E2', fontSize: 12, marginTop: 4 },
   bottleneck: { color: '#FFD166', fontSize: 12, marginTop: 3 },
 
-  panel: { backgroundColor: '#152232', paddingHorizontal: 14, paddingTop: 10, paddingBottom: 18, maxHeight: 360 },
+  panel: { backgroundColor: '#152232', paddingHorizontal: 14, paddingTop: 10, paddingBottom: 18, maxHeight: 280 },
   panelScroll: { paddingBottom: 14 },
   header: { flexDirection: 'row', alignItems: 'center', marginBottom: 6 },
   headerText: { flex: 1 },

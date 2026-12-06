@@ -358,13 +358,11 @@ export const GameScreen: React.FC = () => {
       {worldView.challenge ? (
         <View style={styles.challenge}>
           <View style={styles.challengeText}>
-            <Text style={styles.challengeTitle}>
+            <Text style={styles.challengeTitle} numberOfLines={1}>
               🎯 {challengeText(worldDef, worldView.challenge.goal)}
             </Text>
-            <Text style={styles.challengeNote}>
-              {worldView.challenge.done ? 'Done.' : `${worldView.challenge.have} of ${worldView.challenge.want}.`} Pays {formatGoods(worldView.challenge.reward)}
-              {'  ·  '}
-              {worldView.challenge.index + 1}/{worldView.challenge.total}
+            <Text style={styles.challengeNote} numberOfLines={1}>
+              {worldView.challenge.done ? 'Done' : `${worldView.challenge.have}/${worldView.challenge.want}`} · {formatGoods(worldView.challenge.reward)}
             </Text>
           </View>
           {worldView.challenge.done ? (
@@ -696,10 +694,10 @@ const styles = StyleSheet.create({
   guideText: { color: '#F2F7FB', fontSize: 13, lineHeight: 18, flex: 1 },
   guideClose: { color: '#9FB2C6', fontSize: 16, marginLeft: 10 },
   guideGotIt: { color: '#FFE066', fontWeight: '700', fontSize: 14, paddingLeft: 12 },
-  challenge: { flexDirection: 'row', alignItems: 'center', backgroundColor: '#22364B', paddingHorizontal: 14, paddingVertical: 8, borderTopWidth: 1, borderTopColor: '#152232' },
+  challenge: { flexDirection: 'row', alignItems: 'center', backgroundColor: '#22364B', paddingHorizontal: 14, paddingVertical: 5, borderTopWidth: 1, borderTopColor: '#152232' },
   challengeText: { flex: 1 },
-  challengeTitle: { color: '#FFFFFF', fontSize: 15, fontWeight: '700' },
-  challengeNote: { color: '#B9C7D6', fontSize: 13, marginTop: 2 },
+  challengeTitle: { color: '#FFFFFF', fontSize: 14, fontWeight: '700' },
+  challengeNote: { color: '#B9C7D6', fontSize: 12 },
   challengeClaim: { backgroundColor: '#3DDC84', borderRadius: 10, paddingHorizontal: 16, paddingVertical: 9, marginLeft: 10 },
   challengeClaimText: { color: '#10301E', fontWeight: '800', fontSize: 15 },
   loading: { flex: 1, alignItems: 'center', justifyContent: 'center', backgroundColor: '#152232' },
