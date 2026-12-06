@@ -10,8 +10,12 @@ A picture is a PNG with a transparent background, named for what it shows:
     dwelling-3.png           the same building at level 3 only
     dwelling-t1.png          a Roost of the second tier of people (t0 Drifters, t1 Riggers, t2 Windwrights)
     dwelling-t1-3.png        both
+    dwelling-winter.png      the same building in one season (spring, summer, autumn, winter)
+    dwelling-v1.png          the same building seen after the island is turned a quarter (v1, v2, v3)
     blocker-cloudbank.png    a blocker
     keel.png, keel-rigged.png   the Keelstone
+    room-smelter.png         the room inside a workplace, seen from above
+    worker.png               one of your people, as seen in the rooms
 
 The game uses the most exact picture it has and falls back to the shape it
 draws itself, so pictures can be added one at a time.
@@ -44,6 +48,14 @@ BUILDINGS = [
     'grainTerrace', 'bakehouse', 'shipyard',
 ]
 BLOCKERS = ['cloudbank', 'thickCloudbank', 'overgrowth', 'rockfall', 'stormwall']
+# Workplaces: the buildings that have a room inside.
+ROOMS = [
+    'driftNet', 'condenser', 'skyGarden', 'oreCollector', 'smelter', 'cottonField', 'loom', 'workshop',
+    'resinTap', 'lampworks', 'grainTerrace', 'bakehouse',
+]
+# A room is drawn three wide by two tall, whatever the phone.
+ROOM = (1200, 800)
+WORKER = (160, 224)
 
 
 def canvas(w, h):
@@ -57,12 +69,24 @@ def footprint_of(name):
         return (1, 1)
     if name.startswith('blocker-'):
         return (1, 1) if name[len('blocker-'):] in BLOCKERS else None
-    m = re.fullmatch(r'([A-Za-z]+)(-t[0-2])?(-[1-4])?', name)
+    m = re.fullmatch(r'([A-Za-z]+)(-t[0-2])?(-[1-4])?(-(?:spring|summer|autumn|winter))?(-v[0-3])?', name)
     if not m or m.group(1) not in BUILDINGS:
         return None
     if m.group(2) and m.group(1) != 'dwelling':
         return None
-    return SIZES.get(m.group(1), (1, 1))
+    w, h = SIZES.get(m.group(1), (1, 1))
+    # Seen from the side, a long building runs the other way across the picture.
+    return (h, w) if m.group(5) in ('-v1', '-v3') else (w, h)
+
+
+def wanted_size(name):
+    """Width and height in pixels a picture of this name should have, or None if the game does not know the name."""
+    if name == 'worker':
+        return WORKER
+    if name.startswith('room-'):
+        return ROOM if name[len('room-'):] in ROOMS else None
+    size = footprint_of(name)
+    return None if size is None else canvas(*size)
 
 
 def register():
@@ -70,19 +94,20 @@ def register():
     names = sorted(f[:-4] for f in os.listdir(ART) if f.lower().endswith('.png'))
     kept = []
     for name in names:
-        size = footprint_of(name)
+        size = wanted_size(name)
         if size is None:
             print(f'  SKIPPED  {name}.png: not a name the game knows. See the list in docs/09-art-guide.md.')
             continue
         with Image.open(os.path.join(ART, name + '.png')) as image:
             width, height = image.size
-            want_w, want_h = canvas(*size)
+            want_w, want_h = size
             note = ''
             if abs(width / height - want_w / want_h) > 0.02:
                 note = f'  WARNING: {width}x{height} is not the shape of its template ({want_w}x{want_h}); it will sit wrongly on its tiles.'
             elif width < want_w // 2:
                 note = f'  note: {width}x{height} is small; {want_w}x{want_h} stays sharp when zoomed in.'
-            if image.mode not in ('RGBA', 'LA') and 'transparency' not in image.info:
+            # A room fills its canvas; everything else stands on ground the game draws.
+            if not name.startswith('room-') and image.mode not in ('RGBA', 'LA') and 'transparency' not in image.info:
                 note += '  WARNING: no transparency: it will be drawn as a solid rectangle.'
             print(f'  ok       {name}.png{note}')
         kept.append(name)
@@ -142,10 +167,51 @@ def template(w, h, path):
     print(f'  {os.path.basename(path)}  {width}x{height}')
 
 
+def room_template(path):
+    """Where things stand in a room: the three stations, the ways between them, and where the crew works."""
+    width, height = ROOM
+    image = Image.new('RGBA', (width, height), (0, 0, 0, 0))
+    draw = ImageDraw.Draw(image)
+    mid = int(height * 0.46)
+    pad = 110
+    lane = (60, 120, 200, 70)
+    # The ways the carriers walk: in to the middle, and from the middle out.
+    draw.rectangle([int(width * 0.15) + pad, mid - 80, int(width * 0.5) - pad, mid + 80], fill=lane)
+    draw.rectangle([int(width * 0.5) + pad, mid - 80, int(width * 0.85) - pad, mid + 80], fill=lane)
+    # Where the crew stands to work: above and below the middle station.
+    draw.rectangle([int(width * 0.5) - 230, mid - 250, int(width * 0.5) + 230, mid - 130], fill=(230, 160, 60, 70))
+    draw.rectangle([int(width * 0.5) - 230, mid + 130, int(width * 0.5) + 230, mid + 250], fill=(230, 160, 60, 70))
+    for share, label in [(0.15, '1 bringing in'), (0.5, '2 working'), (0.85, '3 sending out')]:
+        x = int(width * share)
+        draw.rectangle([x - pad, mid - pad, x + pad, mid + pad], fill=(124, 196, 127, 110), outline=(40, 90, 50, 255), width=3)
+        draw.text((x - pad + 8, mid - pad + 8), label, fill=(20, 60, 30, 255))
+    # The game writes each station's name under it and a banner along the bottom.
+    draw.rectangle([0, mid + pad + 10, width - 1, mid + pad + 90], outline=(255, 0, 255, 160))
+    draw.text((8, mid + pad + 14), 'the game writes the station names here', fill=(255, 0, 255, 255))
+    draw.rectangle([0, 0, width - 1, height - 1], outline=(255, 0, 255, 255))
+    draw.text((8, 8), f'a room   {width} x {height} px   seen from straight above\ngreen: the three stations   blue: where carriers walk   orange: where the crew works\nfill the whole canvas: a room has no transparent parts\ndelete this layer before exporting', fill=(255, 0, 255, 255))
+    image.save(path)
+    print(f'  {os.path.basename(path)}  {width}x{height}')
+
+
+def worker_template(path):
+    width, height = WORKER
+    image = Image.new('RGBA', (width, height), (0, 0, 0, 0))
+    draw = ImageDraw.Draw(image)
+    draw.ellipse([44, 20, 116, 92], outline=(40, 90, 50, 255), fill=(124, 196, 127, 110), width=3)
+    draw.rounded_rectangle([30, 86, 130, 204], radius=40, outline=(40, 90, 50, 255), fill=(124, 196, 127, 110), width=3)
+    draw.rectangle([0, 0, width - 1, height - 1], outline=(255, 0, 255, 255))
+    draw.text((6, 4), f'{width}x{height}  from above', fill=(255, 0, 255, 255))
+    image.save(path)
+    print(f'  {os.path.basename(path)}  {width}x{height}')
+
+
 def templates():
     os.makedirs(TEMPLATES, exist_ok=True)
     for w, h in [(1, 1), (2, 1), (2, 2)]:
         template(w, h, os.path.join(TEMPLATES, f'template-{w}x{h}.png'))
+    room_template(os.path.join(TEMPLATES, 'template-room.png'))
+    worker_template(os.path.join(TEMPLATES, 'template-worker.png'))
 
 
 if __name__ == '__main__':

@@ -156,6 +156,8 @@ export const ERROR_TEXT: Record<string, string> = {
   'no-such-ship': 'That ship is gone.',
   'ship-busy': 'That ship is already out.',
   'bad-sector': 'Pick a direction.',
+  'already-there': 'Home is already there.',
+  'under-way': 'Home is already under sail.',
   'bad-range': 'Pick how far to look.',
   'not-sighted': 'Nobody has seen that island yet.',
   'bad-route': 'A route needs two different islands you hold.',
@@ -245,3 +247,22 @@ export const BROKEN: Record<string, readonly [string, string, string]> = {
   grainTerrace: ['A water channel has silted up', 'The scythes are blunt', 'The sacks have split'],
   bakehouse: ['The oven door has dropped', 'The kneading trough has cracked', 'A cooling rack has collapsed'],
 };
+
+/**
+ * How each season looks: its mark, the sky from top to horizon, and a wash laid over the ground.
+ * Until there is seasonal art this is all that changes.
+ */
+export const SEASON_LOOK: Record<string, { icon: string; sky: [string, string, string]; wash: string; washOpacity: number }> = {
+  spring: { icon: '🌧️', sky: ['#8FBFDC', '#BFE0EC', '#DCEBD8'], wash: '#7CCB6B', washOpacity: 0.14 },
+  summer: { icon: '☀️', sky: ['#8FD0F0', '#BFE6F5', '#F6E3C5'], wash: '#FFE07A', washOpacity: 0.08 },
+  autumn: { icon: '🍂', sky: ['#B9A9C9', '#E6C9B0', '#F4C38A'], wash: '#D9822B', washOpacity: 0.2 },
+  winter: { icon: '❄️', sky: ['#A9BCD0', '#D5E0EA', '#EEF3F7'], wash: '#FFFFFF', washOpacity: 0.38 },
+};
+
+/** What a season does, in a line: "💧 +25%  🪨 −25%". */
+export function seasonEffects(output: Readonly<Record<string, number>>): string {
+  return Object.entries(output)
+    .sort((a, b) => b[1] - a[1])
+    .map(([good, factor]) => `${GOOD_ICON[good] ?? good} ${factor >= 1 ? '+' : '−'}${Math.round(Math.abs(factor - 1) * 100)}%`)
+    .join('  ');
+}

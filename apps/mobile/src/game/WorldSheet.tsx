@@ -26,7 +26,7 @@ import {
   type WorldDef,
   type WorldView,
 } from '@skybound/sim';
-import { GOOD_ICON, NODE_NAME, formatDuration, formatGoods } from './look';
+import { GOOD_ICON, NODE_NAME, formatDuration, formatGoods, SEASON_LOOK, seasonEffects } from './look';
 
 interface Props {
   visible: boolean;
@@ -157,6 +157,58 @@ export function WorldSheet({ visible, onClose, def, world, view, viewing, act }:
 
         <ScrollView contentContainerStyle={styles.scroll}>
           {/* Your people: the scoreboard */}
+          {view.seasons ? (
+            <>
+              <Text style={styles.section}>Seasons</Text>
+              <Text style={styles.note}>
+                Each part of the sky is in a different season, and they all move on in {formatDuration(Math.ceil(view.seasons.turnsIn / 60) * 60)}. An island
+                has the season of where it is. Home can be sailed to another part.
+              </Text>
+              {view.seasons.regions.map(region => {
+                const look = SEASON_LOOK[region.season.id];
+                const there = Object.keys(view.seasons!.islands).filter(id => view.seasons!.islands[id]!.sector === region.sector);
+                const bound = view.seasons!.voyage?.to === region.sector;
+                return (
+                  <View key={region.sector} style={styles.card}>
+                    <Text style={styles.cardTitle}>
+                      {look?.icon ?? ''} {cap(region.sector)}: {region.season.name}
+                      {region.home ? ' · home is here' : ''}
+                    </Text>
+                    <Text style={styles.note}>{seasonEffects(region.season.output)}</Text>
+                    <Text style={styles.note}>
+                      Next: {SEASON_LOOK[region.next.id]?.icon ?? ''} {region.next.name} ({seasonEffects(region.next.output)})
+                    </Text>
+                    {there.length > 0 ? <Text style={styles.note}>Here: {there.map(nameOf).join(', ')}</Text> : null}
+                    {bound ? (
+                      <Text style={styles.note}>Home arrives in {formatDuration(view.seasons!.voyage!.secondsLeft)}.</Text>
+                    ) : !region.home ? (
+                      <Button
+                        quiet
+                        label={`Sail home here · ${formatGoods(view.seasons!.voyageCost)} · ${formatDuration(view.seasons!.voyageSeconds)}`}
+                        disabled={view.seasons!.voyage !== null}
+                        onPress={() => act({ type: 'voyage', sector: region.sector })}
+                      />
+                    ) : null}
+                  </View>
+                );
+              })}
+              <View style={styles.card}>
+                <Text style={styles.cardTitle}>
+                  Home's sails: {view.seasons.sails} of {view.seasons.sailsMax}
+                </Text>
+                {view.seasons.nextSails ? (
+                  <>
+                    <Text style={styles.note}>
+                      Better sails would make the voyage {formatDuration(view.seasons.nextSails.seconds)} where it is {formatDuration(view.seasons.voyageSeconds)}.
+                    </Text>
+                    <Button quiet label={`Fit better sails · ${formatGoods(view.seasons.nextSails.cost)}`} onPress={() => act({ type: 'upgradeSails' })} />
+                  </>
+                ) : (
+                  <Text style={styles.note}>The best sails there are.</Text>
+                )}
+              </View>
+            </>
+          ) : null}
           <Text style={styles.section}>Your people</Text>
           {view.people.map(p => (
             <Text key={p.tier} style={styles.line}>
@@ -520,6 +572,8 @@ const styles = StyleSheet.create({
   section: { color: '#FFD166', fontSize: 15, fontWeight: '700', marginTop: 18, marginBottom: 4 },
   line: { color: '#FFFFFF', fontSize: 15, marginTop: 2 },
   note: { color: '#9FB2C6', fontSize: 13, marginTop: 3 },
+  card: { backgroundColor: 'rgba(255,255,255,0.07)', borderRadius: 10, padding: 10, marginTop: 8 },
+  cardTitle: { color: '#FFFFFF', fontSize: 15, fontWeight: '700' },
   reached: { color: '#7BE0A1' },
   milestones: { marginTop: 4 },
   milestone: { flexDirection: 'row', alignItems: 'center', justifyContent: 'space-between', minHeight: 30, marginTop: 4 },

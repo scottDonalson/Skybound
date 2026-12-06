@@ -10,7 +10,7 @@
 import { applyAction } from './actions';
 import { derive, type View } from './derive';
 import { EPSILON, add, canAfford, housingCapacity, powInt, storageCaps, subtract, moneyOf } from './rules';
-import { endlessId, endlessSky, type EndlessDef } from './endless';
+import { endlessId, endlessSky, parseEndless, type EndlessDef } from './endless';
 import { SIDES, berth, berthHolds, stitch, type Side } from './join';
 import { nextFloat, seedRng } from './rng';
 import { createRun } from './run';
@@ -33,7 +33,36 @@ export interface SkyIslandDef {
   sailCost: Goods;
 }
 
+/** One of the seasons the sky turns through. */
+export interface SeasonDef {
+  id: string;
+  name: string;
+  /** A multiplier on everything made of a good, by good. Goods not named are made as usual. */
+  output: Readonly<Record<string, number>>;
+}
+
+/**
+ * Seasons. The sky has a region for each direction (WorldDef.sectors), and
+ * each is in a different season: the first sector is in the first season when
+ * the game begins, the second in the second, and so on. Every `seconds` they
+ * all move on by one, so nowhere keeps its season. An island has the season
+ * of the region it is in. Home can be sailed to another region; nothing else
+ * moves.
+ */
+export interface SeasonRules {
+  /** How long a season lasts. */
+  seconds: number;
+  list: SeasonDef[];
+  /** Sailing home to another region: what it costs, and how long with plain sails. */
+  voyageCost: Goods;
+  voyageSeconds: number;
+  /** Better sails, in order: what each costs, and what it multiplies the length of a voyage by. */
+  sails: { cost: Goods; time: number }[];
+}
+
 export interface WorldRules {
+  /** Left out, the sky has no seasons. */
+  seasons?: SeasonRules;
   /** Seconds to travel one unit of distance, one way, between islands whose Keelstones are rigged. */
   travelSeconds: number;
   /** Trips touching an island whose Keelstone is unrigged take this many times longer. */
@@ -219,6 +248,12 @@ export interface World {
   lastScout: ScoutReport | null;
   /** The island under sail toward home, if any. One at a time. */
   sailing: Sailing | null;
+  /** The region home is in. The first sector when omitted. */
+  homeSector?: string;
+  /** Home under sail to another region, and when it gets there. Until then it has the season of where it was. */
+  voyage?: { to: string; arrivesAt: number } | null;
+  /** How many sets of better sails home has been given. */
+  sails?: number;
   /** The most recent island to join home, and when, for the interface to announce. */
   lastJoin: { islandId: string; at: number } | null;
   /** Milestones whose reward has been claimed. */
@@ -265,6 +300,10 @@ export type WorldAction =
   /** Anything done on one island. */
   | { type: 'island'; islandId: string; action: Action }
   | { type: 'buildShip'; islandId: string }
+  /** Sail home to another region of the sky, for its season. */
+  | { type: 'voyage'; sector: string }
+  /** Fit home with the next set of better sails. */
+  | { type: 'upgradeSails' }
   | { type: 'scout'; shipId: number; sector: string; range: number }
   | { type: 'land'; shipId: number; islandId: string }
   | { type: 'setRoute'; shipId: number; from: string; to: string; good: string; returnGood?: string }
@@ -293,6 +332,8 @@ export type WorldError =
   | 'no-such-ship'
   | 'ship-busy'
   | 'bad-sector'
+  | 'already-there'
+  | 'under-way'
   | 'bad-range'
   | 'not-sighted'
   | 'bad-route'
@@ -646,8 +687,64 @@ function currentChallenge(def: WorldDef, world: World): WorldView['challenge'] {
   return { id: challenge.id, goal: challenge.goal, have: Math.min(have, want), want, done: have >= want, reward: challenge.reward, index, total: list.length };
 }
 
+/** The region an island is in: where home has been sailed to, or where the sky put the island. */
+export function sectorOf(def: WorldDef, world: World, islandId: string): string {
+  const first = def.sectors[0] ?? '';
+  if (islandId === def.home.id) return world.homeSector ?? first;
+  return def.sky.find(s => s.island.id === islandId)?.sector ?? parseEndless(islandId)?.sector ?? first;
+}
+
+/** The season a region is in at a time (now, when omitted), or null where the sky has none. */
+export function seasonIn(def: WorldDef, world: World, sector: string, at = world.time): SeasonDef | null {
+  const rules = def.rules.seasons;
+  if (!rules || rules.list.length === 0) return null;
+  const place = Math.max(0, def.sectors.indexOf(sector));
+  return rules.list[(Math.floor(at / rules.seconds) + place) % rules.list.length] ?? null;
+}
+
+export function seasonOf(def: WorldDef, world: World, islandId: string): SeasonDef | null {
+  return seasonIn(def, world, sectorOf(def, world, islandId));
+}
+
+/** Seconds a voyage takes with the sails home has. */
+export function voyageSeconds(def: WorldDef, world: World): number {
+  const rules = def.rules.seasons;
+  if (!rules) return 0;
+  let seconds = rules.voyageSeconds;
+  for (let i = 0; i < (world.sails ?? 0); i++) seconds *= rules.sails[i]?.time ?? 1;
+  return Math.ceil(seconds);
+}
+
 export function applyWorldAction(def: WorldDef, world: World, action: WorldAction): WorldResult {
   switch (action.type) {
+    case 'voyage': {
+      const rules = def.rules.seasons;
+      const home = world.islands[def.home.id];
+      if (!rules || !home || !def.sectors.includes(action.sector)) return fail('bad-sector');
+      if (world.voyage) return fail('under-way');
+      if (sectorOf(def, world, def.home.id) === action.sector) return fail('already-there');
+      if (!canAfford(home.goods, rules.voyageCost)) return fail('cannot-afford');
+      return {
+        ok: true,
+        world: {
+          ...withIsland(world, def.home.id, { ...home, goods: subtract(home.goods, rules.voyageCost) }),
+          voyage: { to: action.sector, arrivesAt: world.time + voyageSeconds(def, world) },
+        },
+      };
+    }
+
+    case 'upgradeSails': {
+      const rules = def.rules.seasons;
+      const home = world.islands[def.home.id];
+      const next = rules?.sails[world.sails ?? 0];
+      if (!rules || !home || !next) return fail('max-level');
+      if (!canAfford(home.goods, next.cost)) return fail('cannot-afford');
+      return {
+        ok: true,
+        world: { ...withIsland(world, def.home.id, { ...home, goods: subtract(home.goods, next.cost) }), sails: (world.sails ?? 0) + 1 },
+      };
+    }
+
     case 'island': {
       const run = world.islands[action.islandId];
       const ctx = ctxOf(def, action.islandId, run);
@@ -1201,15 +1298,21 @@ export function advanceWorld(def: WorldDef, world: World, seconds: number, optio
     }
     const landfall = current.sailing?.arrivesAt;
     if (landfall !== undefined && landfall > current.time) step = Math.min(step, landfall - current.time);
+    // A season holds for the whole of a step: stop at the turn of the season, and when home arrives somewhere new.
+    const seasons = def.rules.seasons;
+    if (seasons) step = Math.min(step, (Math.floor(current.time / seasons.seconds) + 1) * seasons.seconds - current.time);
+    if (current.voyage && current.voyage.arrivesAt > current.time) step = Math.min(step, current.voyage.arrivesAt - current.time);
 
     const islands: Record<string, Run> = {};
     for (const id in current.islands) {
       const run = current.islands[id]!;
       const ctx = ctxOf(def, id, run);
-      islands[id] = ctx ? advance(ctx, run, step, { foreground: options.viewing === id }) : run;
+      const season = seasonOf(def, current, id);
+      islands[id] = ctx ? advance(ctx, run, step, { foreground: options.viewing === id, ...(season ? { output: season.output } : {}) }) : run;
     }
     current = gathered(def, { ...current, islands, time: current.time + step });
     remaining -= step;
+    if (current.voyage && current.voyage.arrivesAt <= current.time) current = { ...current, homeSector: current.voyage.to, voyage: null };
 
     for (const ship of current.ships) {
       const at = eventTime(ship);
@@ -1244,8 +1347,27 @@ export interface PeopleView {
   supplied: boolean;
 }
 
+/** The seasons as the player needs to see them. Null where the sky has none. */
+export interface SeasonsView {
+  /** Seconds until every region moves on a season. */
+  turnsIn: number;
+  /** Each region, the season it is in now and the one it has next. */
+  regions: { sector: string; season: SeasonDef; next: SeasonDef; home: boolean }[];
+  /** By island id: the region it is in and its season. */
+  islands: Record<string, { sector: string; season: SeasonDef }>;
+  /** Home under sail, or null. */
+  voyage: { to: string; secondsLeft: number } | null;
+  voyageCost: Goods;
+  voyageSeconds: number;
+  /** Sets of better sails fitted, how many there are, and what the next costs and does (null at the top). */
+  sails: number;
+  sailsMax: number;
+  nextSails: { cost: Goods; seconds: number } | null;
+}
+
 export interface WorldView {
   islands: Record<string, View>;
+  seasons: SeasonsView | null;
   people: PeopleView[];
   milestones: { id: string; tier: number; count: number; reached: boolean; claimed: boolean; reward: MilestoneReward }[];
   /** The opening challenge now set, or null once they are all done. */
@@ -1283,7 +1405,7 @@ export function deriveWorld(def: WorldDef, world: World): WorldView {
     const run = world.islands[id]!;
     const ctx = ctxOf(def, id, run);
     if (!ctx) continue;
-    const view = derive(ctx, withPurse(def, world, id, run));
+    const view = derive(ctx, withPurse(def, world, id, run), seasonOf(def, world, id)?.output);
     islands[id] = view;
     if (hasDock(def, run)) docks.push(id);
     const capacity = housingCapacity(ctx, run.buildings);
@@ -1297,8 +1419,36 @@ export function deriveWorld(def: WorldDef, world: World): WorldView {
   }
   for (const p of people) if (p.count === 0) p.supplied = false;
 
+  const seasonRules = def.rules.seasons;
+  let seasons: SeasonsView | null = null;
+  if (seasonRules && seasonRules.list.length > 0) {
+    const home = sectorOf(def, world, def.home.id);
+    const turnsIn = (Math.floor(world.time / seasonRules.seconds) + 1) * seasonRules.seconds - world.time;
+    const fitted = world.sails ?? 0;
+    const next = seasonRules.sails[fitted];
+    seasons = {
+      turnsIn,
+      regions: def.sectors.map(sector => ({
+        sector,
+        season: seasonIn(def, world, sector)!,
+        next: seasonIn(def, world, sector, world.time + turnsIn)!,
+        home: sector === home,
+      })),
+      islands: Object.fromEntries(
+        Object.keys(world.islands).map(id => [id, { sector: sectorOf(def, world, id), season: seasonOf(def, world, id)! }])
+      ),
+      voyage: world.voyage ? { to: world.voyage.to, secondsLeft: Math.max(0, world.voyage.arrivesAt - world.time) } : null,
+      voyageCost: seasonRules.voyageCost,
+      voyageSeconds: voyageSeconds(def, world),
+      sails: fitted,
+      sailsMax: seasonRules.sails.length,
+      nextSails: next ? { cost: next.cost, seconds: Math.ceil(voyageSeconds(def, world) * next.time) } : null,
+    };
+  }
+
   return {
     islands,
+    seasons,
     people,
     challenge: currentChallenge(def, world),
     milestones: def.milestones.map(m => ({

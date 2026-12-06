@@ -199,9 +199,10 @@ function depthFromOpen(ctx: Ctx, run: Run): number[] {
   return depth;
 }
 
-export function derive(ctx: Ctx, run: Run): View {
+/** `output` is what the season is doing to what is made (see AdvanceOptions.output). */
+export function derive(ctx: Ctx, run: Run, output?: Readonly<Record<string, number>>): View {
   const { island, defs } = ctx;
-  const tally = previewSecond(ctx, run);
+  const tally = previewSecond(ctx, run, output);
   const caps = storageCaps(ctx, run.buildings);
 
   const rates: View['rates'] = {};

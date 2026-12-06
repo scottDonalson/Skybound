@@ -177,3 +177,51 @@ describe('coin', () => {
     expect(applyWorldAction(def, later, { type: 'island', islandId: home, action: { type: 'openCrate' } }).ok).toBe(false);
   });
 });
+
+describe('seasons', () => {
+  const rules = def.rules.seasons!;
+  const home = def.home.id;
+  const start = createWorld(def, 1);
+  const season = (w: typeof start, id = home) => deriveWorld(def, w).seasons!.islands[id]!.season.id;
+
+  it('begin in spring at home, and every part of the sky is in a different one', () => {
+    const view = deriveWorld(def, start).seasons!;
+    expect(season(start)).toBe('spring');
+    expect(new Set(view.regions.map(r => r.season.id)).size).toBe(def.sectors.length);
+    expect(view.turnsIn).toBe(rules.seconds);
+  });
+
+  it('turn on their own', () => {
+    expect(season(advanceWorld(def, start, rules.seconds))).toBe('summer');
+    expect(season(advanceWorld(def, start, rules.seconds * rules.list.length))).toBe('spring');
+  });
+
+  it('change what is made by a quarter', () => {
+    const net = start.islands[home]!.buildings.find(b => b.type === 'driftNet')!;
+    const made = (w: typeof start) => deriveWorld(def, w).islands[home]!.output[net.id]!;
+    const empty = (w: typeof start) => ({ ...w, islands: { ...w.islands, [home]: { ...w.islands[home]!, goods: {} } } });
+    const spring = made(empty(start));
+    // Two seasons on it is autumn, when the gales bring more driftwood; one more and it is winter.
+    expect(made(empty({ ...start, time: rules.seconds * 2 }))).toBeCloseTo(spring * 1.25);
+    expect(made(empty({ ...start, time: rules.seconds * 3 }))).toBeCloseTo(spring * 0.75);
+  });
+
+  it('home can be sailed to another part of the sky, for a price and after a while', () => {
+    expect(applyWorldAction(def, start, { type: 'voyage', sector: def.sectors[0]! })).toEqual({ ok: false, error: 'already-there' });
+    expect(applyWorldAction(def, start, { type: 'voyage', sector: def.sectors[2]! })).toEqual({ ok: false, error: 'cannot-afford' });
+    const rich = { ...start, islands: { ...start.islands, [home]: { ...start.islands[home]!, goods: { coin: 5000, driftwood: 5000, cloth: 500, tools: 500 } } } };
+    const sailed = applyWorldAction(def, rich, { type: 'voyage', sector: def.sectors[2]! });
+    if (!sailed.ok) throw new Error(sailed.error);
+    expect(sailed.world.islands[home]!.goods.coin).toBe(5000 - rules.voyageCost.coin!);
+    expect(applyWorldAction(def, sailed.world, { type: 'voyage', sector: def.sectors[1]! })).toEqual({ ok: false, error: 'under-way' });
+    // Until it arrives it keeps the season of where it was; then it has the season of where it is.
+    expect(season(advanceWorld(def, sailed.world, rules.voyageSeconds - 1))).toBe('spring');
+    const there = advanceWorld(def, sailed.world, rules.voyageSeconds);
+    expect(there.homeSector).toBe(def.sectors[2]);
+    expect(season(there)).toBe('autumn');
+
+    const fitted = applyWorldAction(def, rich, { type: 'upgradeSails' });
+    if (!fitted.ok) throw new Error(fitted.error);
+    expect(deriveWorld(def, fitted.world).seasons!.voyageSeconds).toBe(Math.ceil(rules.voyageSeconds * rules.sails[0]!.time));
+  });
+});

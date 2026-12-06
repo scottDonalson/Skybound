@@ -20,6 +20,7 @@ import {
   Canvas,
   Circle,
   DashPathEffect,
+  Path1DPathEffect,
   LinearGradient,
   RadialGradient,
   RoundedRect,
@@ -42,7 +43,7 @@ import {
   usePinchGesture,
   useSimultaneousGestures,
 } from 'react-native-gesture-handler';
-import { Easing, useDerivedValue, useSharedValue, withRepeat, withTiming } from 'react-native-reanimated';
+import { Easing, useDerivedValue, useSharedValue, withRepeat, withTiming, type SharedValue } from 'react-native-reanimated';
 import { scheduleOnRN } from 'react-native-worklets';
 import { NODE_KINDS, buildingAt, keelIndex, landBounds, serviceReach, sizeOf, type Building, type GameDefs, type IslandDef, type Run, type View } from '@skybound/sim';
 import {
@@ -54,6 +55,7 @@ import {
   FALLBACK_BUILDING,
   GROUND,
   NODE_COLOUR,
+  SEASON_LOOK,
   type BoxColours,
 } from './look';
 import { ArtLoader, NO_ART, blockerPicture, buildingArt, keelArt, type ArtSet } from './art';
@@ -715,6 +717,53 @@ function haze(colour: string): string {
   return out;
 }
 
+/** A carrier as stamped along a road: a figure a little smaller than those at work. `grow` fattens it, for an outline. */
+const carrierShapes = new Map<number, SkPath>();
+function carrierPath(grow: number): SkPath {
+  let shape = carrierShapes.get(grow);
+  if (shape) return shape;
+  const p = Skia.PathBuilder.Make();
+  const s = 0.8 * grow;
+  p.addCircle(0, -9 * 0.8, 2.6 * s);
+  p.addRRect(Skia.RRectXY(Skia.XYWHRect(-2.8 * s, -6.2 * 0.8 - (grow - 1) * 2, 5.6 * s, 6.4 * s), 2 * s, 2 * s));
+  shape = p.build();
+  carrierShapes.set(grow, shape);
+  return shape;
+}
+
+/** The outline of one of your people, feet at the origin. Small: a tile is 64 across. */
+let figureShape: SkPath | null = null;
+function figurePath(): SkPath {
+  if (figureShape) return figureShape;
+  const p = Skia.PathBuilder.Make();
+  p.addCircle(0, -10.5, 2.8);
+  p.moveTo(-3.2, 0);
+  p.lineTo(-3.2, -5.5);
+  p.quadTo(-3.2, -8, 0, -8);
+  p.quadTo(3.2, -8, 3.2, -5.5);
+  p.lineTo(3.2, 0);
+  p.close();
+  figureShape = p.build();
+  return figureShape;
+}
+
+/**
+ * Someone at work: they dip and rise in time with the island's clock, each a little out of step
+ * with the next. `still` is someone with nothing to do, who stands and is drawn fainter.
+ */
+function Toiler({ clock, x, y, step, colour, still = false }: { clock: SharedValue<number>; x: number; y: number; step: number; colour: string; still?: boolean }) {
+  const transform = useDerivedValue(() => {
+    const beat = still ? 0 : Math.abs(Math.sin((clock.value + step) * Math.PI));
+    return [{ translateX: x }, { translateY: y - beat * 3 }];
+  });
+  return (
+    <Group transform={transform} opacity={still ? 0.55 : 1}>
+      <Path path={figurePath()} color="#1F2430" style="stroke" strokeWidth={1.6} />
+      <Path path={figurePath()} color={colour} />
+    </Group>
+  );
+}
+
 const BlockerSprite = React.memo(function BlockerSprite({
   geo,
   blocker,
@@ -722,12 +771,15 @@ const BlockerSprite = React.memo(function BlockerSprite({
   hintColour,
   progress,
   image = null,
+  clock,
 }: {
   geo: Geometry;
   blocker: string;
   frontier: boolean;
   hintColour: string | null;
   progress: number | null;
+  /** The island's work clock, for the crew clearing this. */
+  clock?: SharedValue<number>;
   image?: SkImage | null;
 }) {
   const look = BLOCKER_LOOK[blocker] ?? FALLBACK_BLOCKER;
@@ -760,6 +812,13 @@ const BlockerSprite = React.memo(function BlockerSprite({
         <>
           <Circle cx={0} cy={top - 14 * geo.rise} r={6.5} color="#1F2430" />
           <Circle cx={0} cy={top - 14 * geo.rise} r={4.8} color={hintColour} />
+        </>
+      )}
+      {progress !== null && clock && (
+        // The crew clearing it, at the near edges of the tile.
+        <>
+          <Toiler clock={clock} x={-15} y={geo.halfH * 0.55} step={0} colour="#F2C14E" />
+          <Toiler clock={clock} x={13} y={geo.halfH * 0.6} step={0.5} colour="#F2C14E" />
         </>
       )}
       {progress !== null && (
@@ -829,6 +888,8 @@ interface BoardProps {
   keelTile: number;
   /** Which way round the island has been handed over, 0 to 3. Only used to notice a turn. */
   facing: number;
+  /** The season here (its id), for how the sky and ground look. */
+  season?: string | null;
   /** Look straight down instead of from an angle. */
   topDown?: boolean;
   onTapTile: (tile: number) => void;
@@ -846,6 +907,7 @@ const Board: React.FC<BoardProps> = ({
   selectedTile,
   keelTile,
   facing,
+  season = null,
   topDown = false,
   onPickUp,
   onTapTile,
@@ -858,6 +920,23 @@ const Board: React.FC<BoardProps> = ({
   const [art, setArt] = useState<ArtSet>(NO_ART);
 
   const geo = geometryFor(topDown ? SQUASH_TOP_DOWN : SQUASH_ANGLED);
+
+  // A building's picture for the side the island is seen from. With one drawn for that side it is
+  // shown as it is; without, the front view stands in, mirrored where the building lies the other way.
+  const pictureOf = useCallback(
+    (b: Building) => {
+      const { image, own } = buildingArt(art, b.type, b.level, b.tier, facing, season);
+      return { image, mirrored: !own && b.turned === true };
+    },
+    [art, facing, season]
+  );
+
+  // One slow clock for everyone at work on the island.
+  const toil = useSharedValue(0);
+  useEffect(() => {
+    toil.value = 0;
+    toil.value = withRepeat(withTiming(1, { duration: 900, easing: Easing.linear }), -1, false);
+  }, [toil]);
   const { halfH, boxH, rise } = geo;
 
   // View transform (UI thread).
@@ -1290,6 +1369,7 @@ const Board: React.FC<BoardProps> = ({
               hintColour={hintColour}
               progress={clearing.get(i) ?? null}
               image={blockerPicture(art, tile.blocker)}
+              clock={toil}
             />
           </Group>
         );
@@ -1314,9 +1394,20 @@ const Board: React.FC<BoardProps> = ({
               tier={building.tier}
               boosted={(view.bonuses[building.id] ?? 0) > 0}
               slowed={(view.bonuses[building.id] ?? 0) < 0}
-              image={buildingArt(art, building.type, building.level, building.tier)}
-              mirrored={building.turned === true}
+              image={pictureOf(building).image}
+              mirrored={pictureOf(building).mirrored}
             />
+            {view.work[building.id] !== undefined && (
+              // Someone outside every workplace: busy while it is working, standing while it is not.
+              <Toiler
+                clock={toil}
+                x={-HALF_W * 0.5 * Math.min(w, 2) + 6}
+                y={geo.halfH * 0.5 * Math.min(h, 2) - 1}
+                step={(building.id % 5) / 5}
+                colour={(BUILDING_LOOK[building.type] ?? FALLBACK_BUILDING).colours.top}
+                still={view.stalled[building.id] !== undefined}
+              />
+            )}
             {call && (
               // Something inside wants a look: a red square for a breakdown, a yellow diamond for a find.
               <Group transform={[{ translateX: 15 }, { translateY: sizedBox(geo, w, h, Math.min(Math.max(building.level, 1), 4)).roof - 30 * geo.rise - 6 }]}>
@@ -1335,7 +1426,7 @@ const Board: React.FC<BoardProps> = ({
       }
     }
     return out;
-  }, [run.tiles, run.buildings, run.crews, run.keelRiggedAt, view.frontier, view.hints, view.stalled, view.bonuses, view.stations, view.keel.reachable, grid, keel, dragging, geo, centre, viewport, size, gapCount, defs, art]);
+  }, [run.tiles, run.buildings, run.crews, run.keelRiggedAt, view.frontier, view.hints, view.stalled, view.bonuses, view.stations, view.work, view.keel.reachable, toil, pictureOf, grid, keel, dragging, geo, centre, viewport, size, gapCount, defs, art]);
 
   // A ring spreads from wherever something was just built, upgraded or cleared.
   const pulse = useSharedValue(1);
@@ -1485,7 +1576,7 @@ const Board: React.FC<BoardProps> = ({
           {size.width > 0 && (
             <>
               <Rect x={0} y={0} width={size.width} height={size.height}>
-                <LinearGradient start={vec(0, 0)} end={vec(0, size.height)} colors={['#8FD0F0', '#BFE6F5', '#F6E3C5']} />
+                <LinearGradient start={vec(0, 0)} end={vec(0, size.height)} colors={(season && SEASON_LOOK[season]?.sky) || ['#8FD0F0', '#BFE6F5', '#F6E3C5']} />
               </Rect>
               <Circle cx={size.width * 0.8} cy={size.height * 0.86} r={80}>
                 <RadialGradient
@@ -1505,6 +1596,8 @@ const Board: React.FC<BoardProps> = ({
             {ground.special.map(s => (
               <Path key={s.kind} path={s.path} color={GROUND[s.kind]} />
             ))}
+            {/* The season lies over the ground: green after rain, gold in the gales, white in the stillness. */}
+            {season && SEASON_LOOK[season] ? <Path path={ground.all} color={SEASON_LOOK[season]!.wash} opacity={SEASON_LOOK[season]!.washOpacity} /> : null}
             <Path path={ground.all} color={GROUND.line} style="stroke" strokeWidth={1} opacity={0.5} />
 
             {roads && (
@@ -1513,8 +1606,12 @@ const Board: React.FC<BoardProps> = ({
                 <Path path={roads.long} color="#E8A79B" style="stroke" strokeWidth={5} strokeJoin="round" opacity={0.9}>
                   <DashPathEffect intervals={[9, 5]} />
                 </Path>
-                <Path path={roads.busy} color="#6B4F2E" style="stroke" strokeWidth={3.5} strokeCap="round">
-                  <DashPathEffect intervals={[0.5, CARRIER_GAP - 0.5]} phase={marchPhase} />
+                {/* The carriers: a figure stamped along every busy path, all walking toward the workplace. */}
+                <Path path={roads.busy} color="#1F2430" style="stroke" strokeWidth={1}>
+                  <Path1DPathEffect path={carrierPath(1.25)} advance={CARRIER_GAP} phase={marchPhase} style="translate" />
+                </Path>
+                <Path path={roads.busy} color="#F4D9B0" style="stroke" strokeWidth={1}>
+                  <Path1DPathEffect path={carrierPath(1)} advance={CARRIER_GAP} phase={marchPhase} style="translate" />
                 </Path>
               </>
             )}
@@ -1571,8 +1668,8 @@ const Board: React.FC<BoardProps> = ({
                   tier={dragging.tier}
                   w={draggingSize.w}
                   h={draggingSize.h}
-                  image={buildingArt(art, dragging.type, dragging.level, dragging.tier)}
-                  mirrored={dragging.turned === true}
+                  image={pictureOf(dragging).image}
+                  mirrored={pictureOf(dragging).mirrored}
                 />
               </Group>
             )}

@@ -15,7 +15,8 @@ export type ArtSet = ReadonlyMap<string, SkImage>;
 
 export const NO_ART: ArtSet = new Map();
 
-const NAMES = Object.keys(ART);
+// Rooms and people are drawn with ordinary views, not on the map: only the rest is loaded for it.
+const NAMES = Object.keys(ART).filter(name => !name.startsWith('room-') && name !== 'worker');
 
 function Slot({ name, onImage }: { name: string; onImage: (name: string, image: SkImage) => void }) {
   const image = useImage(ART[name]!);
@@ -42,15 +43,39 @@ export function ArtLoader({ onLoaded }: { onLoaded: (art: ArtSet) => void }) {
   );
 }
 
-/** The most exact picture there is of a building: for its tier and level, then either, then neither. */
-export function buildingArt(art: ArtSet, type: string, level: number, tier = 0): SkImage | null {
-  return (
-    art.get(`${type}-t${tier}-${level}`) ??
-    art.get(`${type}-t${tier}`) ??
-    art.get(`${type}-${level}`) ??
-    art.get(type) ??
-    null
-  );
+/**
+ * The most exact picture there is of a building: for its tier and level, then either, then neither.
+ *
+ * `view` is how many quarters the island has been turned. A building can have a picture for each
+ * (`-v1`, `-v2`, `-v3` after anything else in the name): what a model looks like from its other
+ * sides. Where it has one, `own` is true and the picture is shown as it is; where it has not, the
+ * front view is used and the map mirrors it on the side-on quarters.
+ */
+export function buildingArt(art: ArtSet, type: string, level: number, tier = 0, view = 0, season: string | null = null): { image: SkImage | null; own: boolean } {
+  const plain = [`${type}-t${tier}-${level}`, `${type}-t${tier}`, `${type}-${level}`, type];
+  // A picture for the season (`-winter` after the level, before the view) comes before one for any season.
+  const names = season ? [...plain.map(name => `${name}-${season}`), ...plain] : plain;
+  if (view !== 0) {
+    for (const name of names) {
+      const turned = art.get(`${name}-v${view}`);
+      if (turned) return { image: turned, own: true };
+    }
+  }
+  for (const name of names) {
+    const image = art.get(name);
+    if (image) return { image, own: view === 0 };
+  }
+  return { image: null, own: false };
+}
+
+/** The picture of the room inside a workplace, for an ordinary Image, or null. */
+export function roomArt(type: string): number | null {
+  return ART[`room-${type}`] ?? null;
+}
+
+/** The picture of one of your people, for an ordinary Image, or null. */
+export function workerArt(): number | null {
+  return ART['worker'] ?? null;
 }
 
 export function blockerPicture(art: ArtSet, blocker: string): SkImage | null {

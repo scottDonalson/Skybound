@@ -66,6 +66,30 @@ export const world: WorldDef = {
     },
   ],
   rules: {
+    // Seasons. Eight hours each, so the sky is different at each visit and a year is a day and a
+    // third: the same hour of the day does not keep the same season. Every season adds a quarter to
+    // some goods and takes a quarter from others; over a year each raw good has its turn both ways.
+    // Home begins in the north, in spring, when water is easy.
+    seasons: {
+      seconds: 8 * 3600,
+      list: [
+        { id: 'spring', name: 'The Rains', output: { water: 1.25, cotton: 1.25, resin: 1.25, ore: 0.75 } },
+        { id: 'summer', name: 'High Sun', output: { berries: 1.25, grain: 1.25, water: 0.75 } },
+        { id: 'autumn', name: 'The Gales', output: { driftwood: 1.25, ore: 1.25, berries: 0.75 } },
+        {
+          id: 'winter',
+          name: 'The Stillness',
+          output: { ingots: 1.25, cloth: 1.25, tools: 1.25, lamps: 1.25, bread: 1.25, driftwood: 0.75, cotton: 0.75, grain: 0.75 },
+        },
+      ],
+      voyageCost: { coin: 150, driftwood: 200 },
+      voyageSeconds: 3600,
+      sails: [
+        { cost: { coin: 300, cloth: 40 }, time: 0.7 },
+        { cost: { coin: 900, cloth: 120, tools: 30 }, time: 0.7 },
+        { cost: { coin: 2500, cloth: 300, tools: 100 }, time: 0.7 },
+      ],
+    },
     travelSeconds: 450,
     unriggedFactor: 2,
     // Basic goods only, so a first ship can be afforded from home alone, by

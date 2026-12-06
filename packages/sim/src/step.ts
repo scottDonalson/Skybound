@@ -121,7 +121,7 @@ interface Frame {
   upkeep: number;
 }
 
-function buildFrame(ctx: Ctx, run: Run): Frame {
+function buildFrame(ctx: Ctx, run: Run, output?: Readonly<Record<string, number>>): Frame {
   const { rules } = ctx.defs;
   const bonuses = outputBonuses(ctx, run);
   const hauls = haulLosses(ctx, run);
@@ -149,7 +149,7 @@ function buildFrame(ctx: Ctx, run: Run): Frame {
         tier,
         vital: isVital,
         out: def.produces.good,
-        outPerSecond: (def.produces.perMinute / 60) * mult * (advanced?.outputFactor ?? 1),
+        outPerSecond: (def.produces.perMinute / 60) * mult * (advanced?.outputFactor ?? 1) * (output?.[def.produces.good] ?? 1),
         bonus: 1 + (bonuses[b.id] ?? 0),
         adj: (bonuses[b.id] ?? 0) + (hauls[b.id]?.loss ?? 0),
         loss: hauls[b.id]?.loss ?? 0,
@@ -450,6 +450,11 @@ export interface AdvanceOptions {
    * Drift Crates only arrive, in open-app time. Default false.
    */
   foreground?: boolean;
+  /**
+   * What the season does: a multiplier on everything made of a good, by good.
+   * Goods not named are made as usual. See WorldRules.seasons.
+   */
+  output?: Readonly<Record<string, number>>;
 }
 
 /** How often, in steps, to check whether the island has stopped changing. */
@@ -460,7 +465,7 @@ export function advance(ctx: Ctx, run: Run, seconds: number, options: AdvanceOpt
   const whole = Math.floor(seconds);
   if (!(whole > 0)) return run;
 
-  const frame = buildFrame(ctx, run);
+  const frame = buildFrame(ctx, run, options.output);
   const w = workingCopy(run);
   openStations(ctx, frame, w);
   const foreground = options.foreground === true;
@@ -493,8 +498,8 @@ export function advance(ctx: Ctx, run: Run, seconds: number, options: AdvanceOpt
 }
 
 /** What the next second would do, without changing the run. */
-export function previewSecond(ctx: Ctx, run: Run): Tally {
-  const frame = buildFrame(ctx, run);
+export function previewSecond(ctx: Ctx, run: Run, output?: Readonly<Record<string, number>>): Tally {
+  const frame = buildFrame(ctx, run, output);
   const tally = emptyTally();
   const w = workingCopy(run);
   openStations(ctx, frame, w);

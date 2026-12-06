@@ -12,11 +12,13 @@
  */
 
 import React, { useEffect, useRef, useState } from 'react';
-import { Animated, Easing, LayoutChangeEvent, StyleSheet, Text, View as RNView } from 'react-native';
+import { Animated, Easing, Image, LayoutChangeEvent, StyleSheet, Text, View as RNView } from 'react-native';
+import { roomArt, workerArt } from './art';
 import { workforceNeeded, type Building, type Ctx, type View } from '@skybound/sim';
 import { BUILDING_LOOK, FALLBACK_BUILDING, FALLBACK_JOBS, GOOD_ICON, JOBS, ROOMS } from './look';
 
-const STAGE_HEIGHT = 250;
+/** A room is three wide by two tall on every phone, so one picture fits them all (docs/09-art-guide.md). */
+const STAGE_SHAPE = 2 / 3;
 const MAX_FIGURES = 12;
 /** Milliseconds for a carrier to go there and back at full pace. */
 const ROUND_TRIP = 3200;
@@ -31,6 +33,8 @@ interface Point {
 }
 
 function Figure({ colour, faded = false }: { colour: string; faded?: boolean }) {
+  const picture = workerArt();
+  if (picture !== null) return <Image source={picture} style={[styles.pictured, faded && styles.faded]} resizeMode="contain" />;
   return (
     <RNView style={[styles.figure, faded && styles.faded]}>
       <RNView style={styles.head} />
@@ -116,11 +120,28 @@ function Hand({ at, pace, delay, colour, missing }: { at: Point; pace: number; d
   );
 }
 
-function Station({ at, icon, label, state, stars, broken }: { at: Point; icon: string; label: string; state: 'going' | 'slow' | 'stopped'; stars: number; broken: boolean }) {
+function Station({
+  at,
+  icon,
+  label,
+  state,
+  stars,
+  broken,
+  painted,
+}: {
+  at: Point;
+  icon: string;
+  label: string;
+  state: 'going' | 'slow' | 'stopped';
+  stars: number;
+  broken: boolean;
+  /** The room's picture already shows this station: draw only the ring that says how it is going. */
+  painted: boolean;
+}) {
   return (
     <RNView style={[styles.station, { left: at.x - 44, top: at.y - 34 }]}>
-      <RNView style={[styles.pad, state === 'slow' && styles.padSlow, (state === 'stopped' || broken) && styles.padStopped]}>
-        <Text style={styles.icon}>{icon}</Text>
+      <RNView style={[styles.pad, painted && styles.padPainted, state === 'slow' && styles.padSlow, (state === 'stopped' || broken) && styles.padStopped]}>
+        {painted ? null : <Text style={styles.icon}>{icon}</Text>}
         {broken ? <Text style={styles.badge}>🔧</Text> : null}
         {stars > 0 ? <Text style={styles.stars}>{'★'.repeat(stars)}</Text> : null}
       </RNView>
@@ -165,20 +186,27 @@ export function Room({ ctx, view, building }: { ctx: Ctx; view: View; building: 
   const hands = Math.max(1, figures - carriersIn - carriersOut);
   const handsHere = Math.round(hands * staffed);
 
-  const mid = STAGE_HEIGHT / 2 - 10;
+  const height = Math.round(width * STAGE_SHAPE);
+  const mid = height * 0.46;
+  const picture = roomArt(building.type);
+  const painted = picture !== null;
   const inAt = { x: width * 0.15, y: mid };
   const benchAt = { x: width * 0.5, y: mid };
   const outAt = { x: width * 0.85, y: mid };
   const lane = (i: number, of: number) => (of === 1 ? 0 : (i / (of - 1) - 0.5) * 44);
 
   return (
-    <RNView style={[styles.stage, { backgroundColor: room.floor }]} onLayout={onLayout}>
+    <RNView style={[styles.stage, { backgroundColor: room.floor }, width > 0 && { height }]} onLayout={onLayout}>
       {width > 0 && (
         <>
-          <RNView style={[styles.path, { left: inAt.x, width: outAt.x - inAt.x, top: mid - 30 }]} />
-          <Station at={inAt} icon={inputs.length > 0 ? inputs.join('') : room.coming} label={jobs[0]} state={stateOf(intake)} stars={st?.levels[0] ?? 0} broken={st?.broken === 0} />
-          <Station at={benchAt} icon={room.bench} label={jobs[1]} state={stateOf(idle ? 0 : staffed)} stars={st?.levels[1] ?? 0} broken={st?.broken === 1} />
-          <Station at={outAt} icon={product} label={jobs[2]} state={stateOf(sending)} stars={st?.levels[2] ?? 0} broken={st?.broken === 2} />
+          {picture !== null ? (
+            <Image source={picture} style={{ position: 'absolute', left: 0, top: 0, width, height }} resizeMode="stretch" />
+          ) : (
+            <RNView style={[styles.path, { left: inAt.x, width: outAt.x - inAt.x, top: mid - 30 }]} />
+          )}
+          <Station at={inAt} icon={inputs.length > 0 ? inputs.join('') : room.coming} label={jobs[0]} state={stateOf(intake)} stars={st?.levels[0] ?? 0} broken={st?.broken === 0} painted={painted} />
+          <Station at={benchAt} icon={room.bench} label={jobs[1]} state={stateOf(idle ? 0 : staffed)} stars={st?.levels[1] ?? 0} broken={st?.broken === 1} painted={painted} />
+          <Station at={outAt} icon={product} label={jobs[2]} state={stateOf(sending)} stars={st?.levels[2] ?? 0} broken={st?.broken === 2} painted={painted} />
           {st?.findReady ? <Text style={[styles.sparkle, { left: benchAt.x + 24, top: mid - 62 }]}>✨</Text> : null}
 
           {Array.from({ length: hands }, (_, i) => {
@@ -232,7 +260,7 @@ export function Room({ ctx, view, building }: { ctx: Ctx; view: View; building: 
 }
 
 const styles = StyleSheet.create({
-  stage: { height: STAGE_HEIGHT, borderRadius: 14, overflow: 'hidden', borderWidth: 3, borderColor: 'rgba(0,0,0,0.35)' },
+  stage: { height: 250, borderRadius: 14, overflow: 'hidden', borderWidth: 3, borderColor: 'rgba(0,0,0,0.35)' },
   path: { position: 'absolute', height: 60, backgroundColor: 'rgba(255,255,255,0.08)', borderRadius: 30 },
   station: { position: 'absolute', width: 88, alignItems: 'center' },
   pad: {
@@ -245,6 +273,8 @@ const styles = StyleSheet.create({
     alignItems: 'center',
     justifyContent: 'center',
   },
+  padPainted: { backgroundColor: 'transparent' },
+  pictured: { width: 20, height: 28 },
   padSlow: { borderColor: '#FFD166', borderStyle: 'dashed' },
   padStopped: { borderColor: '#FF5C5C', borderStyle: 'dotted' },
   icon: { fontSize: 26 },

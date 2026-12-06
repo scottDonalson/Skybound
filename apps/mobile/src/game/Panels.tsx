@@ -109,7 +109,7 @@ function rate(perMinute: number): string {
 // Top bar
 // ---------------------------------------------------------------------------
 
-export function Hud({ ctx, run, view, onMenu }: { ctx: Ctx; run: Run; view: View; onMenu: () => void }) {
+export function Hud({ ctx, run, view, onMenu, season }: { ctx: Ctx; run: Run; view: View; onMenu: () => void; season?: string | null }) {
   const goods = ctx.defs.goods.filter(g => (view.caps[g.id] ?? 0) > 0 && !g.money);
   const busy = run.crews.filter(c => c !== null);
   return (
@@ -141,6 +141,7 @@ export function Hud({ ctx, run, view, onMenu }: { ctx: Ctx; run: Run; view: View
         })}
       </RNView>
 
+      {season ? <Text style={styles.hudLine}>{season}</Text> : null}
       {view.coin ? (
         <Text
           style={styles.hudLine}

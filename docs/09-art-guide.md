@@ -1,29 +1,41 @@
 # Art guide
 
-How to make a picture, get it into the game, and keep forty of them looking like one game.
+How to make a picture, get it into the game, and keep all of them looking like one game.
 
-The map draws everything itself, in flat shapes. Any picture you add takes the place of the shape it is named after, and everything without a picture keeps its shape. So you can replace one building, look at it on your phone, and carry on from there.
+The game draws everything itself, in flat shapes. Any picture you add takes the place of the shape it is named after, and everything without a picture keeps its shape. So you can replace one thing, look at it on your phone, and carry on from there.
 
-## Before making a full set
+Last brought up to date 2026-12-05, after the island learned to turn, workplaces got rooms, seasons arrived, and the plan for 3D was set.
 
-Two things changed on 2026-12-05 that affect what is worth drawing:
+## What there is to make
 
-- **The island is meant to become 3D**, so that it can be turned freely. That will replace the flat pictures of buildings described below with models, and needs new work on the game's side first. Until that is planned, make one or two building pictures for practice and to settle a style, not all nineteen.
-- **Each workplace now has a room inside it**, seen from straight above, which never turns. Rooms will stay flat pictures whatever happens to the island: one floor picture per workplace, three stations, and a few poses of a worker (standing, walking, carrying, working). The game draws these itself for now and cannot take pictures for them yet; ask Claude when you want to start on them. The twelve rooms and their stations are listed in `JOBS` and `ROOMS` in `apps/mobile/src/game/look.ts`.
+| What | How many | Seen | Shape of the picture | Template |
+|---|---|---|---|---|
+| Buildings | 19 | On the island, from an angle | 256 × 384 px for one tile, bigger for big buildings | `template-1x1.png`, `-2x1`, `-2x2` |
+| The same buildings from their other three sides | up to 3 more each, optional | When the island is turned | Same | Same |
+| The same buildings in each season | up to 4 more each, optional | As the seasons turn | Same | Same |
+| Blockers and the Keelstone | 7 | On the island | 256 × 384 px | `template-1x1.png` |
+| Rooms inside workplaces | 12 | When you tap "Look inside" | 1200 × 800 px, from straight above | `template-room.png` |
+| A worker | 1 | In the rooms | 160 × 224 px, from above | `template-worker.png` |
+
+Templates are in `docs/art-templates/`. Run `npm run art -- templates` to draw them again.
+
+**Where to start.** Rooms are the safest first job: a room never turns, so it is one flat picture that stays right whatever happens to the island later. Buildings are worth starting only once you have decided between drawing them flat and modelling them in 3D (see "Buildings in 3D" below), because that changes how each one is made.
 
 ## Getting a picture into the game
 
-1. Save it as a PNG with a transparent background into `apps/mobile/assets/art/`, named as in the tables below (for example `dwelling.png`).
-2. In a terminal in the project folder, run `npm run art`. It lists each picture and warns about any that are the wrong shape or have no transparency.
+1. Save it as a PNG into `apps/mobile/assets/art/`, named as in the sections below (for example `dwelling.png` or `room-smelter.png`).
+2. In a terminal in the project folder, run `npm run art`. It lists each picture and warns about any that are the wrong shape or, where it matters, have no transparency.
 3. Press `r` in the Expo window.
 
 To take a picture out again, delete the file and run `npm run art`.
 
 If you play from the `Skybound-m2` folder, put the pictures there and run the command there. Tell Claude when you want them committed.
 
-## What every picture has in common
+## Buildings, blockers and the Keelstone
 
-Open the matching template from `docs/art-templates/` as the bottom layer of your document and work on layers above it. Hide or delete the template layer before exporting.
+### What every one has in common
+
+Open the matching template as the bottom layer of your document and work on layers above it. Hide or delete the template layer before exporting.
 
 | Rule | Why |
 |---|---|
@@ -34,18 +46,13 @@ Open the matching template from `docs/art-templates/` as the bottom layer of you
 | **Light from the upper left.** Tops lightest, the left-facing wall darkest, the right-facing wall in between. | It is how the ground, the island's rock and the drawn buildings are lit. |
 | **Transparent background, no ground, no cast shadow on the ground.** | The game draws the ground. A baked-in patch of grass or shadow shows as a mismatched square. |
 | **Readable at thumbnail size.** | On a phone a one-tile building is about a centimetre wide. One strong shape and three or four colours beat fine detail. |
+| **No writing.** | A picture may be shown mirrored (see "The other three sides"). |
 
-Pictures are used in the angled view only. Looking straight down (a setting) the map keeps its own flat shapes and letters, because a picture drawn from an angle would be wrong there.
-
-The player can turn the island a quarter at a time. A building has one picture, shown from every side; on the two side-on quarters it is mirrored left to right, which is enough to make the turn read. So no picture should contain writing or anything else that reads wrongly when flipped.
-
-A long building that the player has turned is shown mirrored in the same way.
-
-## The pictures
-
-File name is the id plus `.png`. All of them are optional; the order below is roughly the order a new player meets them, which is a sensible order to make them in.
+Pictures are used when the island is seen from an angle. Looking straight down (a setting) the map keeps its own flat shapes and letters.
 
 ### Buildings
+
+File name is the id plus `.png`. All are optional; the order is roughly the order a new player meets them.
 
 | Id | Name in the game | Size | What it is |
 |---|---|---|---|
@@ -69,9 +76,30 @@ File name is the id plus `.png`. All of them are optional; the order below is ro
 | `bakehouse` | Bakehouse | 2×1 | An oven and a chimney, bread on the sill. |
 | `shipyard` | Shipyard | 2×2 | A hull on a slipway under a gantry. |
 
-**Levels (optional).** A building can have a picture for one level only: `dwelling-3.png` is used at level 3, and `dwelling.png` at every level without its own. Start with one picture per building. The level shows in the tag above it either way.
+**Levels (optional).** `dwelling-3.png` is used at level 3, and `dwelling.png` at every level without its own. Start with one picture per building. The level shows in the tag above it either way.
 
-**Tiers of Roost (optional).** People of each tier live in different houses: `dwelling-t0.png` for Drifters, `dwelling-t1.png` for Riggers, `dwelling-t2.png` for Windwrights. The drawn Roosts tell them apart by roof colour (orange, blue, purple). A tier and a level can be combined: `dwelling-t1-3.png`.
+**Tiers of Roost (optional).** `dwelling-t0.png` for Drifters, `dwelling-t1.png` for Riggers, `dwelling-t2.png` for Windwrights. The drawn Roosts tell them apart by roof colour (orange, blue, purple). A tier and a level can be combined: `dwelling-t1-3.png`.
+
+### The other three sides
+
+The player can turn the island a quarter at a time with the two buttons at the top left of the map.
+
+- **With one picture per building**, that picture is shown from every side. On the two side-on quarters it is mirrored left to right, which is enough to make the turn read.
+- **With a picture for each side**, the game shows the right one and mirrors nothing. Add `-v1`, `-v2` or `-v3` to the end of the name: `smelter-v1.png` is the Smelter after one press of ↻, `-v2` after two, `-v3` after three. The plain name is the front. These can be added for one building at a time, and combined with a level or tier: `dwelling-t1-3-v2.png`.
+
+A long building (2×1) seen from the side lies the other way across its tiles. Its `-v1` and `-v3` pictures still use the 2×1 template; draw the building running along the other diagonal of the outline.
+
+### Seasons
+
+The sky turns through four seasons, eight hours each: **spring** (The Rains), **summer** (High Sun), **autumn** (The Gales) and **winter** (The Stillness). An island has the season of the part of the sky it is in.
+
+What the game does by itself, with no art from you: it changes the sky's colours and lays a wash over the ground (green after rain, a little gold in summer, orange in the gales, white in the stillness). The colours are `SEASON_LOOK` in `apps/mobile/src/game/look.ts`; tell Claude if you want them changed.
+
+What you can add: a picture of a building for one season. Put the season after the building's name and level and before any view: `dwelling-winter.png`, `dwelling-3-winter.png`, `smelter-autumn-v1.png`. The game uses it in that season and the ordinary picture the rest of the year, so one snowy Roost can go in on its own.
+
+Seasonal pictures are the last thing to make, not the first: four seasons times four views is sixteen pictures of every building. A sensible order is every building once, then winter (it is the one that looks most different: snow on roofs, lit windows), then the others only where they earn it. If the buildings are 3D models, a season is a change of materials and a re-render of the same model, which is far less work than repainting.
+
+Not yet possible: seasonal ground, seasonal blockers, seasonal rooms (a room is indoors and stays as it is), or anything falling from the sky.
 
 ### Blockers and the Keelstone
 
@@ -89,61 +117,159 @@ All 1×1 (256 × 384 px).
 
 A blocker fills its whole tile, so its picture should cover the ground outline edge to edge. Blockers the player cannot reach yet are shown faded by the game; do not fade them yourself.
 
-### Not replaceable yet
+## Rooms
 
-The ground tiles, the rock under the island, the sky, the roads, the tags above buildings and the icons in the panels (which are emoji) are still drawn by the game. Ask Claude when you want any of these to take pictures too.
+Every building that makes something has a room, opened with "Look inside" on its panel. A room is seen from straight above and never turns.
 
-## Making a picture with Creative Cloud
+**One picture per room**, named `room-` plus the building's id: `room-smelter.png`. Canvas 1200 × 800 px, filled edge to edge (a room has no transparent parts). Use `template-room.png` as the bottom layer.
+
+What the template marks, and what the game puts on top:
+
+| On the template | What to paint there | What the game adds |
+|---|---|---|
+| Three green squares, left to right | The three stations: where materials arrive, where the work is done, where goods leave | A coloured ring round each (green going, yellow dashed slow, red dotted stopped), a wrench when something is broken, stars as the station is practised, and its name underneath |
+| Blue bands between them | Clear floor: a path, boards, flagstones | Carriers walking along it with the goods above their heads |
+| Orange bands above and below the middle square | Clear floor where people stand to work | The crew, bobbing as they work |
+| The strip under the squares | Nothing that matters; keep it plain | The stations' names, and a banner when nobody is working |
+
+Keep the blue and orange areas free of anything a person could not walk over. Everything else (walls, shelves, barrels, a window, a cat) is yours.
+
+The twelve rooms, and what happens at each station (these are the names the game writes under them):
+
+| File | 1. Bringing in | 2. Working | 3. Sending out |
+|---|---|---|---|
+| `room-driftNet.png` | Watch the wind | Haul the nets | Stack the wood |
+| `room-condenser.png` | Stoke with driftwood | Draw the water | Fill the casks |
+| `room-skyGarden.png` | Water the bushes | Pick the berries | Pack the baskets |
+| `room-oreCollector.png` | Shore up the pit | Dig the ore | Load the carts |
+| `room-smelter.png` | Feed the furnace | Smelt the ore | Cart out the metal |
+| `room-cottonField.png` | Tend the rows | Pick the cotton | Bale it |
+| `room-loom.png` | Card the cotton | Weave the cloth | Fold and send it |
+| `room-workshop.png` | Bring in the metal | Forge the tools | Rack and send them |
+| `room-resinTap.png` | Tend the trees | Tap the amber | Fill the buckets |
+| `room-lampworks.png` | Bring in the stock | Blow the lamps | Crate them |
+| `room-grainTerrace.png` | Water the terraces | Cut the grain | Sack it |
+| `room-bakehouse.png` | Feed the oven | Bake the bread | Rack the loaves |
+
+Things break at stations (a torn net, split bellows). The game shows a wrench; there is no separate picture for a broken station yet.
+
+**The worker.** `worker.png`, 160 × 224 px, transparent background, seen from above and a little in front so a head and shoulders read. One picture is used for everyone in every room; the game moves it, and floats the good being carried above it. It is shown about 20 points wide, so keep it to a head, a body and one colour. Until there is one, the game draws a round head on a coloured body.
+
+Not yet possible: different poses (walking, carrying, working), or workers dressed for their building. Ask Claude when the single worker is in and looks right.
+
+## Buildings in 3D
+
+The aim (decided 2026-12-05) is an island that can be turned freely, with buildings as 3D models. That is two separate pieces of work, and only the second needs the game changed.
+
+**Step one, possible now: model once, render four views.** Build each building as a 3D model, then render it to four PNGs, one from each side, and drop them in as the plain name and `-v1`, `-v2`, `-v3`. The game already shows the right one as the island turns. Nothing made this way is wasted later, because the models are what step two needs.
+
+To match the game's angle, whatever the tool:
+
+| Setting | Value |
+|---|---|
+| Camera | Orthographic (no perspective) |
+| Looking down at | 30° above the horizon, from a corner. This is what makes a tile exactly twice as wide as it is tall. |
+| The four views | Turn the model (not the camera) a quarter turn between renders. Check on the phone which way is `-v1`: it should match one press of ↻. |
+| Light | One sun from the upper left of the picture, soft shadows on the model only, nothing cast on the ground |
+| Background | Transparent |
+| Framing | Render at the template's canvas size and line the model's base up with the ground outline, the same as for a drawn picture |
+
+**In Blender** (free, and the tool to use unless you renew something else). Menu names vary a little between versions.
+
+1. Model a one-tile building on a square base 2 m across, centred on the world origin and standing on the ground plane. A 2×1 building gets a 4 m by 2 m base, a 2×2 a 4 m square. Keeping to this is what puts every building at one scale.
+2. Select the camera. In its Camera properties set **Type** to **Orthographic**. In its Object properties set rotation **X 60°, Y 0°, Z 45°**, then move it back along its own view (it does not matter how far) so nothing is cut off.
+3. In Output properties set the resolution to the template's canvas (256 × 384 for one tile) at 100%.
+4. In the camera's properties set **Sensor Fit** to **Horizontal**, so the scale below is measured across the picture and not up it. Then set **Orthographic Scale** so a 2 m base is exactly as wide as the green outline: about **2.83** for the one-tile canvas, **4.24** for 2×1 and **5.66** for 2×2 (the width of the footprint's diagonal). Then nudge the camera up or down with **Shift Y** until the base sits on the outline. To see the outline while you do it, add the template as the camera's **Background Image**.
+5. In Render properties, under Film, tick **Transparent**. In Output set the file format to **PNG** and colour to **RGBA**.
+6. One light: a **Sun** from the upper left of the frame, with a soft shadow. Delete the default floor if you added one, so nothing catches a shadow.
+7. For the other three sides, parent the model to an Empty at the origin and turn the Empty 90° about Z between renders, saving as `-v1`, `-v2`, `-v3`.
+
+**In Cinema 4D**, if you have a licence for it (the owner's had lapsed on 2026-12-05). Menu names vary a little between versions.
+
+1. Add a Camera. In its Object tab set **Projection** to **Parallel**. Do not use the preset called Isometric: it looks down at about 35°, which is the steeper angle that looks tilted in this game.
+2. In the camera's Coordinates set rotation **H 45°, P −30°, B 0°**. Move the camera back along its own view until the model is in frame; with Parallel projection, distance does not change the size, **Zoom** does.
+3. In Render Settings > Output, set the width and height to the template's canvas (256 × 384 for one tile). To line the model up, load the template as the camera's background or as a foreground picture in the viewport, and set Zoom so one tile of your model's base covers the green outline. Keep that Zoom for every building so they are all to one scale: model a one-tile building on a square base of a fixed size (say 200 cm) and a 2×2 on a base twice that.
+4. Render Settings > Save: format **PNG**, **Alpha Channel** on, **Straight Alpha** on. Turn off any floor, sky or background object so only the model is in the picture.
+5. One light: an Infinite (sun) light coming from the upper left of the frame, with soft shadows. Leave out a floor so no shadow is cast on the ground.
+6. For the other three sides, turn the model (a Null holding it) by 90° on H between renders, and save as `-v1`, `-v2`, `-v3`. A Take for each quarter turn, with the file name set per Take, renders all four in one go.
+
+**Step two, not started: free rotation.** Turning the island to any angle means the game drawing the models itself, live. The map is drawn in 2D today, so this needs a 3D renderer added to the app and the map rebuilt on it. It is its own project. When it starts, the models would be exported as glTF (`.glb`), which every 3D tool can write.
+
+**Which tool for what** (looked at on 2026-12-05 with what the owner has installed):
+
+| Tool | Use it for | Not for |
+|---|---|---|
+| **Blender** (free) | Modelling the buildings and rendering their four views. Exports glTF for step two. | |
+| **iClone 8 and Character Creator** (owned) | The people. They are made for characters and motion: a worker built in Character Creator and posed or animated in iClone can be rendered from above for `worker.png`, and later for walking and working poses. Buildings modelled elsewhere can also be brought in as props and rendered there. | Modelling buildings: they have no tools for building a shape from nothing. |
+| **Unreal Engine** (free to use; a royalty is owed only past a high revenue threshold, see Epic's terms) | Nothing here yet. It is a whole game engine, not a renderer that can sit inside this app: using it to draw the island would mean rebuilding the game in it. It can render stills of models, but Blender does that with far less setup. | Step two. Free rotation will be done with a 3D renderer inside the app as it is. |
+| **Cinema 4D** | The same job as Blender, if the licence is renewed. | |
+
+Rooms and the worker stay flat pictures whichever way buildings go.
+
+## Making a flat picture with Creative Cloud
 
 Menu names in Adobe's apps change between versions. Where a name below does not match what you see, look for the nearest equivalent.
 
-There are two routes. Try the first building both ways before deciding.
+There are two routes. Try the first picture both ways before deciding.
 
 ### Route A: generate it in Firefly, finish it in Photoshop
 
-This is the quickest way to a rich-looking picture, and the hardest to keep consistent.
+The quickest way to a rich-looking picture, and the hardest to keep consistent.
 
-1. **Generate.** In Firefly's text-to-image, describe one building on a plain background. A prompt skeleton to reuse for every building, changing only the middle:
+1. **Generate.** In Firefly's text-to-image, describe one thing on a plain background. A prompt skeleton to reuse, changing only the middle:
 
    > Isometric game building, *a small wooden house with an orange shingled roof, built on a floating sky island*, single object centred, plain white background, soft flat colours, clean shapes, light from the upper left, no ground, no shadow, mobile strategy game asset
 
-2. **Hold the angle.** Upload the template as a **composition (structure) reference** so the result follows the template box's angle and proportions. Without it the angle drifts from picture to picture.
-3. **Hold the style.** Once you have one building you like, upload it as the **style reference** for every later one. This is the single most important step for consistency.
+   For a room: *top-down view of the inside of a smelter's workshop, a furnace in the middle, an ore pile on the left, a rack of ingots on the right, clear floor between them, flat colours, mobile game background*.
+
+2. **Hold the layout.** Upload the template as a **composition (structure) reference** so the result follows its angle and proportions. Without it the angle drifts from picture to picture, and a room's stations land in the wrong places.
+3. **Hold the style.** Once you have one picture you like, upload it as the **style reference** for every later one. This is the single most important step for consistency.
 4. **Clean up in Photoshop.**
    - Create a document at the template's exact size and place the template as the bottom layer.
-   - Paste the generated building above it. Remove its background (Remove Background, or Select Subject and a mask).
-   - Scale and nudge it until its base sits on the green outline. If the angle is slightly off, Edit > Transform > Distort on the base corners fixes small errors; large ones are quicker to regenerate.
-   - Erase any ground or shadow that came with it.
-5. **Export.** Hide the template layer, then export as PNG with transparency at 100% size.
+   - Paste the generated picture above it. For a building, remove its background (Remove Background, or Select Subject and a mask).
+   - Scale and nudge it until it sits on the template's marks. If a building's angle is slightly off, Edit > Transform > Distort on the base corners fixes small errors; large ones are quicker to regenerate.
+   - For a building, erase any ground or shadow that came with it. For a room, paint out anything standing in the blue and orange areas.
+5. **Export.** Hide the template layer, then export as PNG at 100% size, with transparency for a building and without for a room.
 
 ### Route B: draw it in Illustrator
 
 Slower per picture, but every edge is yours, the angle is exact, and a flat-shaded style is easy to keep consistent. It is also the closer match to how the game looks now.
 
 1. Place the template on a locked bottom layer in an artboard of the template's size.
-2. Draw the walls as three flat shapes over the template's box: top, left wall, right wall. Give each building a base colour and use a lighter tint for the top and a darker shade for the left wall.
-3. Add the one feature that says what the building is (a roof, a mast, a chimney) and stop.
-4. Hide the template layer and export the artboard as PNG at 1x with a transparent background.
+2. For a building, draw the walls as three flat shapes over the template's box: top, left wall, right wall. Give each building a base colour and use a lighter tint for the top and a darker shade for the left wall. For a room, draw the floor first, then the three stations as simple shapes inside their squares.
+3. Add the one feature that says what it is (a roof, a mast, a chimney; a furnace, a loom) and stop.
+4. Hide the template layer and export the artboard as PNG at 1x.
 
 Illustrator's generative vector tools can produce a starting shape to redraw over. They do not hold the viewing angle, so treat their output as a sketch.
 
 ## Keeping it one game
 
-- **Decide the style on three buildings before making the rest:** a Roost, a Drift Net and a Skydock cover small, tall and large. Look at them together on the phone, next to the drawn ones.
-- **Fix a palette.** The drawn buildings already have a colour each (see `BUILDING_LOOK` in `apps/mobile/src/game/look.ts`). Keeping those base colours means a player who learned "blue is a Condenser" is not relearning.
+- **Decide the style on three pictures before making the rest:** for buildings, a Roost, a Drift Net and a Skydock cover small, tall and large; for rooms, a Drift Net, a Smelter and a Loom cover outdoors, hot and indoors. Look at them together on the phone, next to the drawn ones.
+- **Fix a palette.** The drawn buildings already have a colour each (see `BUILDING_LOOK` in `apps/mobile/src/game/look.ts`), and each room has a floor colour (`ROOMS` in the same file). Keeping those means a player who learned "blue is a Condenser" is not relearning.
 - **Same outline or none.** If one building has a dark outline, all of them do.
 - **Same level of detail.** A detailed Smelter next to a plain Roost reads as two games.
 - **Judge on the phone, not the monitor.** A picture that looks good at 512 px often turns to noise at a centimetre.
 
+## Still drawn by the game
+
+These cannot take pictures yet. Ask Claude when you want any of them to.
+
+- The ground tiles, the rock under the island and the sky, including how each looks in each season
+- The roads, and the people walking them and working outside buildings on the island
+- The crew clearing a blocker
+- The tags above buildings and the marks for something broken or found
+- The icons for goods and coin in the panels and the top bar, which are emoji
+- The cards for choosing where to begin
+
 ## A first exercise
 
-Make the Roost.
+Make the room inside the Drift Net.
 
-1. Open `docs/art-templates/template-1x1.png`.
-2. Make a small house on it by either route.
-3. Export it as `apps/mobile/assets/art/dwelling.png`.
-4. Run `npm run art`, press `r`, and look at your Roosts.
-5. Send Claude a screenshot. If it sits too high, too low, too big or too small on its tile, that is a one-line adjustment on the game's side or a nudge on yours, and it is better to settle which on the first picture.
+1. Open `docs/art-templates/template-room.png`.
+2. Paint a windy platform seen from above: a lookout on the left, nets in the middle, a wood stack on the right, bare boards between.
+3. Export it as `apps/mobile/assets/art/room-driftNet.png`.
+4. Run `npm run art`, press `r`, tap a Drift Net and "Look inside".
+5. Send Claude a screenshot. If the stations sit off their rings or the people walk through something, it is better to settle the template on the first room than the twelfth.
 
 ## Using generated art in a game you sell
 

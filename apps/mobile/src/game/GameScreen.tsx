@@ -30,7 +30,7 @@ import { SprintScreen } from './SprintScreen';
 import { WorldSheet } from './WorldSheet';
 import { suggest } from './guide';
 import { flushSave, nextSprint, sprintTemplate, useGame, worldDef } from './gameStore';
-import { ERROR_TEXT, GOOD_ICON, formatDuration, formatGoods } from './look';
+import { ERROR_TEXT, GOOD_ICON, formatDuration, formatGoods, SEASON_LOOK, seasonEffects } from './look';
 
 function useSaveLoaded(): boolean {
   const [loaded, setLoaded] = useState(() => useGame.persist.hasHydrated());
@@ -271,6 +271,12 @@ export const GameScreen: React.FC = () => {
   const sprintWait = Math.max(0, Math.floor((sprintReadyAt - lastWall) / 1000));
   const busyShips = world.ships.filter(s => s.task.kind !== 'idle').length;
 
+  // The season where this island is, for the top bar and for how the map looks.
+  const seasonHere = worldView?.seasons?.islands[viewing] ?? null;
+  const seasonLine = seasonHere
+    ? `${SEASON_LOOK[seasonHere.season.id]?.icon ?? ''} ${seasonHere.season.name} · ${formatDuration(Math.ceil((worldView?.seasons?.turnsIn ?? 0) / 60) * 60)} left · ${seasonEffects(seasonHere.season.output)}`
+    : null;
+
   return (
     <GestureHandlerRootView style={styles.root}>
       <View style={styles.statusPad} />
@@ -327,7 +333,7 @@ export const GameScreen: React.FC = () => {
         </TouchableOpacity>
       </View>
 
-      <Hud ctx={ctx} run={run} view={view} onMenu={() => setMenuOpen(true)} />
+      <Hud ctx={ctx} run={run} view={view} onMenu={() => setMenuOpen(true)} season={seasonLine} />
 
       {suggestion ? (
         <View style={styles.guide}>
@@ -374,6 +380,7 @@ export const GameScreen: React.FC = () => {
           selectedTile={selected}
           topDown={topDown}
           turns={facing}
+          season={seasonHere?.season.id ?? null}
           onPickUp={onPickUp}
           onTapTile={onTapTile}
           onDrop={onDrop}
