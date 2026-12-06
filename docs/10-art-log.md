@@ -115,3 +115,46 @@ The story, left to right: ore is wound up out of the pit, broken and sorted on a
 
 - Two stations must not share a silhouette. A box of rocks from above is the same picture as a table of rocks, and the tool would not draw a cart any other way; a different container (sacks) settled it at once.
 - Small things need to be lighter or darker than the floor, not just a different colour. An adjustment layer clipped to a group changes only that group.
+
+---
+
+## room-smelter.png
+
+The room inside the Smelter. Working file: `Ventorum Working Imagesoom-smelter.psd`, begun 2026-12-06 from `template-room.psd`.
+
+The story, left to right: ore is shovelled from the heap into the furnace, smelted, and the metal is stacked as ingots. The last job was renamed from "Cart out the metal" to "Stack the ingots".
+
+| Date | Part | How it was made | Tool and model | Prompt | Kept |
+|---|---|---|---|---|---|
+| 2026-12-06 | Floor colour | By hand: a solid colour layer, `#4A3F3A` | Photoshop | none | As made |
+| 2026-12-06 | Sooty bricks over the floor | Generated into a selection just inside the canvas edge with the room empty, scaled up to cover the canvas, set to 20% opacity (a heavy texture, so lower than the other rooms) | Photoshop, Generative Fill, **Firefly Fill & Expand** | `top-down view of a floor of dark soot-stained bricks, flat colours, simple shapes, even lighting, mobile game background` | Variation 3 of 3 |
+| 2026-12-06 | Left station: the ore heap | Generated into a selection over the left square, then cut out | Photoshop, Generative Fill, **Firefly Fill & Expand** | `a heap of grey ore chunks flecked with orange with a shovel stuck in it, seen from directly above, flat colours, simple shapes, mobile game art, plain background` | Variation 2 of 3 |
+| 2026-12-06 | Middle station: the furnace | Generated into a selection over the middle square, then cut out | Photoshop, Generative Fill, **Firefly Fill & Expand** | `a round stone furnace with a glowing orange opening full of molten metal, seen from directly above, flat colours, simple shapes, mobile game art, plain background` | Variation 1 of 3 |
+| 2026-12-06 | Right station: ingots | One smooth bevelled bar generated, squashed to a short wide bar, and copied by hand into a grid of nine with gaps between. (A second, rough-cast variation with a rivet looked like stamped plates and was left out; bars touching each other looked like one slab) | Photoshop, Generative Fill, **Firefly Fill & Expand** | `one shiny silver metal ingot bar, seen from directly above, flat colours, simple shapes, mobile game art, plain background` | The smooth variation, nine copies |
+
+### What was learned making this room
+
+- The heavier the texture, the lower the opacity: bricks at 20%.
+- One very bright thing in the middle of a dark room (the furnace) does more than any amount of detail.
+
+---
+
+## room-cottonField.png
+
+The room inside the Cotton Field. Working file: `Ventorum Working Imagesoom-cottonField.psd`, begun 2026-12-06 from `template-room.psd`.
+
+The story, left to right: the rows are tended, the cotton is picked into a basket, and it is tied into bales. The jobs were already Tend the rows, Pick the cotton, Bale it.
+
+| Date | Part | How it was made | Tool and model | Prompt | Kept |
+|---|---|---|---|---|---|
+| 2026-12-06 | Floor colour | By hand: a solid colour layer, `#7C8C5A` | Photoshop | none | As made |
+| 2026-12-06 | Grass over the floor | Generated into a selection just inside the canvas edge with the room empty, scaled up to cover the canvas, opacity lowered to about 20% (at full strength it looked like a shag rug) | Photoshop, Generative Fill, **Firefly Fill & Expand** | `top-down view of short meadow grass with a light mist over it, flat colours, simple shapes, even lighting, mobile game background` | The variation chosen by the owner |
+| 2026-12-06 | Left station: the rows | Generated into a selection over the left square, then cut out | Photoshop, Generative Fill, **Firefly Fill & Expand** | `a small patch of cotton plants in two neat rows with fluffy white cotton bolls, a hoe lying beside them, seen from directly above, flat colours, simple shapes, mobile game art, plain background` | Variation 2 of 3 |
+| 2026-12-06 | Middle station: the picking basket | Generated into a selection over the middle square, then cut out | Photoshop, Generative Fill, **Firefly Fill & Expand** | `one large round wicker basket heaped high with loose fluffy white cotton, seen from directly above, flat colours, simple shapes, mobile game art, plain background` | Variation 1 of 3 |
+| 2026-12-06 | Right station: the bales | One bale generated, cut out, shrunk and copied twice; three set in a triangle. (The variation tied with a bow looked like a gift and was not used) | Photoshop, Generative Fill, **Firefly Fill & Expand** | `one tight rectangular bale of white cotton tied with two ropes, seen from directly above, flat colours, simple shapes, mobile game art, plain background` | Variation 1 of 3 (plain crossed ropes), three copies |
+
+### What was learned making this room
+
+- One large tied thing reads as a parcel; three small ones read as goods stacked to go.
+- Grass is the busiest floor so far. About 20% is enough.
+

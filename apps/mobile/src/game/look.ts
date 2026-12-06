@@ -187,7 +187,7 @@ export const JOBS: Record<string, readonly [string, string, string]> = {
   condenser: ['Split the fuel', 'Fire the still', 'Fill the casks'],
   skyGarden: ['Fill the cans', 'Tend and pick', 'Pack the baskets'],
   oreCollector: ['Wind up the ore', 'Break and sort', 'Bag the ore'],
-  smelter: ['Feed the furnace', 'Smelt the ore', 'Cart out the metal'],
+  smelter: ['Feed the furnace', 'Smelt the ore', 'Stack the ingots'],
   cottonField: ['Tend the rows', 'Pick the cotton', 'Bale it'],
   loom: ['Card the cotton', 'Weave the cloth', 'Fold and send it'],
   workshop: ['Bring in the metal', 'Forge the tools', 'Rack and send them'],

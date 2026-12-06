@@ -142,7 +142,7 @@ The twelve rooms, and what happens at each station (these are the names the game
 | `room-condenser.png` | Split the fuel | Fire the still | Fill the casks |
 | `room-skyGarden.png` | Fill the cans | Tend and pick | Pack the baskets |
 | `room-oreCollector.png` | Wind up the ore | Break and sort | Bag the ore |
-| `room-smelter.png` | Feed the furnace | Smelt the ore | Cart out the metal |
+| `room-smelter.png` | Feed the furnace | Smelt the ore | Stack the ingots |
 | `room-cottonField.png` | Tend the rows | Pick the cotton | Bale it |
 | `room-loom.png` | Card the cotton | Weave the cloth | Fold and send it |
 | `room-workshop.png` | Bring in the metal | Forge the tools | Rack and send them |
