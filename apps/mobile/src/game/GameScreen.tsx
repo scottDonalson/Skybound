@@ -276,6 +276,10 @@ export const GameScreen: React.FC = () => {
   const sprintWait = Math.max(0, Math.floor((sprintReadyAt - lastWall) / 1000));
   const busyShips = world.ships.filter(s => s.task.kind !== 'idle').length;
 
+  // Workplaces here with something found and waiting.
+  const finds = Object.keys(view.stations)
+    .map(Number)
+    .filter(id => view.stations[id]?.findReady);
   // The season where this island is, for the top bar and for how the map looks.
   const seasonHere = worldView?.seasons?.islands[viewing] ?? null;
   const seasonLine = seasonHere
@@ -402,6 +406,19 @@ export const GameScreen: React.FC = () => {
             }}
           >
             <Text style={styles.crateText}>🎈 Crate</Text>
+          </TouchableOpacity>
+        ) : null}
+        {finds.length > 0 ? (
+          <TouchableOpacity
+            style={styles.finds}
+            accessibilityRole="button"
+            accessibilityLabel={`Take all ${finds.length} finds waiting in your workplaces`}
+            onPress={() => {
+              for (const id of finds) act({ type: 'collectFind', id });
+              say(finds.length === 1 ? 'Took 1 find.' : `Took ${finds.length} finds.`);
+            }}
+          >
+            <Text style={styles.findsText}>✨ Take {finds.length}</Text>
           </TouchableOpacity>
         ) : null}
         <View style={styles.turns}>
@@ -725,6 +742,8 @@ const styles = StyleSheet.create({
   },
   crateText: { color: '#1F2430', fontWeight: '800', fontSize: 15 },
   turns: { position: 'absolute', top: 10, left: 10, flexDirection: 'row', gap: 8 },
+  finds: { position: 'absolute', top: 64, right: 10, backgroundColor: 'rgba(20, 30, 45, 0.85)', paddingHorizontal: 14, paddingVertical: 9, borderRadius: 18 },
+  findsText: { color: '#FFE066', fontWeight: '800', fontSize: 14 },
   turn: {
     backgroundColor: 'rgba(20, 30, 45, 0.85)',
     width: 44,

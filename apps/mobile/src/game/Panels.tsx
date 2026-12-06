@@ -733,7 +733,7 @@ function BuildingPanel({ ctx, run, view, act, close, buildingId, discovery }: Pa
         </RNView>
       ) : null}
       {producing ? (
-        <Modal visible={inside} animationType="slide" onRequestClose={() => setInside(false)}>
+        <Modal visible={inside} animationType="slide" statusBarTranslucent onRequestClose={() => setInside(false)}>
           <ScrollView style={styles.inside} contentContainerStyle={styles.insideScroll}>
             <Header title={`Inside the ${def.name}`} subtitle={`Level ${building.level}`} close={() => setInside(false)} />
             <Room ctx={ctx} view={view} building={building} />
@@ -1035,7 +1035,7 @@ const styles = StyleSheet.create({
   rowText: { flex: 1, paddingRight: 8 },
   rowTitle: { color: '#FFFFFF', fontSize: 14, fontWeight: '600' },
   inside: { flex: 1, backgroundColor: '#17202C' },
-  insideScroll: { padding: 14, paddingTop: 48, gap: 6 },
+  insideScroll: { padding: 14, paddingTop: 48, paddingBottom: 72, gap: 6 },
   board: { marginTop: 8, marginBottom: 6, padding: 10, borderRadius: 10, backgroundColor: 'rgba(255,255,255,0.07)' },
   boardHead: { flexDirection: 'row', justifyContent: 'space-between' },
   boardTitle: { color: '#FFE066', fontSize: 13, fontWeight: '700' },

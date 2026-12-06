@@ -45,7 +45,7 @@ import {
 } from 'react-native-gesture-handler';
 import { Easing, useDerivedValue, useSharedValue, withRepeat, withTiming, type SharedValue } from 'react-native-reanimated';
 import { scheduleOnRN } from 'react-native-worklets';
-import { NODE_KINDS, buildingAt, keelIndex, landBounds, serviceReach, sizeOf, type Building, type GameDefs, type IslandDef, type Run, type View } from '@skybound/sim';
+import { NODE_KINDS, buildingAt, isEdgeTile, keelIndex, landBounds, serviceReach, sizeOf, type Building, type GameDefs, type IslandDef, type Run, type View } from '@skybound/sim';
 import {
   KEEL,
   BLOCKER_LOOK,
@@ -969,6 +969,9 @@ const Board: React.FC<BoardProps> = ({
   const openMask = useSharedValue<number[]>([]);
   const landMask = useSharedValue<number[]>([]);
   const nodeMask = useSharedValue<number[]>([]);
+  /** Per tile: 1 where the land has open sky on a side. And per tile: 1 where what stands there must be at the edge. */
+  const edgeMask = useSharedValue<number[]>([]);
+  const requiredEdge = useSharedValue<number[]>([]);
 
   const typeIds = useMemo(() => Object.keys(defs.buildings), [defs]);
 
@@ -977,6 +980,7 @@ const Board: React.FC<BoardProps> = ({
     const count = grid * grid;
     const occ = new Array<number>(count).fill(0);
     const req = new Array<number>(count).fill(0);
+    const coast = new Array<number>(count).fill(0);
     const anchors = new Array<number>(count).fill(-1);
     const widths = new Array<number>(count).fill(1);
     const heights = new Array<number>(count).fill(1);
@@ -989,6 +993,7 @@ const Board: React.FC<BoardProps> = ({
           // Type, tier and level in one number: same code means the two can merge.
           occ[tile] = ((typeIds.indexOf(b.type) + 1) * 10 + (b.tier ?? 0)) * 10 + b.level;
           req[tile] = nodeCode(defs.buildings[b.type]?.requiresNode);
+          coast[tile] = defs.buildings[b.type]?.edge ? 1 : 0;
           anchors[tile] = b.y * grid + b.x;
           widths[tile] = w;
           heights[tile] = h;
@@ -1000,10 +1005,12 @@ const Board: React.FC<BoardProps> = ({
     spanW.value = widths;
     spanH.value = heights;
     requiredNode.value = req;
+    requiredEdge.value = coast;
+    edgeMask.value = run.tiles.map((_, i) => (isEdgeTile(run, i % grid, Math.floor(i / grid)) ? 1 : 0));
     openMask.value = run.tiles.map((t, i) => (t.blocker === null && !t.gap && i !== keel ? 1 : 0));
     landMask.value = run.tiles.map(t => (t.gap ? 0 : 1));
     nodeMask.value = run.tiles.map(t => nodeCode(t.node));
-  }, [run.buildings, run.tiles, grid, keel, defs, typeIds, occupancy, anchorOf, spanW, spanH, requiredNode, openMask, landMask, nodeMask]);
+  }, [run, run.buildings, run.tiles, grid, keel, defs, typeIds, occupancy, anchorOf, spanW, spanH, requiredNode, requiredEdge, edgeMask, openMask, landMask, nodeMask]);
 
   // Fit the land to the view when the view is laid out or the island's shape changes.
   const [size, setSize] = useState({ width: 0, height: 0 });
@@ -1154,6 +1161,8 @@ const Board: React.FC<BoardProps> = ({
         return;
       }
       const needs = requiredNode.value[from] ?? 0;
+      const needsCoast = (requiredEdge.value[from] ?? 0) === 1;
+      let atCoast = false;
       let onLand = 0;
       let bad = false;
       let other = -1;
@@ -1174,6 +1183,7 @@ const Board: React.FC<BoardProps> = ({
             else if (other !== there) several = true;
           } else if ((openMask.value[tile] ?? 0) !== 1) bad = true;
           if (needs !== 0 && (nodeMask.value[tile] ?? 0) !== needs) bad = true;
+          if ((edgeMask.value[tile] ?? 0) === 1) atCoast = true;
         }
       }
       if (onLand === 0) {
@@ -1183,7 +1193,8 @@ const Board: React.FC<BoardProps> = ({
         const source = occupancy.value[from] ?? 0;
         hoverState.value = !several && occupancy.value[other] === source && source % 10 < maxLevel ? 2 : 3;
       } else {
-        hoverState.value = bad ? 3 : 1;
+        // Something that works over the side cannot be set down inland.
+        hoverState.value = bad || (needsCoast && !atCoast) ? 3 : 1;
       }
     },
     onFinalize: () => {
@@ -1411,12 +1422,13 @@ const Board: React.FC<BoardProps> = ({
             {call && (
               // Something inside wants a look: a red square for a breakdown, a yellow diamond for a find.
               <Group transform={[{ translateX: 15 }, { translateY: sizedBox(geo, w, h, Math.min(Math.max(building.level, 1), 4)).roof - 30 * geo.rise - 6 }]}>
-                <Circle cx={0} cy={0} r={8.5} color="#1F2430" />
+                <Circle cx={0} cy={0} r={call === 'broken' ? 7.5 : 5} color="#1F2430" />
                 {call === 'broken' ? (
-                  <Rect x={-4.5} y={-4.5} width={9} height={9} color="#FF5C5C" />
+                  <Rect x={-4} y={-4} width={8} height={8} color="#FF5C5C" />
                 ) : (
+                  // A find waits and costs nothing, so its mark is the quieter of the two.
                   <Group transform={[{ rotate: Math.PI / 4 }]}>
-                    <Rect x={-4} y={-4} width={8} height={8} color="#FFE066" />
+                    <Rect x={-2.6} y={-2.6} width={5.2} height={5.2} color="#FFE066" />
                   </Group>
                 )}
               </Group>
