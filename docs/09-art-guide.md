@@ -141,7 +141,7 @@ The twelve rooms, and what happens at each station (these are the names the game
 | `room-driftNet.png` | Cast the nets | Haul in and sort | Stack the wood |
 | `room-condenser.png` | Split the fuel | Fire the still | Fill the casks |
 | `room-skyGarden.png` | Fill the cans | Tend and pick | Pack the baskets |
-| `room-oreCollector.png` | Shore up the pit | Dig the ore | Load the carts |
+| `room-oreCollector.png` | Wind up the ore | Break and sort | Bag the ore |
 | `room-smelter.png` | Feed the furnace | Smelt the ore | Cart out the metal |
 | `room-cottonField.png` | Tend the rows | Pick the cotton | Bale it |
 | `room-loom.png` | Card the cotton | Weave the cloth | Fold and send it |

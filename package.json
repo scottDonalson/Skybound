@@ -13,6 +13,7 @@
     "test:watch": "vitest",
     "typecheck": "npm run typecheck --workspaces --if-present",
     "art": "python tools/art/art.py",
+    "handbook": "tsx tools/balance/src/handbook.ts",
     "balance": "npm run start --workspace @skybound/balance",
     "balance:world": "npm run world --workspace @skybound/balance --",
     "balance:sprint": "npm run sprint --workspace @skybound/balance",

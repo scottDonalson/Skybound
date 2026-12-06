@@ -94,3 +94,24 @@ The story, left to right: cans are filled at the water butt, carried to the bush
 - Ask for a container full of things ("a bed filled with bushes", "a basket filled with berries") and the tool does well; it is only counting separate objects that it cannot do.
 - The third room took about half the time of the first, with nothing to correct.
 
+---
+
+## room-oreCollector.png
+
+The room inside the Ore Collector. Working file: `Ventorum Working Imagesoom-oreCollector.psd`, begun 2026-12-06 from `template-room.psd`.
+
+The story, left to right: ore is wound up out of the pit, broken and sorted on a table, and bagged. The jobs were renamed to match: Wind up the ore, Break and sort, Bag the ore.
+
+| Date | Part | How it was made | Tool and model | Prompt | Kept |
+|---|---|---|---|---|---|
+| 2026-12-06 | Floor colour | By hand: a solid colour layer, `#5A534D` | Photoshop | none | As made |
+| 2026-12-06 | Cracked rock over the floor | Generated into a selection just inside the canvas edge with the room empty, scaled up to cover the canvas, set to 37% opacity | Photoshop, Generative Fill, **Firefly Fill & Expand** | `top-down view of rough dark grey rock ground with small cracks, flat colours, simple shapes, even lighting, mobile game background` | Variation 3 of 3 |
+| 2026-12-06 | Left station: the pit head | Generated into a selection over the left square, then cut out | Photoshop, Generative Fill, **Firefly Fill & Expand** | `a round stone mine shaft opening with a wooden winch and a bucket on a rope over it, seen from directly above, flat colours, simple shapes, mobile game art, plain background` | The variation chosen by the owner |
+| 2026-12-06 | Middle station: the sorting table | Generated into a selection over the middle square, then cut out | Photoshop, Generative Fill, **Firefly Fill & Expand** | `a sturdy wooden workbench covered with chunks of grey ore flecked with orange, a hammer lying on it, seen from directly above, flat colours, simple shapes, mobile game art, plain background` | Variation 3 of 3 |
+| 2026-12-06 | Right station: sacks of ore | One sack generated; the layer copied twice and each copy set to a different variation; cut out and set in a triangle. (Two prompts for a mine cart, wooden and then iron on rails, both gave a square wooden frame of rocks that looked like the sorting table, and were thrown away.) | Photoshop, Generative Fill, **Firefly Fill & Expand** | `one bulging burlap sack tied at the top, full of ore, a few grey rocks spilling out, seen from directly above, flat colours, simple shapes, mobile game art, plain background` | Variations 1 to 3 of 9, one per sack |
+| 2026-12-06 | Right station: spilled ore | One rock generated (asked for a pile, the tool gave one); copied twice, each copy a different variation, cut out, shrunk and clustered between the sacks. Brightened with a Brightness/Contrast adjustment clipped to the group, because dark rock vanished against the dark floor | Photoshop, Generative Fill, **Firefly Fill & Expand** | `a small pile of grey ore chunks flecked with orange, seen from directly above, flat colours, simple shapes, mobile game art, plain background` | All three variations, one per rock |
+
+### What was learned making this room
+
+- Two stations must not share a silhouette. A box of rocks from above is the same picture as a table of rocks, and the tool would not draw a cart any other way; a different container (sacks) settled it at once.
+- Small things need to be lighter or darker than the floor, not just a different colour. An adjustment layer clipped to a group changes only that group.
