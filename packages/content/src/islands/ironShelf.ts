@@ -60,7 +60,7 @@ export const ironShelf = shapedIsland(71, 0.12, {
   maxTier: 2,
   start: {
     goods: { driftwood: 60, water: 10 },
-    buildings: [{ type: 'driftNet', x: 1, y: 6, level: 1 }],
+    buildings: [{ type: 'driftNet', x: 0, y: 6, level: 1 }],
     crews: 1,
     baseWorkforce: 4,
   },

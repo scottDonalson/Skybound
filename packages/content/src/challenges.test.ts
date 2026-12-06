@@ -41,7 +41,7 @@ describe('opening challenges', () => {
 
   it('counts buildings bought, so merging two does not undo a challenge', () => {
     let w = build(createWorld(def, 1), 'dwelling', 0, 5);
-    w = build(w, 'dwelling', 0, 6);
+    w = build(w, 'dwelling', 1, 6);
     w = build(w, 'dwelling', 0, 7);
     const goal = { kind: 'build', building: 'dwelling', count: 3 } as const;
     expect(challengeProgress(def, w, goal).have).toBe(3);

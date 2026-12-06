@@ -49,7 +49,7 @@ describe('building sizes', () => {
   it('gives the sizes the build menu promises', () => {
     expect(sizeOf(defs, 'dwelling')).toEqual({ w: 1, h: 1 });
     expect(sizeOf(defs, 'warehouse')).toEqual({ w: 2, h: 1 });
-    expect(sizeOf(defs, 'dock')).toEqual({ w: 2, h: 2 });
+    expect(sizeOf(defs, 'smelter')).toEqual({ w: 2, h: 2 });
   });
 
   it('never makes a building that needs a node bigger than one tile', () => {
@@ -59,7 +59,7 @@ describe('building sizes', () => {
   });
 
   it('a big building takes every tile under it', () => {
-    const run = act(rich(), { type: 'build', building: 'dock', x: 1, y: 1 });
+    const run = act(rich(), { type: 'build', building: 'smelter', x: 1, y: 1 });
     const dock = run.buildings[0]!;
     for (const [x, y] of [[1, 1], [2, 1], [1, 2], [2, 2]] as const) expect(buildingAt(defs, run, x, y)).toBe(dock);
     expect(buildingAt(defs, run, 3, 1)).toBeUndefined();
@@ -71,12 +71,12 @@ describe('building sizes', () => {
   it('will not hang off the edge, cover the Keelstone, or sit on a blocker', () => {
     const run = rich();
     expect(placeError(ctx, run, 'warehouse', 5, 0)).toBe('outside-grid');
-    expect(placeError(ctx, run, 'dock', 4, 4)).toBe('tile-not-open');
-    expect(placeError(ctx, run, 'dock', 3, 3)).toBeNull();
+    expect(placeError(ctx, run, 'smelter', 4, 4)).toBe('tile-not-open');
+    expect(placeError(ctx, run, 'smelter', 3, 3)).toBeNull();
   });
 
   it('can be moved one tile over, across ground it stands on already', () => {
-    let run = act(rich(), { type: 'build', building: 'dock', x: 1, y: 1 });
+    let run = act(rich(), { type: 'build', building: 'smelter', x: 1, y: 1 });
     run = act(run, { type: 'move', id: run.buildings[0]!.id, x: 2, y: 1 });
     expect(buildingAt(defs, run, 1, 1)).toBeUndefined();
     expect(buildingAt(defs, run, 3, 2)).toBeDefined();
@@ -86,10 +86,10 @@ describe('building sizes', () => {
     const run = rich();
     // The last column: a two-wide building has to start one tile back.
     expect(anchorFor(ctx, run, 'warehouse', 5, 0)).toEqual({ x: 4, y: 0 });
-    expect(anchorFor(ctx, run, 'dock', 0, 0)).toEqual({ x: 0, y: 0 });
+    expect(anchorFor(ctx, run, 'smelter', 0, 0)).toEqual({ x: 0, y: 0 });
     // Beside the Keelstone nothing two by two fits over this tile.
     const crowded = act(act(run, { type: 'build', building: 'dwelling', x: 3, y: 4 }), { type: 'build', building: 'dwelling', x: 4, y: 3 });
-    expect(anchorFor(ctx, crowded, 'dock', 4, 4)).toBeNull();
+    expect(anchorFor(ctx, crowded, 'smelter', 4, 4)).toBeNull();
   });
 
   it('counts a neighbour once however long the shared wall', () => {
@@ -101,8 +101,8 @@ describe('building sizes', () => {
   });
 
   it('merges two big buildings like any others', () => {
-    let run = act(rich(), { type: 'build', building: 'dock', x: 0, y: 0 });
-    run = act(run, { type: 'build', building: 'dock', x: 2, y: 0 });
+    let run = act(rich(), { type: 'build', building: 'smelter', x: 0, y: 0 });
+    run = act(run, { type: 'build', building: 'smelter', x: 2, y: 0 });
     run = act(run, { type: 'merge', sourceId: run.buildings[0]!.id, targetId: run.buildings[1]!.id });
     expect(run.buildings).toHaveLength(1);
     expect(run.buildings[0]).toMatchObject({ level: 2, x: 2, y: 0 });
@@ -135,7 +135,7 @@ describe('turning a building', () => {
   });
 
   it('is refused for a building that is the same both ways', () => {
-    const run = act(rich(), { type: 'build', building: 'dock', x: 0, y: 0 });
+    const run = act(rich(), { type: 'build', building: 'smelter', x: 0, y: 0 });
     expect(applyAction(ctx, run, { type: 'turn', id: run.buildings[0]!.id })).toEqual({ ok: false, error: 'cannot-turn' });
   });
 
@@ -272,12 +272,12 @@ describe('a save from before sizes', () => {
   const at = (id: number, type: string, x: number, y: number, level = 1): Building => ({ id, type, level, x, y });
 
   it('moves a building that no longer fits to the nearest ground that takes it', () => {
-    const old: Run = { ...rich(), buildings: [at(1, 'dock', 0, 0), at(2, 'dwelling', 1, 0), at(3, 'dwelling', 0, 1)], nextBuildingId: 4 };
+    const old: Run = { ...rich(), buildings: [at(1, 'smelter', 0, 0), at(2, 'dwelling', 1, 0), at(3, 'dwelling', 0, 1)], nextBuildingId: 4 };
     const run = settle(ctx, old);
     expect(run.buildings.map(b => b.id)).toEqual([1, 2, 3]);
     expect(run.buildings[1]).toMatchObject({ x: 1, y: 0 });
     const dock = run.buildings[0]!;
-    expect(placeError(ctx, run, 'dock', dock.x, dock.y, dock.id)).toBeNull();
+    expect(placeError(ctx, run, 'smelter', dock.x, dock.y, dock.id)).toBeNull();
     expect(Math.abs(dock.x) + Math.abs(dock.y)).toBeLessThanOrEqual(2);
   });
 
@@ -285,15 +285,15 @@ describe('a save from before sizes', () => {
     const tiny = islandFromMaps({ ...field, id: 'tiny', ground: ['..', '.K'], nodes: ['..', '..'], keelStages: [{ water: 1 }] });
     const tinyCtx = ctxFor(tiny);
     const start = createRun(tinyCtx, 1);
-    const old: Run = { ...start, buildings: [at(1, 'dock', 0, 0, 2)], purchases: { dock: 2 }, nextBuildingId: 2 };
+    const old: Run = { ...start, buildings: [at(1, 'smelter', 0, 0, 2)], purchases: { smelter: 2 }, nextBuildingId: 2 };
     const run = settle(tinyCtx, old);
     expect(run.buildings).toEqual([]);
-    expect(run.purchases.dock).toBe(0);
-    expect(run.goods.driftwood).toBe((start.goods.driftwood ?? 0) + 2 * (defs.buildings.dock!.baseCost.driftwood ?? 0));
+    expect(run.purchases.smelter).toBe(0);
+    expect(run.goods.driftwood).toBe((start.goods.driftwood ?? 0) + 2 * (defs.buildings.smelter!.baseCost.driftwood ?? 0));
   });
 
   it('leaves a run alone when everything already fits', () => {
-    const run = act(rich(), { type: 'build', building: 'dock', x: 1, y: 1 });
+    const run = act(rich(), { type: 'build', building: 'smelter', x: 1, y: 1 });
     expect(settle(ctx, run)).toBe(run);
   });
 

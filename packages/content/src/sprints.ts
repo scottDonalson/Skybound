@@ -56,7 +56,8 @@ function island(source: Pick<IslandSource, 'id' | 'name' | 'ground' | 'nodes'>) 
     maxTier: 1,
     start: {
       goods: { driftwood: 80, water: 20 },
-      buildings: [{ type: 'driftNet', x: 2, y: 5, level: 1 }],
+      // At the near edge, the one open tile on the coast: a Drift Net works over the side.
+      buildings: [{ type: 'driftNet', x: 3, y: 6, level: 1 }],
       crews: 1,
       baseWorkforce: 4,
     },

@@ -10,6 +10,8 @@ import {
   deriveWorld,
   stationsOf,
   upkeepOf,
+  placeError,
+  isEdgeTile,
   islandCtx,
   islandsFound,
   tierFound,
@@ -17,7 +19,7 @@ import {
   type Ctx,
   type Run,
 } from '@skybound/sim';
-import { world as def } from './index';
+import { starts, world as def } from './index';
 
 const ctx: Ctx = { defs: def.defs, island: def.home };
 const rich = (run: Run): Run => {
@@ -291,5 +293,43 @@ describe('finding the sky', () => {
     expect(applyWorldAction(def, rich(built.world), promote)).toEqual({ ok: false, error: 'max-tier' });
     const found = { ...rich(built.world), sighted: [other[0]!] };
     expect(applyWorldAction(def, found, promote).ok).toBe(true);
+  });
+});
+
+describe('working over the side', () => {
+  const start = createRun(ctx, 1);
+  const island = def.home;
+
+  it('a Drift Net and a Skydock stand only at the edge of the island', () => {
+    expect(def.defs.buildings.driftNet!.edge).toBe(true);
+    expect(def.defs.buildings.dock!.edge).toBe(true);
+    // Open ground at the edge takes a net; open ground inland does not, though a Roost may stand there.
+    const open = start.tiles
+      .map((t, i) => ({ t, x: i % start.gridSize, y: Math.floor(i / start.gridSize) }))
+      .filter(({ t, x, y }) => !t.gap && t.blocker === null && !(x === island.keel.x && y === island.keel.y) && !start.buildings.some(b => b.x === x && b.y === y));
+    const coast = open.find(({ x, y }) => isEdgeTile(start, x, y))!;
+    const inland = open.find(({ x, y }) => !isEdgeTile(start, x, y))!;
+    expect(placeError(ctx, start, 'driftNet', coast.x, coast.y)).toBeNull();
+    expect(placeError(ctx, start, 'driftNet', inland.x, inland.y)).toBe('needs-edge');
+    expect(placeError(ctx, start, 'dwelling', inland.x, inland.y)).toBeNull();
+  });
+
+  it('counts open sky inside the grid as an edge, so every bay in an outline is coast', () => {
+    const gap = start.tiles.findIndex(t => t.gap);
+    expect(gap).toBeGreaterThanOrEqual(0);
+    const gx = gap % start.gridSize;
+    const gy = Math.floor(gap / start.gridSize);
+    expect(isEdgeTile(start, gx, gy)).toBe(false);
+    const beside = [[gx + 1, gy], [gx - 1, gy], [gx, gy + 1], [gx, gy - 1]].filter(([x, y]) => x! >= 0 && y! >= 0 && x! < start.gridSize && y! < start.gridSize && !start.tiles[y! * start.gridSize + x!]!.gap);
+    for (const [x, y] of beside) expect(isEdgeTile(start, x!, y!)).toBe(true);
+  });
+
+  it('every place to begin has its first Drift Net, and any Skydock, at the edge', () => {
+    for (const s of starts) {
+      const run = createRun({ defs: s.world.defs, island: s.world.home }, 1);
+      for (const b of run.buildings) {
+        if (s.world.defs.buildings[b.type]?.edge) expect(placeError({ defs: s.world.defs, island: s.world.home }, run, b.type, b.x, b.y, b.id), `${s.id} ${b.type}`).toBeNull();
+      }
+    }
   });
 });

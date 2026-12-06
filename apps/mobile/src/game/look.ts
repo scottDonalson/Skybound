@@ -123,6 +123,7 @@ export const ERROR_TEXT: Record<string, string> = {
   'cannot-turn': 'It is the same both ways round.',
   'no-room-to-turn': 'There is no room to turn it here. Move it somewhere clearer first.',
   'needs-node': 'That building needs its own kind of ground.',
+  'needs-edge': 'That works over the side: it has to stand at the edge of the island.',
   'cannot-afford': 'Not enough goods for that.',
   'no-such-building': 'That building is gone.',
   'same-building': '',
@@ -182,7 +183,7 @@ export const ERROR_TEXT: Record<string, string> = {
  * Names only; how each is going comes from the game's own numbers.
  */
 export const JOBS: Record<string, readonly [string, string, string]> = {
-  driftNet: ['Watch the wind', 'Haul the nets', 'Stack the wood'],
+  driftNet: ['Cast the nets', 'Haul in and sort', 'Stack the wood'],
   condenser: ['Stoke with driftwood', 'Draw the water', 'Fill the casks'],
   skyGarden: ['Water the bushes', 'Pick the berries', 'Pack the baskets'],
   oreCollector: ['Shore up the pit', 'Dig the ore', 'Load the carts'],
@@ -234,7 +235,7 @@ export const FINDS: Record<string, string> = {
 
 /** What breaks at each of a workplace's three stations. */
 export const BROKEN: Record<string, readonly [string, string, string]> = {
-  driftNet: ['The lookout pole has snapped', 'A net has torn', 'The stacking sledge has lost a runner'],
+  driftNet: ['A net has torn', 'The sorting hooks are bent', 'The stacking sledge has lost a runner'],
   condenser: ['The burner grate has cracked', 'A vane has bent', 'A cask is leaking'],
   skyGarden: ['The water channel is blocked', 'The ladders need new rungs', 'The baskets have split'],
   oreCollector: ['A pit prop has slipped', 'The picks are blunt', 'A cart has lost a wheel'],

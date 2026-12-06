@@ -333,7 +333,7 @@ function BuildPanel({ ctx, run, view, tile, act, close, x, y }: PanelProps & { x
           }
           else if (def.kind === 'warehouse') detail = `+${ctx.defs.rules.warehouseCapacity} storage for every good`;
           else if (def.kind === 'tradingPost') detail = 'Swap one good for another, at a loss';
-          else if (def.kind === 'dock') detail = 'Lets you build ships, from the World screen';
+          else if (def.kind === 'dock') detail = 'Lets you build ships, from the World screen. Edge of the island only';
           else if (def.kind === 'shipyard') detail = 'Every ship carries more and travels faster';
           else if (def.kind === 'observatory') detail = 'Shows what lies under blockers further in';
           else if (def.serves) detail = `Roosts within ${def.serves.reach} tiles house ${Math.round(def.serves.housing * 100)}% more`;
@@ -358,6 +358,11 @@ function BuildPanel({ ctx, run, view, tile, act, close, x, y }: PanelProps & { x
                 </Text>
                 {wrongGround ? (
                   <Text style={styles.short}>Needs {NODE_NAME[def.requiresNode!]}</Text>
+                ) : noRoom && def.edge ? (
+                  <Text style={styles.short}>
+                    Works over the side: it has to stand at the edge of the island, where there is open sky beside it.
+                    {size.w * size.h > 1 ? ` It needs ${size.w}×${size.h} tiles of clear ground there.` : ''}
+                  </Text>
                 ) : noRoom ? (
                   <Text style={styles.short}>
                     Needs {size.w}×{size.h} tiles of clear ground together. There is not that much around this tile.

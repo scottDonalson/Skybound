@@ -63,6 +63,12 @@ export interface BuildingDef {
    * omitted. A building's x and y are the corner of this with the lowest x and y.
    * Buildings that need a node are always one tile: a node is one tile.
    */
+  /**
+   * It works over the side: it can only stand where at least one tile under it has open sky on a
+   * side (the edge of the grid, or a gap). A Drift Net catches what the wind carries past; a Skydock
+   * needs somewhere for a ship to lie.
+   */
+  edge?: true;
   size?: { w: number; h: number };
   /** Extractors that only work on a matching node tile. */
   requiresNode?: NodeKind;
@@ -419,6 +425,7 @@ export type ActionError =
   | 'cannot-turn'
   | 'no-room-to-turn'
   | 'needs-node'
+  | 'needs-edge'
   | 'cannot-afford'
   | 'no-such-building'
   | 'same-building'

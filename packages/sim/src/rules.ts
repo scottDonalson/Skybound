@@ -95,6 +95,20 @@ export function buildingAt(defs: GameDefs, run: Pick<Run, 'buildings' | 'gridSiz
  * Why a building of this type cannot stand with its corner at (x, y), or null
  * when it can. `ignoreId` is a building to look through: the one being moved.
  */
+/** Is this tile land with open sky on at least one side: the edge of the grid, or a gap? */
+export function isEdgeTile(run: Pick<Run, 'gridSize' | 'tiles'>, x: number, y: number): boolean {
+  const n = run.gridSize;
+  if (!inGrid(n, x, y) || run.tiles[tileIndex(n, x, y)]?.gap) return false;
+  const sky = (ax: number, ay: number) => !inGrid(n, ax, ay) || run.tiles[tileIndex(n, ax, ay)]?.gap === true;
+  return sky(x - 1, y) || sky(x + 1, y) || sky(x, y - 1) || sky(x, y + 1);
+}
+
+/** Does a footprint touch the edge of the island anywhere? */
+export function atEdge(run: Pick<Run, 'gridSize' | 'tiles'>, x: number, y: number, w: number, h: number): boolean {
+  for (let dy = 0; dy < h; dy++) for (let dx = 0; dx < w; dx++) if (isEdgeTile(run, x + dx, y + dy)) return true;
+  return false;
+}
+
 export function placeError(
   ctx: Ctx,
   run: Run,
@@ -109,7 +123,7 @@ export function placeError(
   const at = occupancy(ctx.defs, run);
   let error: ActionError | null = null;
   // Report the plainest fault first, whichever tile it is on.
-  const rank: ActionError[] = ['outside-grid', 'tile-not-open', 'tile-occupied', 'needs-node'];
+  const rank: ActionError[] = ['outside-grid', 'tile-not-open', 'tile-occupied', 'needs-node', 'needs-edge'];
   const note = (e: ActionError) => {
     if (error === null || rank.indexOf(e) < rank.indexOf(error)) error = e;
   };
@@ -126,6 +140,7 @@ export function placeError(
       if (def?.requiresNode && run.tiles[index]?.node !== def.requiresNode) note('needs-node');
     }
   }
+  if (def?.edge && !atEdge(run, x, y, w, h)) note('needs-edge');
   return error;
 }
 

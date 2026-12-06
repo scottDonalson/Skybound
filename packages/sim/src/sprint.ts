@@ -69,16 +69,32 @@ const twisted = new WeakMap<SprintTemplate, { base: GameDefs; defs: GameDefs }>(
 export function sprintDefs(defs: GameDefs, template: SprintTemplate): GameDefs {
   const known = twisted.get(template);
   if (known && known.base === defs) return known.defs;
+  const money = defs.goods.find(g => g.money)?.id;
+  const without = (cost: Goods): Goods => {
+    if (money === undefined || cost[money] === undefined) return cost;
+    const { [money]: _coin, ...rest } = cost;
+    return rest;
+  };
   const buildings: Record<string, GameDefs['buildings'][string]> = {};
   for (const id in defs.buildings) {
     const building = defs.buildings[id]!;
     const factor = template.output[id];
+    // A Sprint island is a small square with hardly any coast: nothing there has to stand at the edge.
+    // And a Sprint is a short race on goods alone: there is no coin in it, so nothing costs any.
+    const { edge: _edge, ...unbound } = building;
+    const costsCoin = money !== undefined && building.baseCost[money] !== undefined;
+    const anywhere = building.edge || costsCoin ? { ...unbound, baseCost: without(building.baseCost) } : building;
     buildings[id] =
-      factor !== undefined && building.produces
-        ? { ...building, produces: { ...building.produces, perMinute: building.produces.perMinute * factor } }
-        : building;
+      factor !== undefined && anywhere.produces
+        ? { ...anywhere, produces: { ...anywhere.produces, perMinute: anywhere.produces.perMinute * factor } }
+        : anywhere;
   }
-  const result: GameDefs = { ...defs, buildings };
+  const { coin: _coin, ...rules } = defs.rules;
+  const result: GameDefs = {
+    ...defs,
+    buildings,
+    rules: { ...rules, tiers: defs.rules.tiers.map(t => ({ ...t, promotionCost: without(t.promotionCost) })) },
+  };
   twisted.set(template, { base: defs, defs: result });
   return result;
 }

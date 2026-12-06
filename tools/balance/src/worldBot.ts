@@ -39,6 +39,7 @@ import {
   type WorldAction,
   type WorldDef,
   type WorldView,
+  atEdge,
   placeError,
   sizeOf,
 } from '@skybound/sim';
@@ -84,16 +85,22 @@ const ROUTE_REVIEW_SECONDS = 600;
 function emptyGround(ctx: Ctx, run: Run, type: string): number | null {
   const { w, h } = sizeOf(ctx.defs, type);
   let fallback: number | null = null;
+  let coastal: number | null = null;
   for (let i = 0; i < run.tiles.length; i++) {
     const x = i % run.gridSize;
     const y = Math.floor(i / run.gridSize);
     if (placeError(ctx, run, type, x, y) !== null) continue;
     let onNode = false;
     for (let dy = 0; dy < h; dy++) for (let dx = 0; dx < w; dx++) if (run.tiles[(y + dy) * run.gridSize + x + dx]?.node) onNode = true;
-    if (!onNode) return i;
-    if (fallback === null) fallback = i;
+    if (onNode) {
+      if (fallback === null) fallback = i;
+      continue;
+    }
+    // Off the coast if it can be: the edge is for what has to stand there.
+    if (ctx.defs.buildings[type]?.edge || !atEdge(run, x, y, w, h)) return i;
+    if (coastal === null) coastal = i;
   }
-  return fallback;
+  return coastal ?? fallback;
 }
 
 /** What an island could make for itself, with its buildings and the ground it has (cleared or not). */

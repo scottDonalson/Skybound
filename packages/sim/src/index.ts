@@ -37,6 +37,8 @@ export {
   sizeOf,
   occupancy,
   placeError,
+  isEdgeTile,
+  atEdge,
   anchorFor,
   settle,
   overlapped,

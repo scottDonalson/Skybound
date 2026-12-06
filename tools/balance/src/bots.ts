@@ -37,6 +37,8 @@ import {
   haulFor,
   occupancy,
   placeError,
+  atEdge,
+  isEdgeTile,
   sizeOf,
   type Building,
 } from '@skybound/sim';
@@ -116,6 +118,7 @@ export function makeRoom(ctx: Ctx, run: Run, def: BuildingDef): Action | null {
   let best: { inside: Set<number>; movers: Building[] } | null = null;
   for (let y = 0; y + h <= run.gridSize; y++) {
     for (let x = 0; x + w <= run.gridSize; x++) {
+      if (def.edge && !atEdge(run, x, y, w, h)) continue;
       const inside = new Set<number>();
       const movers = new Map<number, Building>();
       let possible = true;
@@ -140,8 +143,12 @@ export function makeRoom(ctx: Ctx, run: Run, def: BuildingDef): Action | null {
   }
   const mover = best?.movers[0];
   if (!best || !mover) return null;
-  const spots = empty.filter(i => !best!.inside.has(i));
-  const spot = spots.find(i => !run.tiles[i]?.node) ?? spots[0];
+  const spots = empty
+    .filter(i => !best!.inside.has(i))
+    .filter(i => placeError(ctx, run, mover.type, i % run.gridSize, Math.floor(i / run.gridSize), mover.id) === null);
+  const inlandFirst = (i: number) => (isEdgeTile(run, i % run.gridSize, Math.floor(i / run.gridSize)) ? 1 : 0);
+  const ordered = ctx.defs.buildings[mover.type]?.edge ? spots : spots.slice().sort((a, b) => inlandFirst(a) - inlandFirst(b));
+  const spot = ordered.find(i => !run.tiles[i]?.node) ?? ordered[0];
   if (spot === undefined) return null;
   return { type: 'move', id: mover.id, x: spot % run.gridSize, y: Math.floor(spot / run.gridSize) };
 }
@@ -172,7 +179,10 @@ function placeFor(ctx: Ctx, run: Run, def: BuildingDef): number | null {
   const empty = emptyTiles(ctx, run);
   if (def.requiresNode) return empty.find(i => run.tiles[i]?.node === def.requiresNode) ?? null;
   // Never squat on a node with something that does not need it.
-  const fits = empty.filter(i => fitsAt(ctx, run, def, i)?.onNode === false);
+  const fitting = empty.filter(i => fitsAt(ctx, run, def, i)?.onNode === false);
+  const { w, h } = sizeOf(ctx.defs, def.id);
+  const inland = def.edge ? [] : fitting.filter(i => !atEdge(run, i % run.gridSize, Math.floor(i / run.gridSize), w, h));
+  const fits = inland.length > 0 ? inland : fitting;
   if (!def.consumes || fits.length < 2) return fits[0] ?? null;
   // A workplace goes where its inputs have least far to come.
   let best = fits[0]!;

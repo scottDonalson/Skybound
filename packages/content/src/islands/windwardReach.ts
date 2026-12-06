@@ -64,7 +64,7 @@ export const windwardReach = shapedIsland(83, 0.22, {
     goods: { driftwood: 120, water: 40, berries: 20 },
     buildings: [
       { type: 'driftNet', x: 0, y: 8, level: 1 },
-      { type: 'dock', x: 2, y: 5, level: 1 },
+      { type: 'dock', x: 0, y: 5, level: 1 },
     ],
     crews: 1,
     // Two more than other homes: the Skydock it begins with needs a crew of its own.

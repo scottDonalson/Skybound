@@ -70,7 +70,8 @@ export const homestead = shapedIsland(3, 0.1, {
   maxTier: 2,
   start: {
     goods: { driftwood: 60, water: 10 },
-    buildings: [{ type: 'driftNet', x: 2, y: 6, level: 1 }],
+    // At the west edge: a Drift Net works over the side.
+    buildings: [{ type: 'driftNet', x: 0, y: 6, level: 1 }],
     crews: 1,
     baseWorkforce: 4,
   },

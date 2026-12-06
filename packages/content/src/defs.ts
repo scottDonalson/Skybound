@@ -139,6 +139,8 @@ export const defs: GameDefs = {
   buildings: {
     driftNet: {
       id: 'driftNet',
+      // It works over the side: only at the edge of the island.
+      edge: true,
       name: 'Drift Net',
       kind: 'extractor',
       baseCost: { driftwood: 20 },
@@ -252,6 +254,8 @@ export const defs: GameDefs = {
     // because Riggers need Sailcloth, and the Mistcotton is on another island.
     dock: {
       id: 'dock',
+      // It works over the side: only at the edge of the island.
+      edge: true,
       name: 'Skydock',
       size: { w: 2, h: 2 },
       kind: 'dock',

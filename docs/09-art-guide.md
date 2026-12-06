@@ -138,7 +138,7 @@ The twelve rooms, and what happens at each station (these are the names the game
 
 | File | 1. Bringing in | 2. Working | 3. Sending out |
 |---|---|---|---|
-| `room-driftNet.png` | Watch the wind | Haul the nets | Stack the wood |
+| `room-driftNet.png` | Cast the nets | Haul in and sort | Stack the wood |
 | `room-condenser.png` | Stoke with driftwood | Draw the water | Fill the casks |
 | `room-skyGarden.png` | Water the bushes | Pick the berries | Pack the baskets |
 | `room-oreCollector.png` | Shore up the pit | Dig the ore | Load the carts |
@@ -266,7 +266,7 @@ These cannot take pictures yet. Ask Claude when you want any of them to.
 Make the room inside the Drift Net.
 
 1. Open `docs/art-templates/template-room.png`.
-2. Paint a windy platform seen from above: a lookout on the left, nets in the middle, a wood stack on the right, bare boards between.
+2. Paint a windy platform seen from above: nets cast over the rail on the left, the catch being sorted in the middle, a wood stack on the right, bare boards between.
 3. Export it as `apps/mobile/assets/art/room-driftNet.png`.
 4. Run `npm run art`, press `r`, tap a Drift Net and "Look inside".
 5. Send Claude a screenshot. If the stations sit off their rings or the people walk through something, it is better to settle the template on the first room than the twelfth.
