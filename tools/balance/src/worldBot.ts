@@ -20,6 +20,7 @@ import {
   buildingPrice,
   moneyOf,
   withPurse,
+  islandCtx,
   canAfford,
   createWorld,
   ctxOf,
@@ -169,7 +170,7 @@ export function runWorldBot(
   while (world.time < limitSeconds) {
     const view: WorldView = deriveWorld(def, world);
     const homeRun = world.islands[home]!;
-    const homeCtx = ctxOf(def, home, homeRun)!;
+    const homeCtx = islandCtx(def, world, home, homeRun)!;
     const homeView = view.islands[home]!;
     const colonies = Object.keys(world.islands).filter(id => id !== home);
     const joined = (homeRun.parts?.length ?? 1) - 1;
@@ -413,7 +414,7 @@ export function runWorldBot(
     for (const id of Object.keys(world.islands)) {
       for (let guard = 0; guard < 20; guard++) {
         const run = world.islands[id];
-        const ctx = run ? ctxOf(def, id, run) : undefined;
+        const ctx = run ? islandCtx(def, world, id, run) : undefined;
         if (!run || !ctx) break;
         // With the world's purse in hand, as a player has.
         const action = decideHolding(ctx, withPurse(def, world, id, run), ISLAND_POLICY, hold[id] ?? {}, want[id] ?? {});

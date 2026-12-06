@@ -99,6 +99,12 @@ export interface TierDef {
   needs: Need[];
   /** Cost to promote a Dwelling into this tier. Empty for the first tier. */
   promotionCost: Goods;
+  /**
+   * Islands that must have been found (held, joined or sighted, home included)
+   * before anyone of this tier will settle anywhere. Finding the sky is how the
+   * game moves forward. See islandCtx in world.ts.
+   */
+  minFound?: number;
   /** Coin one citizen of this tier pays a minute when they have everything they need; less in proportion when they do not. */
   tax?: number;
   /**

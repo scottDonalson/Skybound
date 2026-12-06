@@ -183,6 +183,8 @@ export interface PanelProps {
   tile: number | null;
   act: (action: Action) => void;
   close: () => void;
+  /** Islands found so far, and how many each tier of citizen waits for. Not given in a Sprint. */
+  discovery?: { found: number; tiers: { tier: number; name: string; minFound: number; open: boolean }[] };
 }
 
 export function Panel(props: PanelProps) {
@@ -526,7 +528,7 @@ function WorkBoard({ ctx, run, view, building, act }: { ctx: Ctx; run: Run; view
   );
 }
 
-function BuildingPanel({ ctx, run, view, act, close, buildingId }: PanelProps & { buildingId: number }) {
+function BuildingPanel({ ctx, run, view, act, close, buildingId, discovery }: PanelProps & { buildingId: number }) {
   const [inside, setInside] = useState(false);
   const building = run.buildings.find(b => b.id === buildingId);
   const def = building ? ctx.defs.buildings[building.type] : undefined;
@@ -676,6 +678,12 @@ function BuildingPanel({ ctx, run, view, act, close, buildingId }: PanelProps & 
       ) : null}
       <Text style={styles.note}>{mergeNote}</Text>
       {!maxed ? <Cost cost={upgradeCost(ctx, building)} goods={run.goods} /> : null}
+      {def.kind === 'dwelling' && nextTier && !canRise && discovery?.tiers[tier + 1]?.open === false ? (
+        <Text style={styles.warn}>
+          {nextTier.name} will not settle until you have found more of the sky: {discovery.found} of {discovery.tiers[tier + 1]!.minFound} islands,
+          counting this one. Build a Skydock and a ship, and send it scouting from the World screen.
+        </Text>
+      ) : null}
       {canRise && nextTier ? (
         <RNView style={styles.promote}>
           <Text style={styles.rowTitle}>Promote to {nextTier.name}</Text>

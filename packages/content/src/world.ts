@@ -94,7 +94,7 @@ export const world: WorldDef = {
     unriggedFactor: 2,
     // Basic goods only, so a first ship can be afforded from home alone, by
     // going without everything else for a while.
-    shipCost: { driftwood: 350, water: 150, berries: 100, coin: 595 },
+    shipCost: { driftwood: 350, water: 150, berries: 100, coin: 510 },
     shipPriceGrowth: 1.6,
     // The first ship is driftwood and stores. A second needs metal, so it waits
     // for Iron Ridge. After that they need Sailcloth, and then Rigging.
@@ -206,6 +206,14 @@ export const world: WorldDef = {
     { id: 'second-island', goal: { kind: 'islands', count: 2 }, reward: { driftwood: 300, water: 100, berries: 100, coin: 200 } },
     { id: 'home-keel', goal: { kind: 'keel' }, reward: { driftwood: 300, berries: 150, coin: 200 } },
     { id: 'riggers-4', goal: { kind: 'people', tier: 1, count: 4 }, reward: { cloth: 40, coin: 250 } },
+    // From here the challenges are about the sky: finding it, holding it, bringing it home.
+    { id: 'found-3', goal: { kind: 'found', count: 3 }, reward: { driftwood: 300, coin: 300 } },
+    { id: 'islands-3', goal: { kind: 'islands', count: 3 }, reward: { water: 200, berries: 150, coin: 400 } },
+    { id: 'found-4', goal: { kind: 'found', count: 4 }, reward: { driftwood: 400, coin: 500 } },
+    { id: 'joined-1', goal: { kind: 'joined', count: 1 }, reward: { driftwood: 500, coin: 700 } },
+    { id: 'windwrights-4', goal: { kind: 'people', tier: 2, count: 4 }, reward: { coin: 1000 } },
+    { id: 'found-6', goal: { kind: 'found', count: 6 }, reward: { coin: 1200 } },
+    { id: 'joined-2', goal: { kind: 'joined', count: 2 }, reward: { coin: 1500 } },
   ],
   milestones: [
     { id: 'drifters-10', tier: 0, count: 10, reward: { goods: { driftwood: 150, water: 60 } } },

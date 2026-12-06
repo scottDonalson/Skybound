@@ -35,6 +35,7 @@ const defsSchema = z.object({
           promotionCost: goodsSchema,
           minLand: z.number().int().positive().optional(),
           tax: z.number().nonnegative().optional(),
+          minFound: z.number().int().positive().optional(),
         })
       )
       .min(1),

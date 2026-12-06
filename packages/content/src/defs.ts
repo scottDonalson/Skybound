@@ -37,7 +37,7 @@ export const defs: GameDefs = {
       {
         id: 'drifters',
         name: 'Drifters',
-        tax: 1,
+        tax: 0.3,
         needs: [
           { good: 'water', perMinute: 2 },
           { good: 'berries', perMinute: 1 },
@@ -47,14 +47,16 @@ export const defs: GameDefs = {
       {
         id: 'riggers',
         name: 'Riggers',
-        tax: 3,
+        // Riggers come once there is somewhere to rig for: another island found.
+        minFound: 2,
+        tax: 1.5,
         needs: [
           { good: 'water', perMinute: 2 },
           { good: 'berries', perMinute: 1 },
           { good: 'cloth', perMinute: 1 },
         ],
         // No Sailcloth here: the first Loom needs Riggers to run it.
-        promotionCost: { driftwood: 150, berries: 40, coin: 170 },
+        promotionCost: { driftwood: 150, berries: 40, coin: 80 },
       },
       {
         // Shipbuilders and navigators. They will not live without lantern light,
@@ -62,7 +64,9 @@ export const defs: GameDefs = {
         // joining islands is for. A few make do on Berries; a real community of
         // them expects Flatbread as well.
         id: 'windwrights',
-        tax: 8,
+        // Windwrights come to people who know the sky: home and three more.
+        minFound: 4,
+        tax: 6,
         name: 'Windwrights',
         needs: [
           { good: 'water', perMinute: 2 },
@@ -71,7 +75,7 @@ export const defs: GameDefs = {
           { good: 'lamps', perMinute: 0.25 },
           { good: 'bread', perMinute: 1, from: 20 },
         ],
-        promotionCost: { driftwood: 400, cloth: 60, tools: 20, coin: 850 },
+        promotionCost: { driftwood: 400, cloth: 60, tools: 20, coin: 880 },
         minLand: 90,
       },
     ],
@@ -85,8 +89,8 @@ export const defs: GameDefs = {
     auraBonus: 0.1,
     // Two tiles is next door or one building between. Past that a tenth of output goes per tile.
     haul: { freeTiles: 2, lossPerTile: 0.1, maxLoss: 0.5 },
-    // A building costs half a coin a minute for each tile and level. A crew hurried is paid a coin for every five seconds saved.
-    coin: { upkeepPerTile: 0.5, hurryPerSecond: 0.2 },
+    // A new building costs a fifth of a coin a minute for each tile, and that goes up with the square of its level. A crew hurried is paid a coin for every five seconds saved.
+    coin: { upkeepPerTile: 0.2, hurryPerSecond: 0.2 },
     // Inside each workplace. A station is practised after half an hour, three hours and twelve.
     // Something breaks about every forty minutes of play and is mended in three if left alone.
     stations: {
@@ -171,7 +175,7 @@ export const defs: GameDefs = {
       id: 'windbreak',
       name: 'Windbreak',
       kind: 'service',
-      baseCost: { driftwood: 120, water: 60, coin: 150 },
+      baseCost: { driftwood: 120, water: 60, coin: 65 },
       serves: { reach: 2, housing: 0.25 },
     },
     warehouse: {
@@ -179,13 +183,13 @@ export const defs: GameDefs = {
       name: 'Hold',
       size: { w: 2, h: 1 },
       kind: 'warehouse',
-      baseCost: { driftwood: 80, coin: 50 },
+      baseCost: { driftwood: 80, coin: 15 },
     },
     oreCollector: {
       id: 'oreCollector',
       name: 'Ore Collector',
       kind: 'extractor',
-      baseCost: { driftwood: 80, coin: 50 },
+      baseCost: { driftwood: 80, coin: 15 },
       requiresNode: 'oreVein',
       produces: { good: 'ore', perMinute: 18 },
     },
@@ -194,7 +198,7 @@ export const defs: GameDefs = {
       name: 'Smelter',
       size: { w: 2, h: 2 },
       kind: 'processor',
-      baseCost: { driftwood: 120, water: 20, coin: 100 },
+      baseCost: { driftwood: 120, water: 20, coin: 35 },
       consumes: [{ good: 'ore', perMinute: 18 }],
       produces: { good: 'ingots', perMinute: 9 },
       advanced: { inputFactor: 0.75 },
@@ -203,7 +207,7 @@ export const defs: GameDefs = {
       id: 'cottonField',
       name: 'Cotton Field',
       kind: 'extractor',
-      baseCost: { driftwood: 70, coin: 45 },
+      baseCost: { driftwood: 70, coin: 10 },
       requiresNode: 'mistMeadow',
       produces: { good: 'cotton', perMinute: 12 },
     },
@@ -212,7 +216,7 @@ export const defs: GameDefs = {
       name: 'Loom',
       size: { w: 2, h: 1 },
       kind: 'processor',
-      baseCost: { driftwood: 140, water: 30, coin: 125 },
+      baseCost: { driftwood: 140, water: 30, coin: 50 },
       workforceTier: 1,
       consumes: [{ good: 'cotton', perMinute: 12 }],
       produces: { good: 'cloth', perMinute: 6 },
@@ -223,7 +227,7 @@ export const defs: GameDefs = {
       name: 'Riggery',
       size: { w: 2, h: 1 },
       kind: 'processor',
-      baseCost: { driftwood: 200, ingots: 30, coin: 275 },
+      baseCost: { driftwood: 200, ingots: 30, coin: 160 },
       workforceTier: 1,
       consumes: [{ good: 'ingots', perMinute: 6 }],
       produces: { good: 'tools', perMinute: 2 },
@@ -233,14 +237,14 @@ export const defs: GameDefs = {
       id: 'tradingPost',
       name: 'Mooring',
       kind: 'tradingPost',
-      baseCost: { driftwood: 200, cloth: 20, coin: 225 },
+      baseCost: { driftwood: 200, cloth: 20, coin: 120 },
       workforceTier: 1,
     },
     observatory: {
       id: 'observatory',
       name: "Crow's Nest",
       kind: 'observatory',
-      baseCost: { driftwood: 150, cloth: 15, coin: 170 },
+      baseCost: { driftwood: 150, cloth: 15, coin: 80 },
       workforceTier: 1,
     },
     // Staffed by Drifters: it has to be buildable before there are any Riggers,
@@ -250,13 +254,13 @@ export const defs: GameDefs = {
       name: 'Skydock',
       size: { w: 2, h: 2 },
       kind: 'dock',
-      baseCost: { driftwood: 150, water: 40, coin: 145 },
+      baseCost: { driftwood: 150, water: 40, coin: 60 },
     },
     resinTap: {
       id: 'resinTap',
       name: 'Amber Tap',
       kind: 'extractor',
-      baseCost: { driftwood: 90, coin: 55 },
+      baseCost: { driftwood: 90, coin: 15 },
       requiresNode: 'amberGrove',
       produces: { good: 'resin', perMinute: 12 },
     },
@@ -265,7 +269,7 @@ export const defs: GameDefs = {
       name: 'Lampworks',
       size: { w: 2, h: 1 },
       kind: 'processor',
-      baseCost: { driftwood: 220, ingots: 40, coin: 340 },
+      baseCost: { driftwood: 220, ingots: 40, coin: 220 },
       workforceTier: 1,
       consumes: [
         { good: 'resin', perMinute: 12 },
@@ -278,7 +282,7 @@ export const defs: GameDefs = {
       id: 'grainTerrace',
       name: 'Grain Terrace',
       kind: 'extractor',
-      baseCost: { driftwood: 100, water: 30, coin: 100 },
+      baseCost: { driftwood: 100, water: 30, coin: 35 },
       requiresNode: 'terrace',
       consumes: [{ good: 'water', perMinute: 6 }],
       produces: { good: 'grain', perMinute: 12 },
@@ -288,7 +292,7 @@ export const defs: GameDefs = {
       name: 'Bakehouse',
       size: { w: 2, h: 1 },
       kind: 'processor',
-      baseCost: { driftwood: 160, ingots: 20, coin: 200 },
+      baseCost: { driftwood: 160, ingots: 20, coin: 100 },
       consumes: [
         { good: 'grain', perMinute: 12 },
         { good: 'water', perMinute: 6 },
@@ -302,7 +306,7 @@ export const defs: GameDefs = {
       name: 'Shipyard',
       size: { w: 2, h: 2 },
       kind: 'shipyard',
-      baseCost: { driftwood: 400, tools: 40, lamps: 20, coin: 1225 },
+      baseCost: { driftwood: 400, tools: 40, lamps: 20, coin: 1520 },
       workforceTier: 2,
     },
   },

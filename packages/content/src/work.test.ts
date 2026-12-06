@@ -10,6 +10,9 @@ import {
   deriveWorld,
   stationsOf,
   upkeepOf,
+  islandCtx,
+  islandsFound,
+  tierFound,
   type Building,
   type Ctx,
   type Run,
@@ -128,14 +131,16 @@ describe('coin', () => {
   const start = createRun(ctx, 1);
   const fed = (run: Run, drifters: number): Run => ({ ...run, goods: { water: 1000, berries: 1000 }, citizens: [drifters, 0, 0] });
   const upkeep = start.buildings.reduce((sum, b) => sum + upkeepOf(ctx, b), 0);
+  // What one Drifter pays a minute.
+  const each = def.defs.rules.tiers[0]!.tax!;
 
   it('people who have what they need pay tax, less what the buildings cost to keep', () => {
     const view = derive(ctx, fed(start, 20));
     expect(view.coin).toMatchObject({ id: 'coin', upkeep });
-    expect(view.coin!.tax).toBeCloseTo(20);
-    expect(view.coin!.net).toBeCloseTo(20 - upkeep);
+    expect(view.coin!.tax).toBeCloseTo(20 * each);
+    expect(view.coin!.net).toBeCloseTo(20 * each - upkeep);
     // One second's worth: with no Roost for them these twenty will not stay long.
-    expect(advance(ctx, fed(start, 20), 1).goods.coin).toBeCloseTo((20 - upkeep) / 60);
+    expect(advance(ctx, fed(start, 20), 1).goods.coin).toBeCloseTo((20 * each - upkeep) / 60);
   });
 
   it('upkeep can eat all the tax but never takes from the purse', () => {
@@ -146,7 +151,7 @@ describe('coin', () => {
 
   it('people going without pay less', () => {
     const hungry = { ...fed(start, 20), goods: { water: 1000 } };
-    expect(derive(ctx, hungry).coin!.tax).toBeCloseTo(10);
+    expect(derive(ctx, hungry).coin!.tax).toBeCloseTo(10 * each);
   });
 
   it('takes no storage and does not turn up in crates', () => {
@@ -223,5 +228,57 @@ describe('seasons', () => {
     const fitted = applyWorldAction(def, rich, { type: 'upgradeSails' });
     if (!fitted.ok) throw new Error(fitted.error);
     expect(deriveWorld(def, fitted.world).seasons!.voyageSeconds).toBe(Math.ceil(rules.voyageSeconds * rules.sails[0]!.time));
+  });
+});
+
+describe('upkeep', () => {
+  it('rises with the square of the level of a building, so a developed island needs better-paying people', () => {
+    const net = createRun(ctx, 1).buildings.find(b => b.type === 'driftNet')!;
+    expect(upkeepOf(ctx, { ...net, level: 2 })).toBeCloseTo(upkeepOf(ctx, net) * 4);
+    expect(upkeepOf(ctx, { ...net, level: 4 })).toBeCloseTo(upkeepOf(ctx, net) * 16);
+    expect(upkeepOf(ctx, { ...net, paused: true })).toBe(0);
+  });
+
+  it('each rank of people pays several times what the one below does', () => {
+    const tiers = def.defs.rules.tiers;
+    expect(tiers[1]!.tax!).toBeGreaterThanOrEqual(tiers[0]!.tax! * 4);
+    expect(tiers[2]!.tax!).toBeGreaterThanOrEqual(tiers[1]!.tax! * 3);
+  });
+});
+
+describe('finding the sky', () => {
+  const start = createWorld(def, 1);
+  const home = def.home.id;
+  const other = def.sky.map(s => s.island.id);
+
+  it('counts home, every island held and every island sighted', () => {
+    expect(islandsFound(start)).toBe(1);
+    expect(islandsFound({ ...start, sighted: [other[0]!, other[1]!] })).toBe(3);
+  });
+
+  it('holds back each rank of people until enough has been found', () => {
+    expect(tierFound(def, start)).toBe(0);
+    expect(islandCtx(def, start, home, start.islands[home])!.island.maxTier).toBe(0);
+    const one = { ...start, sighted: [other[0]!] };
+    expect(tierFound(def, one)).toBe(1);
+    const three = { ...start, sighted: [other[0]!, other[1]!, other[2]!] };
+    expect(tierFound(def, three)).toBe(2);
+    expect(deriveWorld(def, start).discovery).toMatchObject({ found: 1 });
+    expect(deriveWorld(def, start).discovery.tiers.map(t => t.open)).toEqual([true, false, false]);
+  });
+
+  it('refuses to promote a Roost before then, and allows it after', () => {
+    const rich = (w: typeof start) => {
+      const goods: Record<string, number> = {};
+      for (const g of def.defs.goods) goods[g.id] = 5000;
+      return { ...w, islands: { ...w.islands, [home]: { ...w.islands[home]!, goods, citizens: [4, 0, 0], satisfaction: [1, 1, 1] } } };
+    };
+    const built = applyWorldAction(def, rich(start), { type: 'island', islandId: home, action: { type: 'build', building: 'dwelling', x: 0, y: 5 } });
+    if (!built.ok) throw new Error(built.error);
+    const roost = built.world.islands[home]!.buildings.find(b => b.type === 'dwelling')!;
+    const promote = { type: 'island' as const, islandId: home, action: { type: 'promote' as const, id: roost.id } };
+    expect(applyWorldAction(def, rich(built.world), promote)).toEqual({ ok: false, error: 'max-tier' });
+    const found = { ...rich(built.world), sighted: [other[0]!] };
+    expect(applyWorldAction(def, found, promote).ok).toBe(true);
   });
 });

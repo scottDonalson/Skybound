@@ -698,7 +698,8 @@ export function upkeepOf(ctx: Ctx, building: Building): number {
   const def = ctx.defs.buildings[building.type];
   if (!coin || !def || def.kind === 'dwelling' || building.paused) return 0;
   const { w, h } = sizeOf(ctx.defs, building.type);
-  return coin.upkeepPerTile * w * h * building.level;
+  // By the square of its level: a building twice merged costs four times as much to keep as a new one.
+  return coin.upkeepPerTile * w * h * building.level * building.level;
 }
 
 /** Coin to have a crew finish now. */

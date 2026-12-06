@@ -22,7 +22,7 @@ import { play, playFor } from './sound';
 import { starts } from '@skybound/content';
 import { shareProblemReport } from './problemReport';
 import { GestureHandlerRootView } from 'react-native-gesture-handler';
-import { overlapped, ctxOf, deriveWorld, withPurse, islandName as nameOfIsland, type Action, type ChallengeGoal, type WorldAction } from '@skybound/sim';
+import { overlapped, ctxOf, deriveWorld, islandCtx, islandsFound, withPurse, islandName as nameOfIsland, type Action, type ChallengeGoal, type WorldAction } from '@skybound/sim';
 import { IslandMap } from './IslandMap';
 import { Hud, Panel } from './Panels';
 import { PeopleSheet } from './PeopleSheet';
@@ -62,6 +62,10 @@ function challengeText(def: typeof worldDef, goal: ChallengeGoal): string {
       return goal.count === 1 ? 'Build a ship, from the World screen' : `Own ${goal.count} ships`;
     case 'islands':
       return goal.count === 2 ? 'Land on a second island' : `Hold ${goal.count} islands`;
+    case 'found':
+      return `Find ${goal.count - 1} other islands: send a ship to scout, from the World screen`;
+    case 'joined':
+      return goal.count === 1 ? 'Bring an island home and join it on' : `Bring ${goal.count} islands home`;
     case 'keel':
       return `Rig ${def.home.name}’s Keelstone`;
   }
@@ -122,6 +126,7 @@ export const GameScreen: React.FC = () => {
   // A brand new game that has not been asked where to begin. A game from before there was a choice is left alone.
   const firstGame = startChosen === null && world !== null && world.time < 60;
   // Seen with the world's purse in hand: coin is kept at home but spent anywhere.
+  const found = world ? islandsFound(world) : 0;
   const run = useMemo(() => {
     const raw = world?.islands[viewing];
     return world && raw ? withPurse(worldDef, world, viewing, raw) : null;
@@ -130,10 +135,10 @@ export const GameScreen: React.FC = () => {
   const parts = run?.parts;
   const gridSize = run?.gridSize;
   const ctx = useMemo(
-    () => ctxOf(worldDef, viewing, run ?? undefined),
-    // The parts and the grid are all of the run that the rules depend on.
+    () => (world ? islandCtx(worldDef, world, viewing, run ?? undefined) : ctxOf(worldDef, viewing, run ?? undefined)),
+    // The parts and the grid are all of the run that the rules depend on, and what has been found decides who will settle.
     // eslint-disable-next-line react-hooks/exhaustive-deps
-    [viewing, parts, gridSize]
+    [viewing, parts, gridSize, found]
   );
   // Joining moves every tile, so a selection made before it points somewhere else now.
   useEffect(() => setSelected(null), [gridSize]);
@@ -426,7 +431,7 @@ export const GameScreen: React.FC = () => {
         ) : null}
       </View>
 
-      <Panel ctx={ctx} run={run} view={view} tile={selected} act={act} close={() => setSelected(null)} />
+      <Panel ctx={ctx} run={run} view={view} tile={selected} act={act} close={() => setSelected(null)} discovery={worldView?.discovery} />
 
       <PeopleSheet
         visible={peopleOpen}

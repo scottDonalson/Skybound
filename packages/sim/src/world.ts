@@ -153,6 +153,10 @@ export type ChallengeGoal =
   | { kind: 'ships'; count: number }
   /** This many islands held or joined, home included. */
   | { kind: 'islands'; count: number }
+  /** This many islands found: held, joined or sighted by a scout, home included. */
+  | { kind: 'found'; count: number }
+  /** This many islands brought home and joined on. */
+  | { kind: 'joined'; count: number }
   /** Home's Keelstone rigged. */
   | { kind: 'keel' };
 
@@ -389,6 +393,35 @@ const composites = new WeakMap<WorldDef, Map<string, IslandDef>>();
  * Pass the run whenever there is one. Without it a joined island would be read
  * as the island it started as.
  */
+/** Islands found so far: every one held or joined, home among them, and every one a scout has sighted. */
+export function islandsFound(world: World): number {
+  let held = 0;
+  for (const id in world.islands) held += Math.max(1, world.islands[id]!.parts?.length ?? 1);
+  return held + world.sighted.length;
+}
+
+/** The highest tier of citizen the sky found so far allows to settle (see TierDef.minFound). */
+export function tierFound(def: WorldDef, world: World): number {
+  const found = islandsFound(world);
+  let top = 0;
+  def.defs.rules.tiers.forEach((tier, i) => {
+    if (i === top + 1 && found >= (tier.minFound ?? 0)) top = i;
+  });
+  return top;
+}
+
+/**
+ * The rules an island is played under in this world, now: ctxOf, with the
+ * highest tier of citizen held to what the sky found so far allows. Everything
+ * that acts on an island or shows one should use this.
+ */
+export function islandCtx(def: WorldDef, world: World, islandId: string, run?: Run): Ctx | undefined {
+  const ctx = ctxOf(def, islandId, run);
+  if (!ctx) return undefined;
+  const top = tierFound(def, world);
+  return ctx.island.maxTier <= top ? ctx : { ...ctx, island: { ...ctx.island, maxTier: top } };
+}
+
 export function ctxOf(def: WorldDef, islandId: string, run?: Run): Ctx | undefined {
   const base = islandDef(def, islandId);
   if (!base) return undefined;
@@ -676,6 +709,10 @@ export function challengeProgress(def: WorldDef, world: World, goal: ChallengeGo
       return { have: world.ships.length, want: goal.count };
     case 'islands':
       return { have: runs.reduce((n, run) => n + Math.max(1, run.parts?.length ?? 1), 0), want: goal.count };
+    case 'found':
+      return { have: islandsFound(world), want: goal.count };
+    case 'joined':
+      return { have: Math.max(0, (world.islands[def.home.id]?.parts?.length ?? 1) - 1), want: goal.count };
     case 'keel':
       return { have: world.islands[def.home.id]?.keelRiggedAt != null ? 1 : 0, want: 1 };
   }
@@ -750,7 +787,7 @@ export function applyWorldAction(def: WorldDef, world: World, action: WorldActio
 
     case 'island': {
       const run = world.islands[action.islandId];
-      const ctx = ctxOf(def, action.islandId, run);
+      const ctx = islandCtx(def, world, action.islandId, run);
       if (!run || !ctx) return fail('no-such-island');
       // Ships need somewhere to come home to: an island's last Skydock stays while it has ships.
       if (action.action.type === 'demolish') {
@@ -1370,6 +1407,8 @@ export interface SeasonsView {
 
 export interface WorldView {
   islands: Record<string, View>;
+  /** Islands found so far, and for each tier of citizen how many it takes before they will settle. */
+  discovery: { found: number; tiers: { tier: number; name: string; minFound: number; open: boolean }[] };
   seasons: SeasonsView | null;
   people: PeopleView[];
   milestones: { id: string; tier: number; count: number; reached: boolean; claimed: boolean; reward: MilestoneReward }[];
@@ -1406,7 +1445,7 @@ export function deriveWorld(def: WorldDef, world: World): WorldView {
 
   for (const id in world.islands) {
     const run = world.islands[id]!;
-    const ctx = ctxOf(def, id, run);
+    const ctx = islandCtx(def, world, id, run);
     if (!ctx) continue;
     const view = derive(ctx, withPurse(def, world, id, run), seasonOf(def, world, id)?.output);
     islands[id] = view;
@@ -1452,6 +1491,10 @@ export function deriveWorld(def: WorldDef, world: World): WorldView {
   return {
     islands,
     seasons,
+    discovery: {
+      found: islandsFound(world),
+      tiers: def.defs.rules.tiers.map((t, tier) => ({ tier, name: t.name, minFound: t.minFound ?? 0, open: tier <= tierFound(def, world) })),
+    },
     people,
     challenge: currentChallenge(def, world),
     milestones: def.milestones.map(m => ({
