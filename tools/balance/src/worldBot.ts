@@ -410,6 +410,60 @@ export function runWorldBot(
 
     trace?.(world, view, holding, want);
 
+    // --- Coin: what a player does with full stores and a thin purse ---------
+    // A Mooring at home as soon as there are Riggers to run it, and then whatever is filling
+    // its store is sold down for coin. Without this the bots could only wait for tax.
+    if (money) {
+      const post = Object.values(def.defs.buildings).find(b => b.kind === 'tradingPost');
+      const now = world.islands[home]!;
+      const ctxNow = islandCtx(def, world, home, now);
+      if (post && ctxNow && ctxNow.island.buildable.includes(post.id)) {
+        if (!now.buildings.some(b => b.type === post.id)) {
+          if ((homeView.tiers[post.workforceTier ?? 0]?.count ?? 0) > 0) {
+            const price = buildingPrice(ctxNow, now, post);
+            const tile = emptyGround(ctxNow, now, post.id);
+            if (tile !== null && canAfford(now.goods, price)) {
+              if (act({ type: 'island', islandId: home, action: { type: 'build', building: post.id, x: tile % now.gridSize, y: Math.floor(tile / now.gridSize) } })) {
+                mark('Mooring');
+              }
+            }
+          }
+        } else {
+          // Never what is being saved up: for the Keelstone, for a sail, for something wanted.
+          const kept = new Set([
+            ...Object.keys(hold[home] ?? {}),
+            ...Object.keys(want[home] ?? {}),
+            ...Object.keys(holding[home] ?? {}),
+            ...Object.keys(homeView.keel.required ?? {}),
+          ]);
+          const purseFull = (now.goods[money] ?? 0) >= (homeView.caps[money] ?? Infinity) * 0.9;
+          for (const g of def.defs.goods) {
+            if (g.money || !((g.value ?? 0) > 0) || kept.has(g.id) || purseFull) continue;
+            const cap = homeView.caps[g.id] ?? 0;
+            const have = world.islands[home]!.goods[g.id] ?? 0;
+            if (cap > 0 && have >= cap * 0.95) {
+              act({ type: 'island', islandId: home, action: { type: 'trade', from: g.id, to: money, amount: Math.floor(cap * 0.2) } });
+            }
+          }
+        }
+      }
+    }
+
+    // --- Toward the Keelstone -------------------------------------------------
+    // The island bot clears when it wants room. On an island that begins with room to spare it
+    // would never reach its Keelstone, so a free crew is always sent at whatever lies nearest it.
+    for (const id of Object.keys(world.islands)) {
+      const v = view.islands[id];
+      const run = world.islands[id];
+      const ctx = run ? islandCtx(def, world, id, run) : undefined;
+      if (!v || !run || !ctx || v.keel.reachable || v.freeCrews === 0 || run.keelRiggedAt !== null) continue;
+      const keel = ctx.island.keel;
+      const near = v.frontier
+        .filter(f => f.affordable && !f.beingCleared)
+        .sort((a, b) => Math.abs(a.x - keel.x) + Math.abs(a.y - keel.y) - (Math.abs(b.x - keel.x) + Math.abs(b.y - keel.y)))[0];
+      if (near) act({ type: 'island', islandId: id, action: { type: 'startClear', x: near.x, y: near.y } });
+    }
+
     // --- Each island plays itself, around what is being saved ---------------
     for (const id of Object.keys(world.islands)) {
       for (let guard = 0; guard < 20; guard++) {

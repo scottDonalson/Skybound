@@ -21,6 +21,7 @@ export { replay } from './replay';
 export {
   keelIndex,
   moneyOf,
+  purseSize,
   upkeepOf,
   hurryCost,
   hasStations,
@@ -103,6 +104,7 @@ export {
   createWorld,
   ctxOf,
   deriveWorld,
+  worldPurse,
   islandCtx,
   islandsFound,
   tierFound,

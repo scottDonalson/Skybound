@@ -94,7 +94,7 @@ export interface View {
   /** Building id to how each of its three jobs is going: bringing in, working, sending out. */
   work: Record<number, Work>;
   /** Coin, a minute: what is in the purse, the tax people pay, what the buildings cost, and what is left of the tax. Null where there is no money. */
-  coin: { id: string; have: number; tax: number; upkeep: number; net: number } | null;
+  coin: { id: string; have: number; cap: number; tax: number; upkeep: number; net: number } | null;
   /** Building id to its crew, station levels, anything broken and anything found. Workplaces only. */
   stations: Record<number, StationsView>;
   /** Building id to its layout bonus, as a fraction of output. */
@@ -320,7 +320,7 @@ export function derive(ctx: Ctx, run: Run, output?: Readonly<Record<string, numb
     coin:
       money === null
         ? null
-        : { id: money, have: run.goods[money] ?? 0, tax: tally.tax * 60, upkeep: tally.upkeep * 60, net: Math.max(0, tally.tax - tally.upkeep) * 60 },
+        : { id: money, have: run.goods[money] ?? 0, cap: caps[money] ?? Infinity, tax: tally.tax * 60, upkeep: tally.upkeep * 60, net: Math.max(0, tally.tax - tally.upkeep) * 60 },
     bonuses: outputBonuses(ctx, run),
     served: housingBonuses(ctx, run.buildings),
     haul: hauls,

@@ -9,7 +9,7 @@
 
 import { applyAction } from './actions';
 import { derive, type View } from './derive';
-import { EPSILON, add, canAfford, housingCapacity, powInt, storageCaps, subtract, moneyOf } from './rules';
+import { EPSILON, add, canAfford, housingCapacity, powInt, storageCaps, subtract, moneyOf, purseSize } from './rules';
 import { endlessId, endlessSky, parseEndless, type EndlessDef } from './endless';
 import { SIDES, berth, berthHolds, stitch, type Side } from './join';
 import { nextFloat, seedRng } from './rng';
@@ -637,8 +637,22 @@ function gathered(def: WorldDef, world: World): World {
     islands[id] = { ...run, goods: { ...run.goods, [money]: 0 } };
   }
   if (!islands) return world;
-  islands[def.home.id] = { ...home, goods: { ...home.goods, [money]: (home.goods[money] ?? 0) + extra } };
+  // The purse holds what all the islands' people together let it. What is already in it is never taken away.
+  const before = home.goods[money] ?? 0;
+  const size = worldPurse(def, world);
+  islands[def.home.id] = { ...home, goods: { ...home.goods, [money]: before + extra > size ? Math.max(before, size) : before + extra } };
   return { ...world, islands };
+}
+
+/** How much coin the world's one purse holds: every island's share added up. */
+export function worldPurse(def: WorldDef, world: World): number {
+  let size = 0;
+  for (const id in world.islands) {
+    const run = world.islands[id]!;
+    const ctx = ctxOf(def, id, run);
+    if (ctx) size += purseSize(ctx, run.buildings);
+  }
+  return size;
 }
 
 /** An island as its player sees it: with the world's purse to spend from. Home is returned as it is. */
@@ -1443,11 +1457,14 @@ export function deriveWorld(def: WorldDef, world: World): WorldView {
   }));
   const docks: string[] = [];
 
+  const purse = worldPurse(def, world);
   for (const id in world.islands) {
     const run = world.islands[id]!;
     const ctx = islandCtx(def, world, id, run);
     if (!ctx) continue;
-    const view = derive(ctx, withPurse(def, world, id, run), seasonOf(def, world, id)?.output);
+    const seen = derive(ctx, withPurse(def, world, id, run), seasonOf(def, world, id)?.output);
+    // The purse is the world's: every island shows how much all of them together let it hold.
+    const view = seen.coin ? { ...seen, caps: { ...seen.caps, [seen.coin.id]: purse }, coin: { ...seen.coin, cap: purse } } : seen;
     islands[id] = view;
     if (hasDock(def, run)) docks.push(id);
     const capacity = housingCapacity(ctx, run.buildings);

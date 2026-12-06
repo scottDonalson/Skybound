@@ -154,8 +154,17 @@ describe('coin', () => {
     expect(derive(ctx, hungry).coin!.tax).toBeCloseTo(10 * each);
   });
 
-  it('takes no storage and does not turn up in crates', () => {
-    expect(derive(ctx, start).caps.coin).toBe(Infinity);
+  it('is held in a purse that grows with the people there is room for, and tax stops when it is full', () => {
+    const purse = def.defs.rules.coin!.purse!;
+    expect(derive(ctx, start).caps.coin).toBe(purse.base);
+    const full = { ...fed(start, 20), goods: { water: 1000, berries: 1000, coin: purse.base } };
+    expect(advance(ctx, full, 60).goods.coin).toBe(purse.base);
+    // What is over the limit already (a reward, a find) is kept.
+    const over = { ...fed(start, 20), goods: { water: 1000, berries: 1000, coin: purse.base + 500 } };
+    expect(advance(ctx, over, 60).goods.coin).toBe(purse.base + 500);
+    // Higher ranks let it hold far more.
+    expect(purse.perHead[1]!).toBeGreaterThanOrEqual(purse.perHead[0]! * 5);
+    expect(purse.perHead[2]!).toBeGreaterThanOrEqual(purse.perHead[1]! * 3);
   });
 
   it('pays a crew to finish now', () => {
@@ -232,10 +241,12 @@ describe('seasons', () => {
 });
 
 describe('upkeep', () => {
-  it('rises with the square of the level of a building, so a developed island needs better-paying people', () => {
+  it('rises steeply with the level of a building, so a developed island needs better-paying people', () => {
     const net = createRun(ctx, 1).buildings.find(b => b.type === 'driftNet')!;
-    expect(upkeepOf(ctx, { ...net, level: 2 })).toBeCloseTo(upkeepOf(ctx, net) * 4);
-    expect(upkeepOf(ctx, { ...net, level: 4 })).toBeCloseTo(upkeepOf(ctx, net) * 16);
+    const power = def.defs.rules.coin!.upkeepPower ?? 2;
+    expect(power).toBeGreaterThanOrEqual(2);
+    expect(upkeepOf(ctx, { ...net, level: 2 })).toBeCloseTo(upkeepOf(ctx, net) * 2 ** power);
+    expect(upkeepOf(ctx, { ...net, level: 4 })).toBeCloseTo(upkeepOf(ctx, net) * 4 ** power);
     expect(upkeepOf(ctx, { ...net, paused: true })).toBe(0);
   });
 

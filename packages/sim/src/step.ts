@@ -339,7 +339,10 @@ function stepSecond(ctx: Ctx, frame: Frame, w: Working, foreground: boolean, tal
 
   // Coin: tax, less what the buildings cost to keep, and never less than nothing.
   if (frame.money !== null) {
-    if (tax > frame.upkeep) goods[frame.money] = (goods[frame.money] ?? 0) + tax - frame.upkeep;
+    // Up to what the purse holds: what would go over is not paid in.
+    const held = goods[frame.money] ?? 0;
+    const room = (frame.caps[frame.money] ?? Infinity) - held;
+    if (tax > frame.upkeep && room > 0) goods[frame.money] = held + Math.min(room, tax - frame.upkeep);
     if (tally) {
       tally.tax = tax;
       tally.upkeep = frame.upkeep;

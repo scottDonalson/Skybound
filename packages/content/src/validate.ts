@@ -61,7 +61,11 @@ const defsSchema = z.object({
         findMinutes: z.number().positive(),
       })
       .optional(),
-    coin: z.object({ upkeepPerTile: z.number().nonnegative(), hurryPerSecond: z.number().nonnegative() }).optional(),
+    coin: z
+      .object({ upkeepPerTile: z.number().nonnegative(), hurryPerSecond: z.number().nonnegative(), upkeepPower: z.number().min(1).max(4).optional(),
+        purse: z.object({ base: z.number().nonnegative(), perHead: z.array(z.number().nonnegative()) }).optional(),
+      })
+      .optional(),
     advancedLevel: z.number().int().min(1),
     tradeRateByLevel: z.array(z.number().positive().max(1)).min(1),
     crateIntervalSeconds: z.number().positive(),

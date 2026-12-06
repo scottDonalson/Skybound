@@ -204,7 +204,15 @@ export interface RulesDef {
    * not go down for standing still. hurryPerSecond is what a crew is paid to
    * finish clearing now, per second it had left.
    */
-  coin?: { upkeepPerTile: number; hurryPerSecond: number };
+  coin?: { upkeepPerTile: number; hurryPerSecond: number; /** Upkeep goes up with a building's level to this power. Two when omitted. */ upkeepPower?: number;
+    /**
+     * How much coin the purse holds: `base`, and for every person there is a roof for, what their
+     * tier adds. Tax and trade stop at it; a reward or a find can go over. Left out, it holds any amount.
+     * This is what makes coin scarce however long a settlement stands still, and what makes the
+     * dearest things need people of rank: a purse of Drifters cannot hold their price.
+     */
+    purse?: { base: number; perHead: number[] };
+  };
   /** Level from which a building's advanced recipe applies. */
   advancedLevel: number;
   /** Share of value kept when trading, by the level of the best Trading Post. */

@@ -90,7 +90,8 @@ export const defs: GameDefs = {
     // Two tiles is next door or one building between. Past that a tenth of output goes per tile.
     haul: { freeTiles: 2, lossPerTile: 0.1, maxLoss: 0.5 },
     // A new building costs a fifth of a coin a minute for each tile, and that goes up with the square of its level. A crew hurried is paid a coin for every five seconds saved.
-    coin: { upkeepPerTile: 0.2, hurryPerSecond: 0.2 },
+    // The purse holds 1,000 coin, and 3 more for every Drifter there is a roof for, 30 for every Rigger, 150 for every Windwright.
+    coin: { upkeepPerTile: 0.2, hurryPerSecond: 0.2, upkeepPower: 2, purse: { base: 1000, perHead: [3, 30, 150] } },
     // Inside each workplace. A station is practised after half an hour, three hours and twelve.
     // Something breaks about every forty minutes of play and is mended in three if left alone.
     stations: {

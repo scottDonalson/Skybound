@@ -438,8 +438,7 @@ export function storageCaps(ctx: Ctx, buildings: readonly Building[]): Goods {
   }
   const caps: Record<string, number> = {};
   for (const good of ctx.defs.goods) {
-    // Coin takes no room.
-    caps[good.id] = good.money ? Infinity : Math.floor((ctx.island.baseCaps[good.id] ?? 0) + bonus);
+    caps[good.id] = good.money ? purseSize(ctx, buildings) : Math.floor((ctx.island.baseCaps[good.id] ?? 0) + bonus);
   }
   return caps;
 }
@@ -698,11 +697,23 @@ export function upkeepOf(ctx: Ctx, building: Building): number {
   const def = ctx.defs.buildings[building.type];
   if (!coin || !def || def.kind === 'dwelling' || building.paused) return 0;
   const { w, h } = sizeOf(ctx.defs, building.type);
-  // By the square of its level: a building twice merged costs four times as much to keep as a new one.
-  return coin.upkeepPerTile * w * h * building.level * building.level;
+  // Steeply with its level: what a new building costs to keep is little, what a much-merged one costs is a great deal.
+  return coin.upkeepPerTile * w * h * Math.pow(building.level, coin.upkeepPower ?? 2);
 }
 
 /** Coin to have a crew finish now. */
 export function hurryCost(ctx: Ctx, remaining: number): number {
   return Math.ceil(Math.max(0, remaining) * (ctx.defs.rules.coin?.hurryPerSecond ?? 0));
+}
+
+/** How much coin an island's purse holds (see RulesDef.coin.purse). Without that rule, any amount. */
+export function purseSize(ctx: Ctx, buildings: readonly Building[]): number {
+  const purse = ctx.defs.rules.coin?.purse;
+  if (!purse) return Infinity;
+  const roofs = housingCapacity(ctx, buildings);
+  let size = purse.base;
+  roofs.forEach((count, tier) => {
+    size += count * (purse.perHead[tier] ?? 0);
+  });
+  return Math.floor(size);
 }

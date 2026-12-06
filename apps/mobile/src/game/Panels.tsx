@@ -147,8 +147,15 @@ export function Hud({ ctx, run, view, onMenu, season }: { ctx: Ctx; run: Run; vi
           style={styles.hudLine}
           accessibilityLabel={`Coin: ${Math.floor(view.coin.have)}. ${rate(view.coin.net)} a minute: ${Math.round(view.coin.tax * 10) / 10} in tax, less ${Math.round(view.coin.upkeep * 10) / 10} for upkeep.`}
         >
-          {GOOD_ICON[view.coin.id] ?? 'Coin'} {Math.floor(view.coin.have).toLocaleString('en-US')} ·{' '}
-          <Text style={view.coin.net > 0.05 ? styles.enough : view.coin.upkeep > 0 ? styles.short : undefined}>{rate(view.coin.net)}</Text>
+          {GOOD_ICON[view.coin.id] ?? 'Coin'}{' '}
+          <Text style={view.coin.have >= view.coin.cap ? styles.full : undefined}>
+            {Math.floor(view.coin.have).toLocaleString('en-US')}
+            {Number.isFinite(view.coin.cap) ? <Text style={styles.goodCap}>/{view.coin.cap.toLocaleString('en-US')}</Text> : null}
+          </Text>{' '}
+          ·{' '}
+          <Text style={view.coin.net > 0.05 ? styles.enough : view.coin.upkeep > 0 ? styles.short : undefined}>
+            {view.coin.have >= view.coin.cap ? 'purse full' : rate(view.coin.net)}
+          </Text>
           {'  '}(tax {Math.round(view.coin.tax * 10) / 10} − upkeep {Math.round(view.coin.upkeep * 10) / 10})
         </Text>
       ) : null}
@@ -586,6 +593,8 @@ function BuildingPanel({ ctx, run, view, act, close, buildingId, discovery }: Pa
     const pays = tierDef?.tax ?? 0;
     if (def.kind === 'dwelling' && pays > 0) {
       lines.push(`Its people pay ${icon} ${Math.round(dwellingCapacity(ctx, building, view.served[building.id] ?? 0) * pays * 10) / 10} a minute in tax when it is full and they have all they need.`);
+      const holds = ctx.defs.rules.coin?.purse?.perHead[tier] ?? 0;
+      if (holds > 0) lines.push(`It lets your purse hold ${icon} ${Math.round(dwellingCapacity(ctx, building, view.served[building.id] ?? 0) * holds)} more.`);
     }
   }
   const size = sizeOf(ctx.defs, building.type, building.turned);
