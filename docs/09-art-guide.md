@@ -144,12 +144,12 @@ The twelve rooms, and what happens at each station (these are the names the game
 | `room-oreCollector.png` | Wind up the ore | Break and sort | Bag the ore |
 | `room-smelter.png` | Feed the furnace | Smelt the ore | Stack the ingots |
 | `room-cottonField.png` | Tend the rows | Pick the cotton | Bale it |
-| `room-loom.png` | Card the cotton | Weave the cloth | Fold and send it |
-| `room-workshop.png` | Bring in the metal | Forge the tools | Rack and send them |
-| `room-resinTap.png` | Tend the trees | Tap the amber | Fill the buckets |
-| `room-lampworks.png` | Bring in the stock | Blow the lamps | Crate them |
-| `room-grainTerrace.png` | Water the terraces | Cut the grain | Sack it |
-| `room-bakehouse.png` | Feed the oven | Bake the bread | Rack the loaves |
+| `room-loom.png` | Spin the thread | Weave the cloth | Roll the bolts |
+| `room-workshop.png` | Forge the fittings | Reeve the blocks | Coil the rigging |
+| `room-resinTap.png` | Cut the bark | Gather the amber | Fill the jars |
+| `room-lampworks.png` | Shape the frames | Melt the amber | Light the lanterns |
+| `room-grainTerrace.png` | Water the terraces | Cut the grain | Bind the sheaves |
+| `room-bakehouse.png` | Grind the grain | Bake the bread | Rack the loaves |
 
 Things break at stations (a torn net, split bellows). The game shows a wrench; there is no separate picture for a broken station yet.
 

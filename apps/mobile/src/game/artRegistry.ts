@@ -3,10 +3,16 @@
  * Empty until there is art; the map draws its own shapes for anything not here.
  */
 export const ART: Record<string, number> = {
+  'room-bakehouse': require('../../assets/art/room-bakehouse.png'),
   'room-condenser': require('../../assets/art/room-condenser.png'),
   'room-cottonField': require('../../assets/art/room-cottonField.png'),
   'room-driftNet': require('../../assets/art/room-driftNet.png'),
+  'room-grainTerrace': require('../../assets/art/room-grainTerrace.png'),
+  'room-lampworks': require('../../assets/art/room-lampworks.png'),
+  'room-loom': require('../../assets/art/room-loom.png'),
   'room-oreCollector': require('../../assets/art/room-oreCollector.png'),
+  'room-resinTap': require('../../assets/art/room-resinTap.png'),
   'room-skyGarden': require('../../assets/art/room-skyGarden.png'),
   'room-smelter': require('../../assets/art/room-smelter.png'),
+  'room-workshop': require('../../assets/art/room-workshop.png'),
 };

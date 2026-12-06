@@ -189,12 +189,12 @@ export const JOBS: Record<string, readonly [string, string, string]> = {
   oreCollector: ['Wind up the ore', 'Break and sort', 'Bag the ore'],
   smelter: ['Feed the furnace', 'Smelt the ore', 'Stack the ingots'],
   cottonField: ['Tend the rows', 'Pick the cotton', 'Bale it'],
-  loom: ['Card the cotton', 'Weave the cloth', 'Fold and send it'],
-  workshop: ['Bring in the metal', 'Forge the tools', 'Rack and send them'],
-  resinTap: ['Tend the trees', 'Tap the amber', 'Fill the buckets'],
-  lampworks: ['Bring in the stock', 'Blow the lamps', 'Crate them'],
-  grainTerrace: ['Water the terraces', 'Cut the grain', 'Sack it'],
-  bakehouse: ['Feed the oven', 'Bake the bread', 'Rack the loaves'],
+  loom: ['Spin the thread', 'Weave the cloth', 'Roll the bolts'],
+  workshop: ['Forge the fittings', 'Reeve the blocks', 'Coil the rigging'],
+  resinTap: ['Cut the bark', 'Gather the amber', 'Fill the jars'],
+  lampworks: ['Shape the frames', 'Melt the amber', 'Light the lanterns'],
+  grainTerrace: ['Water the terraces', 'Cut the grain', 'Bind the sheaves'],
+  bakehouse: ['Grind the grain', 'Bake the bread', 'Rack the loaves'],
 };
 export const FALLBACK_JOBS: readonly [string, string, string] = ['Bring in materials', 'Do the work', 'Send out the goods'];
 
@@ -226,9 +226,9 @@ export const FINDS: Record<string, string> = {
   smelter: 'The slag heap gave up good metal',
   cottonField: 'A second flowering',
   loom: 'A bolt found at the back of the store',
-  workshop: 'A chest of old tools, good as new',
+  workshop: 'A chest of old tackle, good as new',
   resinTap: 'An old tree ran freely',
-  lampworks: 'A crate of lamps thought broken was not',
+  lampworks: 'A shelf of lanterns thought broken was not',
   grainTerrace: 'A sheltered terrace ripened early',
   bakehouse: 'The night batch came out double',
 };
@@ -241,12 +241,12 @@ export const BROKEN: Record<string, readonly [string, string, string]> = {
   oreCollector: ['The winch rope has frayed', 'The hammers are worn', 'The sacks have split'],
   smelter: ['The charging door has jammed', 'The bellows have split', 'A mould has cracked'],
   cottonField: ['The hoes are blunt', 'The picking sacks have torn', 'The baling press has stuck'],
-  loom: ['The carding combs are clogged', 'A warp thread has snapped', 'The folding table has a broken leg'],
-  workshop: ['The hoist chain has slipped', 'The anvil has come off its block', 'The racks have come down'],
-  resinTap: ['The pruning hooks are blunt', 'A tap has clogged', 'A bucket handle has gone'],
-  lampworks: ['The stock shelves have given way', 'The blowpipe is blocked', 'The crates need new slats'],
-  grainTerrace: ['A water channel has silted up', 'The scythes are blunt', 'The sacks have split'],
-  bakehouse: ['The oven door has dropped', 'The kneading trough has cracked', 'A cooling rack has collapsed'],
+  loom: ['The spinning wheel has thrown its band', 'A warp thread has snapped', 'The rolling bar has cracked'],
+  workshop: ['The anvil has come off its block', 'A pulley block has split', 'The coiling pegs have pulled out'],
+  resinTap: ['The hatchet is blunt', 'The ladle has cracked', 'A jar has cracked'],
+  lampworks: ['The pliers have sprung', 'The melting pot has cracked', 'The wicks are damp'],
+  grainTerrace: ['The water butt has sprung a leak', 'The sickles are blunt', 'The binding twine has run out'],
+  bakehouse: ['The millstone has cracked', 'The oven door has dropped', 'A cooling rack has collapsed'],
 };
 
 /**

@@ -158,3 +158,135 @@ The story, left to right: the rows are tended, the cotton is picked into a baske
 - One large tied thing reads as a parcel; three small ones read as goods stacked to go.
 - Grass is the busiest floor so far. About 20% is enough.
 
+---
+
+## room-loom.png
+
+The room inside the Loom. Working file: `Ventorum Working Imagesoom-loom.psd`, begun 2026-12-06 from `template-room.psd`.
+
+The story, left to right: cotton is spun into thread, woven on the loom, and the cloth is rolled into bolts. The jobs were renamed to match: Spin the thread, Weave the cloth, Roll the bolts.
+
+Variation numbers were not noted for this room; each is the one the owner chose.
+
+| Date | Part | How it was made | Tool and model | Prompt | Kept |
+|---|---|---|---|---|---|
+| 2026-12-06 | Floor colour | By hand: a solid colour layer, `#8A6F52` | Photoshop | none | As made |
+| 2026-12-06 | Planks over the floor | Generated into a selection just inside the canvas edge with the room empty, scaled up to cover the canvas, opacity lowered over the solid colour | Photoshop, Generative Fill, **Firefly Fill & Expand** | `top-down view of a clean wooden plank workshop floor, flat colours, simple shapes, even lighting, mobile game background` | Owner's choice |
+| 2026-12-06 | Left station: the spinning wheel | Generated into a selection over the left square, then cut out | Photoshop, Generative Fill, **Firefly Fill & Expand** | `a wooden spinning wheel with a basket of white cotton beside it, seen from directly above, flat colours, simple shapes, mobile game art, plain background` | Owner's choice |
+| 2026-12-06 | Middle station: the loom | Generated into a selection over the middle square, then cut out | Photoshop, Generative Fill, **Firefly Fill & Expand** | `a wooden weaving loom with white threads stretched across it and half-woven cream cloth, seen from directly above, flat colours, simple shapes, mobile game art, plain background` | Owner's choice |
+| 2026-12-06 | Right station: a bolt of cloth | Generated into a selection over the right square, then cut out. (A first prompt, `one rolled bolt of cream sailcloth...`, gave a ring seen end-on that looked like a roll of tape, and was replaced) | Photoshop, Generative Fill, **Firefly Fill & Expand** | `one long roll of cream canvas fabric lying on its side, a long cylinder with a loose end of cloth unrolled, seen from directly above, flat colours, simple shapes, mobile game art, plain background` | Owner's choice |
+
+### What was learned making this room
+
+- Say which way a rolled thing lies. "A roll" comes out end-on, as a ring; "a long roll lying on its side with a loose end unrolled" comes out as cloth.
+
+---
+
+## room-workshop.png
+
+The room inside the Riggery (`workshop` in the code). Working file: `Ventorum Working Imagesoom-workshop.psd`, begun 2026-12-06 from `template-room.psd`.
+
+The story, left to right: fittings are forged at the anvil, rope is threaded through the pulley blocks, and the finished rigging is coiled. The jobs were renamed to match: Forge the fittings, Reeve the blocks, Coil the rigging.
+
+Variation numbers were not noted for this room; each is the one the owner chose.
+
+| Date | Part | How it was made | Tool and model | Prompt | Kept |
+|---|---|---|---|---|---|
+| 2026-12-06 | Floor colour | By hand: a solid colour layer, `#5F5A52` | Photoshop | none | As made |
+| 2026-12-06 | Stone slabs over the floor | Generated into a selection just inside the canvas edge with the room empty, scaled up to cover the canvas, opacity lowered until the dark anvil stood out | Photoshop, Generative Fill, **Firefly Fill & Expand** | `top-down view of a workshop floor of worn grey stone slabs, flat colours, simple shapes, even lighting, mobile game background` | Owner's choice |
+| 2026-12-06 | Left station: the anvil | Generated into a selection over the left square, then cut out | Photoshop, Generative Fill, **Firefly Fill & Expand** | `a black iron anvil with a hammer lying on it and a few silver metal ingots beside it, seen from directly above, flat colours, simple shapes, mobile game art, plain background` | Owner's choice |
+| 2026-12-06 | Middle station: pulley blocks | One block generated with the anvil layer hidden, cut out, copied once; the copy turned and the two set on a diagonal. (A workbench prompt with "iron hooks" gave a second anvil, copying the one beside it; side by side the two blocks looked like a pair of eyes) | Photoshop, Generative Fill, **Firefly Fill & Expand** | `a thick tan rope stretched out along a long pale wooden table, with two round wooden pulley blocks threaded on the rope, seen from directly above, flat colours, simple shapes, mobile game art, plain background` | Owner's choice, two copies |
+| 2026-12-06 | Right station: coils of rigging | One coil generated, cut out, shrunk and copied twice; three set in a triangle | Photoshop, Generative Fill, **Firefly Fill & Expand** | `one neat round coil of thick tan rope with an iron hook on the end, seen from directly above, flat colours, simple shapes, mobile game art, plain background` | Owner's choice, three copies |
+
+### What was learned making this room
+
+- Hide a finished object before generating its neighbour, or the tool may draw it again.
+- Two identical round things side by side read as eyes. Offset them, turn one, or use three.
+
+---
+
+## room-resinTap.png
+
+The room inside the Amber Tap (`resinTap` in the code). Working file: `Ventorum Working Imagesoom-resinTap.psd`, begun 2026-12-06 from `template-room.psd`.
+
+The story, left to right: the bark is cut and the amber runs, it is gathered in a bucket, and poured into jars. The jobs were renamed to match: Cut the bark, Gather the amber, Fill the jars.
+
+Variation numbers were not noted for this room; each is the one the owner chose.
+
+| Date | Part | How it was made | Tool and model | Prompt | Kept |
+|---|---|---|---|---|---|
+| 2026-12-06 | Floor colour | By hand: a solid colour layer, `#5E6B45` | Photoshop | none | As made |
+| 2026-12-06 | Moss and leaves over the floor | Generated into a selection just inside the canvas edge with the room empty, scaled up to cover the canvas, opacity lowered over the solid colour | Photoshop, Generative Fill, **Firefly Fill & Expand** | `top-down view of a forest floor with moss and a few fallen leaves, flat colours, simple shapes, even lighting, mobile game background` | Owner's choice |
+| 2026-12-06 | Left station: the tapped stump | Generated into a selection over the left square, then cut out | Photoshop, Generative Fill, **Firefly Fill & Expand** | `a round tree stump seen from directly above with a cut in its bark and golden amber resin oozing out, a small hatchet stuck in it, flat colours, simple shapes, mobile game art, plain background` | Owner's choice |
+| 2026-12-06 | Middle station: the bucket of amber | Generated into a selection over the middle square, then cut out | Photoshop, Generative Fill, **Firefly Fill & Expand** | `one wooden bucket full of thick glowing golden amber resin with a wooden ladle in it, seen from directly above, flat colours, simple shapes, mobile game art, plain background` | Owner's choice |
+| 2026-12-06 | Right station: jars of amber | One jar generated, cut out, shrunk and copied twice; three set in a triangle | Photoshop, Generative Fill, **Firefly Fill & Expand** | `one round clay jar full of golden amber resin with a cork lid beside it, seen from directly above, flat colours, simple shapes, mobile game art, plain background` | Owner's choice, three copies |
+
+### What was learned making this room
+
+- The same stuff in two stations (amber in a bucket and in jars) is told apart by size and number: one large, several small.
+
+---
+
+## room-lampworks.png
+
+The room inside the Lampworks. Working file: `Ventorum Working Imagesoom-lampworks.psd`, begun 2026-12-06 from `template-room.psd`.
+
+The story, left to right: wire frames are shaped at the bench, amber is melted in the pot, and the lanterns are lit. The jobs were renamed to match: Shape the frames, Melt the amber, Light the lanterns.
+
+Variation numbers were not noted for this room; each is the one the owner chose.
+
+| Date | Part | How it was made | Tool and model | Prompt | Kept |
+|---|---|---|---|---|---|
+| 2026-12-06 | Floor colour | By hand: a solid colour layer, `#3E3A46` | Photoshop | none | As made |
+| 2026-12-06 | Slate tiles over the floor | Generated into a selection just inside the canvas edge with the room empty, scaled up to cover the canvas, opacity lowered over the solid colour | Photoshop, Generative Fill, **Firefly Fill & Expand** | `top-down view of a dark slate tile workshop floor, flat colours, simple shapes, even lighting, mobile game background` | Owner's choice |
+| 2026-12-06 | Left station: the frame bench | Generated into a selection over the left square, then cut out | Photoshop, Generative Fill, **Firefly Fill & Expand** | `a small wooden workbench with thin silver metal lantern frames and a pair of pliers on it, seen from directly above, flat colours, simple shapes, mobile game art, plain background` | Owner's choice |
+| 2026-12-06 | Middle station: the amber pot | Generated into a selection over the middle square, then cut out | Photoshop, Generative Fill, **Firefly Fill & Expand** | `a small iron pot of molten golden amber over a low flame with one unlit glass lantern beside it, seen from directly above, flat colours, simple shapes, mobile game art, plain background` | Owner's choice |
+| 2026-12-06 | Right station: lit lanterns | One lantern generated, cut out and copied twice, each copy turned; three set in a triangle | Photoshop, Generative Fill, **Firefly Fill & Expand** | `one glowing brass lantern with warm golden light shining from it, seen from directly above, flat colours, simple shapes, mobile game art, plain background` | Owner's choice, three copies |
+
+### What was learned making this room
+
+- A dark floor makes anything that glows look lit. This room and the Smelter are the two most striking for that reason.
+- A generated floor can come with stray objects at its edges. Scale the texture up a little so they fall off the canvas.
+
+---
+
+## room-grainTerrace.png
+
+The room inside the Grain Terrace. Working file: `Ventorum Working Imagesoom-grainTerrace.psd`, begun 2026-12-06 from `template-room.psd`.
+
+The story, left to right: the terraces are watered, the grain is cut, and it is bound into sheaves. The last job was renamed from "Sack it" to "Bind the sheaves".
+
+Variation numbers were not noted for this room; each is the one the owner chose.
+
+| Date | Part | How it was made | Tool and model | Prompt | Kept |
+|---|---|---|---|---|---|
+| 2026-12-06 | Floor colour | By hand: a solid colour layer, first `#A8904E`, then darkened to `#6E5F38` because gold wheat vanished on a gold floor | Photoshop | none | The darker colour |
+| 2026-12-06 | Stubble over the floor | Generated into a selection just inside the canvas edge with the room empty, scaled up to cover the canvas, opacity lowered over the solid colour | Photoshop, Generative Fill, **Firefly Fill & Expand** | `top-down view of dry golden stubble field ground, flat colours, simple shapes, even lighting, mobile game background` | Owner's choice |
+| 2026-12-06 | Left station: water butt and cans | By hand: the barrel and two watering cans carried over from `room-skyGarden.psd` | Photoshop (the pieces are Firefly ones made for the Condenser and the Sky Garden) | none new | As placed |
+| 2026-12-06 | Middle station: standing grain and sickle | Generated into a selection over the middle square, then cut out | Photoshop, Generative Fill, **Firefly Fill & Expand** | `a small patch of tall golden wheat with a sickle lying beside it, seen from directly above, flat colours, simple shapes, mobile game art, plain background` | Owner's choice |
+| 2026-12-06 | Right station: sheaves | One sheaf generated, cut out and copied twice, each copy turned; three set in a triangle | Photoshop, Generative Fill, **Firefly Fill & Expand** | `one sheaf of golden wheat tied in the middle with twine, lying on its side, seen from directly above, flat colours, simple shapes, mobile game art, plain background` | Owner's choice, three copies |
+
+---
+
+## room-bakehouse.png
+
+The room inside the Bakehouse. Working file: `Ventorum Working Imagesoom-bakehouse.psd`, begun 2026-12-06 from `template-room.psd`.
+
+The story, left to right: grain is ground to flour, the bread is baked, and the flatbreads are laid out. The first job was renamed from "Feed the oven" to "Grind the grain".
+
+Variation numbers were not noted for this room; each is the one the owner chose.
+
+| Date | Part | How it was made | Tool and model | Prompt | Kept |
+|---|---|---|---|---|---|
+| 2026-12-06 | Floor colour | By hand: a solid colour layer, `#B08A5E` | Photoshop | none | As made |
+| 2026-12-06 | Terracotta tiles over the floor | Generated into a selection just inside the canvas edge with the room empty, scaled up to cover the canvas, opacity lowered over the solid colour | Photoshop, Generative Fill, **Firefly Fill & Expand** | `top-down view of a warm terracotta tile kitchen floor, flat colours, simple shapes, even lighting, mobile game background` | Owner's choice |
+| 2026-12-06 | Left station: the hand mill | Generated into a selection over the left square, then cut out | Photoshop, Generative Fill, **Firefly Fill & Expand** | `a round stone hand mill with a wooden handle and a pile of white flour beside it, seen from directly above, flat colours, simple shapes, mobile game art, plain background` | Owner's choice |
+| 2026-12-06 | Middle station: the oven | Generated into a selection over the middle square, then cut out | Photoshop, Generative Fill, **Firefly Fill & Expand** | `a round brick bread oven with a glowing orange opening and a loaf inside, seen from directly above, flat colours, simple shapes, mobile game art, plain background` | Owner's choice |
+| 2026-12-06 | Right station: flatbreads | One flatbread generated; the layer copied twice and each copy set to a different variation; three cut out and set in a triangle | Photoshop, Generative Fill, **Firefly Fill & Expand** | `one round flat golden-brown flatbread, seen from directly above, flat colours, simple shapes, mobile game art, plain background` | Three variations, one per bread |
+
+---
+
+## All twelve rooms
+
+Finished on 2026-12-06. Every generated part came from Adobe's Firefly Fill & Expand; nothing from a partner model was used.
+
