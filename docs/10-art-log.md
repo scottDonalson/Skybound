@@ -15,13 +15,13 @@ Add to it whenever a picture is generated or replaced. One entry per generation 
 ## Rules being followed
 
 - Generated parts come from Adobe's own Firefly models, which Photoshop lists under "Commercially safe". Models from other companies (listed under "Partner") are not used unless their terms have been read and the choice is written down here.
-- Source files (`.psd`) are kept outside the repository, in `C:\Users\ksdon\Desktop\projects\Skybound-art\`.
+- Source files (`.psd`) are kept outside the repository, in `C:\Users\ksdon\Desktop\projects\Ventorum Working Images\`.
 
 ---
 
 ## room-driftNet.png
 
-The room inside the Drift Net. Working file: `Skybound-art\room-driftNet.psd`. Canvas 1200 × 800 px from `docs/art-templates/template-room.png`.
+The room inside the Drift Net. Working file: `Ventorum Working Images\room-driftNet.psd`. Canvas 1200 × 800 px from `docs/art-templates/template-room.png`.
 
 | Date | Part | How it was made | Tool and model | Prompt | Kept |
 |---|---|---|---|---|---|
@@ -30,9 +30,44 @@ The room inside the Drift Net. Working file: `Skybound-art\room-driftNet.psd`. C
 | 2026-12-05 | Left station, "Cast the nets" | Generated into a selection over the left green square | Photoshop, Generative Fill, Adobe tab, **Firefly Fill & Expand** | `top-down view of fishing nets stretched over a wooden rail at the edge of a deck, pieces of driftwood caught in the nets, open sky beyond the rail, flat colours, simple shapes, mobile game art` | Variation 1 of 9. Its upright boards were then replaced: see the next two rows |
 | 2026-12-05 | Left station: the boards cleared out of the net | Generated into a lasso selection over the boards, inside the frame. (An earlier attempt to regenerate them as scattered driftwood kept producing a fence, six times, and was thrown away.) | Photoshop, Generative Fill, **Firefly Fill & Expand** | `empty fishing net over open blue sky, top-down view, flat colours` | Variation 1 of 3: the net sagging at the bottom |
 | 2026-12-05 | Left station: the driftwood in the net | One log generated on empty floor, cut out with Select Subject, then copied four times and placed, turned and resized by hand | Photoshop, Generative Fill, **Firefly Fill & Expand** | `one short weathered driftwood log lying on its side, seen from directly above, flat colours, simple shape, plain background` | Variation 3 of 3 (the pale one), four copies |
+| 2026-12-05 | Right station, "Stack the wood" | By hand: eight copies of the same generated log, five laid one way and three across the top | Photoshop (the log is the Firefly one above) | none new | As placed |
+| 2026-12-06 | Deck boards over the floor | Generated into a selection just inside the canvas edge, then scaled up to cover the canvas and set to 37% opacity over the solid brown, which takes the photographic grain and dark edges out of it | Photoshop, Generative Fill, **Firefly Fill & Expand** | `top-down view of a weathered wooden ship deck, long planks running left to right, flat colours, simple shapes, even lighting, mobile game background` | Variation 3 of 3 |
+| 2026-12-06 | Left and middle stations trimmed | By hand: the square of plain brown each was generated with was hidden on the layer's mask | Photoshop | none | As trimmed |
 
 ### What was learned making this room
 
 - Generative Fill continues what is around the selection. Asked for scattered wood inside a frame with a rail, it drew a fence every time. Rewording did not help.
 - What worked: generate the thing alone on empty floor, cut it out, and place copies by hand.
 - Regenerating a part is done by selecting only that part; the layer underneath is kept, so nothing is lost by trying.
+- First seen in the game on 2026-12-05: all three stations sit inside their rings. At phone size each station is about a centimetre across, so strong shapes and contrast matter more than detail.
+- Generative Fill is greyed out when the whole canvas is selected (only Generate Image is offered) and on a solid colour layer. Select just inside the edge, on an ordinary pixel layer, and scale the result up.
+- Asked for a large area of wood, the tool gives a photograph whatever the words say. Laid at about a third opacity over a flat colour it becomes a quiet floor.
+- Each generated station comes with a square of whatever was behind it. Hide that on the layer's mask once the floor has changed.
+- Seen in the game on 2026-12-06 with the deck: the floor stays behind the rings, names and people, and the three stations read clearly.
+
+---
+
+## room-condenser.png
+
+The room inside the Condenser. Working file: `Ventorum Working Imagesoom-condenser.psd`, begun 2026-12-06 from `template-room.psd`.
+
+The story, left to right: fuel is split, carried to the still and burned under it, and the water is drawn off into casks. The fire sits under the still (the owner's point: a firebox standing apart did not say that its heat is what works the still).
+
+| Date | Part | How it was made | Tool and model | Prompt | Kept |
+|---|---|---|---|---|---|
+| 2026-12-06 | Floor colour | By hand: a solid colour layer, `#6B7F8C` | Photoshop | none | As made |
+| 2026-12-06 | Flagstones over the floor | Generated into a selection just inside the canvas edge with the room empty, scaled up to cover the canvas, set to 42% opacity | Photoshop, Generative Fill, **Firefly Fill & Expand** | `top-down view of a floor of large grey-blue flagstones, flat colours, simple shapes, even lighting, mobile game background` | Variation 2 of 6 |
+| 2026-12-06 | Middle station: the still | Generated into a selection over the middle square, then cut out | Photoshop, Generative Fill, **Firefly Fill & Expand** | `a round copper still with a domed lid and brass pipes, covered in water droplets, seen from directly above, flat colours, simple shapes, mobile game art, plain background` | Variation 3 of 3 |
+| 2026-12-06 | Middle station: the fire under the still | Generated as a firebox for the left square; then moved under the still and enlarged so its flames show round the copper rim | Photoshop, Generative Fill, **Firefly Fill & Expand** | `a small iron firebox with an open glowing hatch and a neat pile of driftwood logs beside it, seen from directly above, flat colours, simple shapes, mobile game art, plain background` | The variation chosen by the owner, used for its flames |
+| 2026-12-06 | Left station: chopping block and axe | Generated into a selection over part of the left square, then cut out | Photoshop, Generative Fill, **Firefly Fill & Expand** | `a round tree stump chopping block with an axe stuck in the top, seen from directly above, flat colours, simple shapes, mobile game art, plain background` | Variation 1 of 3 |
+| 2026-12-06 | Left station: split wood | By hand: three copies of the driftwood log from `room-driftNet.psd`, shortened and scattered round the block | Photoshop (the log is the Firefly one made for the Drift Net) | none new | As placed |
+| 2026-12-06 | Right station: casks | One barrel was generated (asked for three, the tool gave one). The layer was copied twice and each copy set to a different variation, then all three were cut out, shrunk and set in a triangle | Photoshop, Generative Fill, **Firefly Fill & Expand** | `three wooden water barrels with metal hoops standing together, one open and full of water, seen from directly above, flat colours, simple shapes, mobile game art, plain background` | All three variations, one per barrel |
+
+### What was learned making this room
+
+- Do the floor first, while the room is empty.
+- A textured floor is matched by the tool, so objects generated on it come with less of a patch than on a flat colour. Cut them out anyway.
+- The tool does not count. Ask for one thing, then copy it. A generated layer keeps its variations, so each copy can show a different one: a set that is alike but not identical.
+- Objects from one room can be carried to another (Duplicate Layer, with the other document as the destination), which keeps the same wood looking the same everywhere.
+- Arrange the stations to tell the story the game's carriers already act out: what is carried from the left station to the middle one should be what the middle one uses.
+

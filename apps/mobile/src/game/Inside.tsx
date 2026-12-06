@@ -232,7 +232,8 @@ export function Room({ ctx, view, building }: { ctx: Ctx; view: View; building: 
                 to={{ x: benchAt.x - 40, y: mid + lane(i, carriersIn) }}
                 pace={stepped(intake)}
                 offset={(2 * (i + 0.35)) / carriersIn}
-                carrying={inputs[i % Math.max(1, inputs.length)] ?? room.coming}
+                // Where nothing is brought in (a net, a pit, a field), what is carried from the first station is what was gathered there.
+                carrying={inputs[i % Math.max(1, inputs.length)] ?? product}
                 colour={colour}
               />
             ))}

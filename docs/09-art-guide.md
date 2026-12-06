@@ -139,7 +139,7 @@ The twelve rooms, and what happens at each station (these are the names the game
 | File | 1. Bringing in | 2. Working | 3. Sending out |
 |---|---|---|---|
 | `room-driftNet.png` | Cast the nets | Haul in and sort | Stack the wood |
-| `room-condenser.png` | Stoke with driftwood | Draw the water | Fill the casks |
+| `room-condenser.png` | Split the fuel | Fire the still | Fill the casks |
 | `room-skyGarden.png` | Water the bushes | Pick the berries | Pack the baskets |
 | `room-oreCollector.png` | Shore up the pit | Dig the ore | Load the carts |
 | `room-smelter.png` | Feed the furnace | Smelt the ore | Cart out the metal |

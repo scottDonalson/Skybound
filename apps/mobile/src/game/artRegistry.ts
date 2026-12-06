@@ -3,4 +3,6 @@
  * Empty until there is art; the map draws its own shapes for anything not here.
  */
 export const ART: Record<string, number> = {
+  'room-condenser': require('../../assets/art/room-condenser.png'),
+  'room-driftNet': require('../../assets/art/room-driftNet.png'),
 };

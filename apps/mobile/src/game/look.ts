@@ -184,7 +184,7 @@ export const ERROR_TEXT: Record<string, string> = {
  */
 export const JOBS: Record<string, readonly [string, string, string]> = {
   driftNet: ['Cast the nets', 'Haul in and sort', 'Stack the wood'],
-  condenser: ['Stoke with driftwood', 'Draw the water', 'Fill the casks'],
+  condenser: ['Split the fuel', 'Fire the still', 'Fill the casks'],
   skyGarden: ['Water the bushes', 'Pick the berries', 'Pack the baskets'],
   oreCollector: ['Shore up the pit', 'Dig the ore', 'Load the carts'],
   smelter: ['Feed the furnace', 'Smelt the ore', 'Cart out the metal'],
@@ -236,7 +236,7 @@ export const FINDS: Record<string, string> = {
 /** What breaks at each of a workplace's three stations. */
 export const BROKEN: Record<string, readonly [string, string, string]> = {
   driftNet: ['A net has torn', 'The sorting hooks are bent', 'The stacking sledge has lost a runner'],
-  condenser: ['The burner grate has cracked', 'A vane has bent', 'A cask is leaking'],
+  condenser: ['The splitting axe is blunt', 'The fire grate has cracked', 'A cask is leaking'],
   skyGarden: ['The water channel is blocked', 'The ladders need new rungs', 'The baskets have split'],
   oreCollector: ['A pit prop has slipped', 'The picks are blunt', 'A cart has lost a wheel'],
   smelter: ['The charging door has jammed', 'The bellows have split', 'A mould has cracked'],
