@@ -3,6 +3,10 @@
  * Empty until there is art; the map draws its own shapes for anything not here.
  */
 export const ART: Record<string, number> = {
+  'driftNet': require('../../assets/art/driftNet.png'),
+  'driftNet-v1': require('../../assets/art/driftNet-v1.png'),
+  'driftNet-v2': require('../../assets/art/driftNet-v2.png'),
+  'driftNet-v3': require('../../assets/art/driftNet-v3.png'),
   'room-bakehouse': require('../../assets/art/room-bakehouse.png'),
   'room-condenser': require('../../assets/art/room-condenser.png'),
   'room-cottonField': require('../../assets/art/room-cottonField.png'),

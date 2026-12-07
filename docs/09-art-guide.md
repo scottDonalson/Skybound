@@ -174,7 +174,19 @@ To match the game's angle, whatever the tool:
 | Background | Transparent |
 | Framing | Render at the template's canvas size and line the model's base up with the ground outline, the same as for a drawn picture |
 
-**In Blender** (free, and the tool to use unless you renew something else). Menu names vary a little between versions.
+**In Blender, the short way (since 2026-12-06).** The camera, light, size and the four renders are done by a script, so a model only has to be built.
+
+| Do this | With |
+|---|---|
+| Start a building's file, with the ground tile and a height guide in it | `python tools/art/render.py new driftNet` |
+| Model it in Blender on the green tile, under the wire box, and save | Blender |
+| Render its four sides into the game and register them | `python tools/art/render.py driftNet` |
+
+The files are kept beside the Photoshop ones, in `Ventorum Working Imagesuildings`. One tile of ground is 2 m across; a building stands centred on the middle of the world. Everything named `RIG ...` in a file belongs to the script (`tools/art/blender_rig.py`) and is rebuilt on every render, so every building gets the same view and the same light. Tested with Blender 5.3.
+
+A building that works over the side (a Drift Net) is shown facing the open sky beside it, whichever way the island is turned. Model its front, the side that hangs over the edge, toward **−Y** in Blender: the side nearest the camera on the left.
+
+**In Blender, by hand**, if the script is ever not to hand. Menu names vary a little between versions.
 
 1. Model a one-tile building on a square base 2 m across, centred on the world origin and standing on the ground plane. A 2×1 building gets a 4 m by 2 m base, a 2×2 a 4 m square. Keeping to this is what puts every building at one scale.
 2. Select the camera. In its Camera properties set **Type** to **Orthographic**. In its Object properties set rotation **X 60°, Y 0°, Z 45°**, then move it back along its own view (it does not matter how far) so nothing is cut off.
