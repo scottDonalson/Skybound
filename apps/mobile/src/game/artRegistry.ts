@@ -39,4 +39,8 @@ export const ART: Record<string, number> = {
   'skyGarden-v1': require('../../assets/art/skyGarden-v1.png'),
   'skyGarden-v2': require('../../assets/art/skyGarden-v2.png'),
   'skyGarden-v3': require('../../assets/art/skyGarden-v3.png'),
+  'windbreak': require('../../assets/art/windbreak.png'),
+  'windbreak-v1': require('../../assets/art/windbreak-v1.png'),
+  'windbreak-v2': require('../../assets/art/windbreak-v2.png'),
+  'windbreak-v3': require('../../assets/art/windbreak-v3.png'),
 };
