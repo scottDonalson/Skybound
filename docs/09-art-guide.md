@@ -10,10 +10,10 @@ Last brought up to date 2026-12-05, after the island learned to turn, workplaces
 
 | What | How many | Seen | Shape of the picture | Template |
 |---|---|---|---|---|
-| Buildings | 19 | On the island, from an angle | 256 × 384 px for one tile, bigger for big buildings | `template-1x1.png`, `-2x1`, `-2x2` |
+| Buildings | 19 | On the island, from an angle | 384 × 512 px for one tile, bigger for big buildings | `template-1x1.png`, `-2x1`, `-2x2` |
 | The same buildings from their other three sides | up to 3 more each, optional | When the island is turned | Same | Same |
 | The same buildings in each season | up to 4 more each, optional | As the seasons turn | Same | Same |
-| Blockers and the Keelstone | 7 | On the island | 256 × 384 px | `template-1x1.png` |
+| Blockers and the Keelstone | 7 | On the island | 384 × 512 px | `template-1x1.png` |
 | Rooms inside workplaces | 12 | When you tap "Look inside" | 1200 × 800 px, from straight above | `template-room.png` |
 | A worker | 1 | In the rooms | 160 × 224 px, from above | `template-worker.png` |
 
@@ -39,9 +39,9 @@ Open the matching template as the bottom layer of your document and work on laye
 
 | Rule | Why |
 |---|---|
-| **Canvas exactly the template's size.** 1×1: 256 × 384 px. 2×1: 384 × 448 px. 2×2: 512 × 512 px. | The game places a picture by its edges. A different shape sits off its tiles. |
+| **Canvas exactly the template's size.** 1×1: 384 × 512 px. 2×1: 512 × 576 px. 2×2: 640 × 640 px. | The game places a picture by its size. A different shape sits off its tiles. |
 | **The building stands on the green ground outline**, and does not spill past it at ground level. | The outline is the tiles it occupies. Roofs, masts and smoke may rise above and overhang. |
-| **Nothing below the outline's bottom corner.** | The bottom edge of the canvas is the nearest corner of the ground. |
+| **Only an overhang goes past the outline.** There is spare canvas beside the ground (64 px each side) and below its nearest corner (128 px). | It is for what hangs over the edge of the island: a Drift Net's net, a gangway, a moored ship. Anything else drawn there lands on the neighbouring tiles. |
 | **Same viewing angle as the template box.** | The map is drawn at a fixed angle: a tile is exactly twice as wide as it is tall. Art generators lean toward a slightly steeper "true isometric" angle, which looks tilted next to everything else. |
 | **Light from the upper left.** Tops lightest, the left-facing wall darkest, the right-facing wall in between. | It is how the ground, the island's rock and the drawn buildings are lit. |
 | **Transparent background, no ground, no cast shadow on the ground.** | The game draws the ground. A baked-in patch of grass or shadow shows as a mismatched square. |
@@ -103,7 +103,7 @@ Not yet possible: seasonal ground, seasonal blockers, seasonal rooms (a room is 
 
 ### Blockers and the Keelstone
 
-All 1×1 (256 × 384 px).
+All 1×1 (384 × 512 px).
 
 | File | What it is |
 |---|---|
@@ -184,14 +184,14 @@ To match the game's angle, whatever the tool:
 
 The files are kept beside the Photoshop ones, in `Ventorum Working Imagesuildings`. One tile of ground is 2 m across; a building stands centred on the middle of the world. Everything named `RIG ...` in a file belongs to the script (`tools/art/blender_rig.py`) and is rebuilt on every render, so every building gets the same view and the same light. Tested with Blender 5.3.
 
-A building that works over the side (a Drift Net) is shown facing the open sky beside it, whichever way the island is turned. Model its front, the side that hangs over the edge, toward **−Y** in Blender: the side nearest the camera on the left.
+A building that works over the side (a Drift Net) is shown facing the open sky beside it, whichever way the island is turned. Model its front, the side that hangs over the edge, toward **−Y** in Blender: the side nearest the camera on the left. A picture has room for the overhang: about 0.7 m out to each side, and down to about 1.4 m below the ground at the tile's near corner.
 
 **In Blender, by hand**, if the script is ever not to hand. Menu names vary a little between versions.
 
 1. Model a one-tile building on a square base 2 m across, centred on the world origin and standing on the ground plane. A 2×1 building gets a 4 m by 2 m base, a 2×2 a 4 m square. Keeping to this is what puts every building at one scale.
 2. Select the camera. In its Camera properties set **Type** to **Orthographic**. In its Object properties set rotation **X 60°, Y 0°, Z 45°**, then move it back along its own view (it does not matter how far) so nothing is cut off.
-3. In Output properties set the resolution to the template's canvas (256 × 384 for one tile) at 100%.
-4. In the camera's properties set **Sensor Fit** to **Horizontal**, so the scale below is measured across the picture and not up it. Then set **Orthographic Scale** so a 2 m base is exactly as wide as the green outline: about **2.83** for the one-tile canvas, **4.24** for 2×1 and **5.66** for 2×2 (the width of the footprint's diagonal). Then nudge the camera up or down with **Shift Y** until the base sits on the outline. To see the outline while you do it, add the template as the camera's **Background Image**.
+3. In Output properties set the resolution to the template's canvas (384 × 512 for one tile) at 100%.
+4. In the camera's properties set **Sensor Fit** to **Horizontal**, so the scale below is measured across the picture and not up it. Then set **Orthographic Scale** so a 2 m base is exactly as wide as the green outline: about **4.24** for the one-tile canvas, **5.66** for 2×1 and **7.07** for 2×2 (the canvas width divided by 90.5 pixels to the metre). Then nudge the camera up or down with **Shift Y** until the base sits on the outline. To see the outline while you do it, add the template as the camera's **Background Image**.
 5. In Render properties, under Film, tick **Transparent**. In Output set the file format to **PNG** and colour to **RGBA**.
 6. One light: a **Sun** from the upper left of the frame, with a soft shadow. Delete the default floor if you added one, so nothing catches a shadow.
 7. For the other three sides, parent the model to an Empty at the origin and turn the Empty 90° about Z between renders, saving as `-v1`, `-v2`, `-v3`.
@@ -200,7 +200,7 @@ A building that works over the side (a Drift Net) is shown facing the open sky b
 
 1. Add a Camera. In its Object tab set **Projection** to **Parallel**. Do not use the preset called Isometric: it looks down at about 35°, which is the steeper angle that looks tilted in this game.
 2. In the camera's Coordinates set rotation **H 45°, P −30°, B 0°**. Move the camera back along its own view until the model is in frame; with Parallel projection, distance does not change the size, **Zoom** does.
-3. In Render Settings > Output, set the width and height to the template's canvas (256 × 384 for one tile). To line the model up, load the template as the camera's background or as a foreground picture in the viewport, and set Zoom so one tile of your model's base covers the green outline. Keep that Zoom for every building so they are all to one scale: model a one-tile building on a square base of a fixed size (say 200 cm) and a 2×2 on a base twice that.
+3. In Render Settings > Output, set the width and height to the template's canvas (384 × 512 for one tile). To line the model up, load the template as the camera's background or as a foreground picture in the viewport, and set Zoom so one tile of your model's base covers the green outline. Keep that Zoom for every building so they are all to one scale: model a one-tile building on a square base of a fixed size (say 200 cm) and a 2×2 on a base twice that.
 4. Render Settings > Save: format **PNG**, **Alpha Channel** on, **Straight Alpha** on. Turn off any floor, sky or background object so only the model is in the picture.
 5. One light: an Infinite (sun) light coming from the upper left of the frame, with soft shadows. Leave out a floor so no shadow is cast on the ground.
 6. For the other three sides, turn the model (a Null holding it) by 90° on H between renders, and save as `-v1`, `-v2`, `-v3`. A Take for each quarter turn, with the file name set per Take, renders all four in one go.

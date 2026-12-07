@@ -27,11 +27,13 @@ from mathutils import Euler, Vector
 TILE_M = 2.0  # metres across one tile
 TILE_PX = 256  # pixels across one tile in a picture (as in art.py)
 HEADROOM_PX = 256  # clear height above the footprint (as in art.py)
+SIDE_PX = 64  # room left and right of the footprint for what hangs over the island's edge (as in art.py)
+FOOT_PX = 128  # and below its nearest corner (as in art.py)
 PREFIX = 'RIG '
 
 
 def canvas(w, h):
-    return (w + h) * TILE_PX // 2, (w + h) * TILE_PX // 4 + HEADROOM_PX
+    return (w + h) * TILE_PX // 2 + 2 * SIDE_PX, (w + h) * TILE_PX // 4 + HEADROOM_PX + FOOT_PX
 
 
 def clear_rig():
@@ -61,18 +63,19 @@ def build_rig(w, h):
     cam_data = bpy.data.cameras.new(PREFIX + 'camera')
     cam_data.type = 'ORTHO'
     cam_data.sensor_fit = 'HORIZONTAL'
-    cam_data.ortho_scale = (w + h) * TILE_M / math.sqrt(2)  # the footprint's diagonal fills the width
+    # A tile's diagonal is TILE_PX wide in the picture, whatever the picture's size.
+    px_per_m = TILE_PX / (TILE_M * math.sqrt(2))
+    cam_data.ortho_scale = width / px_per_m
     cam_data.clip_start = 0.1
     cam_data.clip_end = 200
     cam = link(bpy.data.objects.new(PREFIX + 'camera', cam_data))
     cam.rotation_euler = Euler((math.radians(60), 0, math.radians(45)), 'XYZ')
     turned = cam.rotation_euler.to_matrix()
     up, back = turned @ Vector((0, 1, 0)), turned @ Vector((0, 0, 1))
-    # The middle of the footprint belongs half a footprint above the bottom of the picture, so the
-    # camera looks at a point that far above it on the screen.
-    px_per_m = width / cam_data.ortho_scale
+    # The middle of the footprint belongs half a footprint above the ground's nearest corner, which is
+    # FOOT_PX above the bottom of the picture; the camera looks at a point that far above it on the screen.
     foot_px = (w + h) * TILE_PX // 4
-    lift = (height / 2 - foot_px / 2) / px_per_m
+    lift = (height / 2 - FOOT_PX - foot_px / 2) / px_per_m
     cam.location = up * lift + back * 60
     cam.parent = turn
     cam.hide_select = True
@@ -112,6 +115,22 @@ def build_rig(w, h):
     box.display_type = 'WIRE'
     box.hide_render = True
     box.hide_select = True
+
+    # The island itself, as far as a picture is concerned: solid ground under the building and behind
+    # its front edge (the -Y side). It is never seen, but it hides what hangs behind it, so a net over
+    # the far side of the island is cut off by the ground and not drawn across it.
+    far = 40.0
+    island_mesh = bpy.data.meshes.new(PREFIX + 'island')
+    lows = [(-far, -y, -far), (far, -y, -far), (far, far, -far), (-far, far, -far)]
+    highs = [(px, py, 0.0) for px, py, _ in lows]
+    faces = [(0, 1, 2, 3), (4, 5, 6, 7), (0, 1, 5, 4), (1, 2, 6, 5), (2, 3, 7, 6), (3, 0, 4, 7)]
+    island_mesh.from_pydata(lows + highs, [], faces)
+    island = link(bpy.data.objects.new(PREFIX + 'island (hides what is behind the ground)', island_mesh))
+    island.is_holdout = True
+    island.visible_shadow = False
+    island.display_type = 'BOUNDS'
+    island.hide_viewport = True
+    island.hide_select = True
 
     # The picture itself.
     scene.render.resolution_x = width

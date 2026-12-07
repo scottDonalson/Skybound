@@ -552,18 +552,24 @@ const dropCross = (): SkPath => (crossPath ??= poly([[-9, -6], [-6, -9], [0, -3]
 /** "These two become one", for the drop target. */
 const dropPlus = (): SkPath => (plusPath ??= poly([[-2.2, -9], [2.2, -9], [2.2, -2.2], [9, -2.2], [9, 2.2], [2.2, 2.2], [2.2, 9], [-2.2, 9], [-2.2, 2.2], [-9, 2.2], [-9, -2.2], [-2.2, -2.2]]));
 
+/** How a picture is laid out, in its own pixels. The same numbers as tools/art/art.py. */
+const ART_TILE = 256;
+/** Room in a picture below its ground's nearest corner, for what hangs over the island's edge. */
+const ART_FOOT = 128;
+
 /**
- * A picture of something standing on w by h tiles, drawn round the middle of them. The picture is
- * as wide as its ground and its bottom edge sits on the ground's nearest corner, as in the templates.
- * `mirrored` flips it left to right, for a long building turned the other way.
+ * A picture of something standing on w by h tiles, drawn round the middle of them. Its ground is
+ * as wide as the tiles, with the same room spare on each side and ART_FOOT below the nearest corner,
+ * as in the templates. `mirrored` flips it left to right, for a long building turned the other way.
  */
 function Picture({ image, w, h, mirrored = false, opacity = 1 }: { image: SkImage; w: number; h: number; mirrored?: boolean; opacity?: number }) {
-  const width = (w + h) * HALF_W;
-  const height = (width * image.height()) / Math.max(1, image.width());
-  const bottom = ((w + h) / 2) * HALF_W * SQUASH_ANGLED;
+  const scale = HALF_W / (ART_TILE / 2);
+  const width = image.width() * scale;
+  const height = image.height() * scale;
+  const corner = ((w + h) / 2) * HALF_W * SQUASH_ANGLED;
   return (
     <Group transform={mirrored ? [{ scaleX: -1 }] : []} opacity={opacity}>
-      <SkiaImage image={image} x={-width / 2} y={bottom - height} width={width} height={height} fit="fill" />
+      <SkiaImage image={image} x={-width / 2} y={corner + ART_FOOT * scale - height} width={width} height={height} fit="fill" />
     </Group>
   );
 }

@@ -36,6 +36,10 @@ TEMPLATES = os.path.join(ROOT, 'docs', 'art-templates')
 TILE = 256
 # Clear height above the footprint for the building itself.
 HEADROOM = 256
+# Room past the footprint for what hangs over the side of the island: a net, a gangway, a moored ship.
+# SIDE on the left and on the right, FOOT below the ground's nearest corner.
+SIDE = 64
+FOOT = 128
 
 # Footprints, as in packages/content/src/defs.ts. Anything not listed stands on one tile.
 SIZES = {
@@ -60,7 +64,7 @@ WORKER = (160, 224)
 
 def canvas(w, h):
     """Width and height in pixels of the picture of something standing on w by h tiles."""
-    return (w + h) * TILE // 2, (w + h) * TILE // 4 + HEADROOM
+    return (w + h) * TILE // 2 + 2 * SIDE, (w + h) * TILE // 4 + HEADROOM + FOOT
 
 
 def footprint_of(name):
@@ -129,14 +133,14 @@ def template(w, h, path):
     width, height = canvas(w, h)
     image = Image.new('RGBA', (width, height), (0, 0, 0, 0))
     draw = ImageDraw.Draw(image)
-    # The footprint: the ground the building stands on, at the bottom of the canvas.
+    # The footprint: the ground the building stands on, with room left round it for an overhang.
     foot_h = (w + h) * TILE // 4
-    top = height - foot_h
+    top = height - FOOT - foot_h
     # Corners of the w-by-h footprint, starting at the far one and going clockwise.
-    far = (h * TILE // 2, top)
-    right = (width, top + w * TILE // 4)
-    near = (w * TILE // 2, height)
-    left = (0, top + h * TILE // 4)
+    far = (SIDE + h * TILE // 2, top)
+    right = (width - SIDE, top + w * TILE // 4)
+    near = (SIDE + w * TILE // 2, height - FOOT)
+    left = (SIDE, top + h * TILE // 4)
     draw.polygon([far, right, near, left], fill=(124, 196, 127, 110), outline=(40, 90, 50, 255))
     # Tile lines inside it.
     for i in range(1, w):
@@ -162,7 +166,7 @@ def template(w, h, path):
     draw.polygon([at(*e, wall), at(*s, wall), at(*s), at(*e)], fill=(190, 150, 100, 90), outline=(60, 40, 20, 200))
     draw.polygon([at(*n, wall), at(*e, wall), at(*s, wall), at(*wst, wall)], fill=(230, 200, 150, 90), outline=(60, 40, 20, 200))
     draw.rectangle([0, 0, width - 1, height - 1], outline=(255, 0, 255, 255))
-    draw.text((8, 8), f'{w}x{h} tiles   {width} x {height} px\nkeep the ground outline where it is\nlight from the upper left\ndelete this layer before exporting', fill=(255, 0, 255, 255))
+    draw.text((8, 8), f'{w}x{h} tiles   {width} x {height} px\nkeep the ground outline where it is; only an overhang goes past it\nlight from the upper left\ndelete this layer before exporting', fill=(255, 0, 255, 255))
     image.save(path)
     print(f'  {os.path.basename(path)}  {width}x{height}')
 
