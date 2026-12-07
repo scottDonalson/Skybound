@@ -291,25 +291,53 @@ export const GameScreen: React.FC = () => {
       <View style={styles.statusPad} />
 
       {/* Islands you hold, and the way to everything between them */}
+      {/* With more than one island the tabs get a row to themselves: squeezed beside the buttons, the
+          second island's tab was off the edge of the screen and nobody would know to swipe for it. */}
+      {held.length > 1 ? (
+        <View style={styles.tabs}>
+          <ScrollView horizontal showsHorizontalScrollIndicator={false} style={styles.tabScroll}>
+            {held.map(id => (
+              <TouchableOpacity
+                key={id}
+                style={[styles.tab, id === viewing && styles.tabOn]}
+                onPress={() => {
+                  setSelected(null);
+                  useGame.getState().view(id);
+                }}
+              >
+                <Text style={styles.tabText}>
+                  {world.islands[id]!.keelRiggedAt !== null ? '✦ ' : ''}
+                  {islandName(id)}
+                  {world.sailing?.islandId === id ? ' ⛵' : ''}
+                </Text>
+              </TouchableOpacity>
+            ))}
+          </ScrollView>
+        </View>
+      ) : null}
       <View style={styles.tabs}>
-        <ScrollView horizontal showsHorizontalScrollIndicator={false} style={styles.tabScroll}>
-          {held.map(id => (
-            <TouchableOpacity
-              key={id}
-              style={[styles.tab, id === viewing && styles.tabOn]}
-              onPress={() => {
-                setSelected(null);
-                useGame.getState().view(id);
-              }}
-            >
-              <Text style={styles.tabText}>
-                {world.islands[id]!.keelRiggedAt !== null ? '✦ ' : ''}
-                {islandName(id)}
-                {world.sailing?.islandId === id ? ' ⛵' : ''}
-              </Text>
-            </TouchableOpacity>
-          ))}
-        </ScrollView>
+        {held.length > 1 ? (
+          <View style={styles.tabScroll} />
+        ) : (
+          <ScrollView horizontal showsHorizontalScrollIndicator={false} style={styles.tabScroll}>
+            {held.map(id => (
+              <TouchableOpacity
+                key={id}
+                style={[styles.tab, id === viewing && styles.tabOn]}
+                onPress={() => {
+                  setSelected(null);
+                  useGame.getState().view(id);
+                }}
+              >
+                <Text style={styles.tabText}>
+                  {world.islands[id]!.keelRiggedAt !== null ? '✦ ' : ''}
+                  {islandName(id)}
+                  {world.sailing?.islandId === id ? ' ⛵' : ''}
+                </Text>
+              </TouchableOpacity>
+            ))}
+          </ScrollView>
+        )}
         <TouchableOpacity
           style={styles.sprintButton}
           onPress={() => (sprintSave ? useGame.getState().setScreen('sprint') : setSprintOpen(true))}
