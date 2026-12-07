@@ -3,6 +3,10 @@
  * Empty until there is art; the map draws its own shapes for anything not here.
  */
 export const ART: Record<string, number> = {
+  'bakehouse': require('../../assets/art/bakehouse.png'),
+  'bakehouse-v1': require('../../assets/art/bakehouse-v1.png'),
+  'bakehouse-v2': require('../../assets/art/bakehouse-v2.png'),
+  'bakehouse-v3': require('../../assets/art/bakehouse-v3.png'),
   'condenser': require('../../assets/art/condenser.png'),
   'condenser-v1': require('../../assets/art/condenser-v1.png'),
   'condenser-v2': require('../../assets/art/condenser-v2.png'),
