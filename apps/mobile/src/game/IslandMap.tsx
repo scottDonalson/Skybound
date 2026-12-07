@@ -1430,17 +1430,6 @@ const Board: React.FC<BoardProps> = ({
               image={pictureOf(building).image}
               mirrored={pictureOf(building).mirrored}
             />
-            {view.work[building.id] !== undefined && (
-              // Someone outside every workplace: busy while it is working, standing while it is not.
-              <Toiler
-                clock={toil}
-                x={-HALF_W * 0.5 * Math.min(w, 2) + 6}
-                y={geo.halfH * 0.5 * Math.min(h, 2) - 1}
-                step={(building.id % 5) / 5}
-                colour={(BUILDING_LOOK[building.type] ?? FALLBACK_BUILDING).colours.top}
-                still={view.stalled[building.id] !== undefined}
-              />
-            )}
             {call && (
               // Something inside wants a look: a red square for a breakdown, a yellow diamond for a find.
               <Group transform={[{ translateX: 15 }, { translateY: sizedBox(geo, w, h, Math.min(Math.max(building.level, 1), 4)).roof - 30 * geo.rise - 6 }]}>
