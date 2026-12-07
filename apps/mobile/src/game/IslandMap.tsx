@@ -929,18 +929,25 @@ const Board: React.FC<BoardProps> = ({
 
   // A building's picture for the side the island is seen from. With one drawn for that side it is
   // shown as it is; without, the front view stands in, mirrored where the building lies the other way.
-  // Something that works over the side (a Drift Net) turns to face the open sky beside it, whichever
+  // Something that works over the side (a Drift Net, a Skydock) turns to face the open sky beside it, whichever
   // way the island is turned. A picture's front faces +y; the views after it face -x, -y and +x.
   // The near sides are tried first, where what hangs over the edge can be seen.
   const skyward = useCallback(
     (b: Building): number | null => {
       const def = defs.buildings[b.type];
-      if (!def?.edge || def.size) return null;
+      // Only for a square footprint: a long building's four views are already spoken for by how it lies.
+      const n = def?.size?.w ?? 1;
+      if (!def?.edge || (def.size?.h ?? 1) !== n) return null;
       const sky = (x: number, y: number) => x < 0 || y < 0 || x >= grid || y >= grid || run.tiles[y * grid + x]?.gap === true;
-      if (sky(b.x, b.y + 1)) return 0;
-      if (sky(b.x + 1, b.y)) return 3;
-      if (sky(b.x - 1, b.y)) return 1;
-      if (sky(b.x, b.y - 1)) return 2;
+      // Open sky anywhere along one side of the footprint counts as that side.
+      const side = (at: (i: number) => [number, number]) => {
+        for (let i = 0; i < n; i++) if (sky(...at(i))) return true;
+        return false;
+      };
+      if (side(i => [b.x + i, b.y + n])) return 0;
+      if (side(i => [b.x + n, b.y + i])) return 3;
+      if (side(i => [b.x - 1, b.y + i])) return 1;
+      if (side(i => [b.x + i, b.y - 1])) return 2;
       return null;
     },
     [defs, grid, run.tiles]
