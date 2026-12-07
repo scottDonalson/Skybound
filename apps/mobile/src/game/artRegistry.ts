@@ -23,4 +23,8 @@ export const ART: Record<string, number> = {
   'room-skyGarden': require('../../assets/art/room-skyGarden.png'),
   'room-smelter': require('../../assets/art/room-smelter.png'),
   'room-workshop': require('../../assets/art/room-workshop.png'),
+  'skyGarden': require('../../assets/art/skyGarden.png'),
+  'skyGarden-v1': require('../../assets/art/skyGarden-v1.png'),
+  'skyGarden-v2': require('../../assets/art/skyGarden-v2.png'),
+  'skyGarden-v3': require('../../assets/art/skyGarden-v3.png'),
 };
