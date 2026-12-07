@@ -42,3 +42,6 @@ Thumbs.db
 # Backups
 *.bak
 web.bak/
+
+# Python leaves these beside the art tools
+__pycache__/
