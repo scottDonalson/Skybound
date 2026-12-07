@@ -20,6 +20,7 @@ export const HOME_GREW_BY = 1;
 export const homestead = shapedIsland(3, 0.1, {
   id: 'homestead',
   name: 'Homestead',
+  wind: 'west',
   ground: [
     'CCCCCrrCC',
     'CcCCCCoKr',

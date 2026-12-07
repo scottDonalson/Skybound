@@ -82,7 +82,7 @@ File name is the id plus `.png`. All are optional; the order is roughly the orde
 
 ### The other three sides
 
-The player can turn the island a quarter at a time with the two buttons at the top left of the map.
+The player can turn the island an eighth at a time with the two buttons at the top left of the map: four views from the corners (`-v1` to `-v3` after the plain name) and four from the sides between them (`-v4` to `-v7`, each an eighth of a turn on from views 0 to 3). The render rig makes all eight from one model.
 
 - **With one picture per building**, that picture is shown from every side. On the two side-on quarters it is mirrored left to right, which is enough to make the turn read.
 - **With a picture for each side**, the game shows the right one and mirrors nothing. Add `-v1`, `-v2` or `-v3` to the end of the name: `smelter-v1.png` is the Smelter after one press of ↻, `-v2` after two, `-v3` after three. The plain name is the front. These can be added for one building at a time, and combined with a level or tier: `dwelling-t1-3-v2.png`.

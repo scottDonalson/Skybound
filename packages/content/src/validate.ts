@@ -123,6 +123,7 @@ const islandSchema = z.object({
     y: z.number().int().nonnegative(),
     stages: z.array(goodsSchema).min(1),
   }),
+  wind: z.enum(['north', 'east', 'south', 'west']).optional(),
   buildable: z.array(z.string()).min(1),
   maxTier: z.number().int().nonnegative(),
   start: z.object({

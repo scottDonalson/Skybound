@@ -10,6 +10,7 @@ import { shapedIsland } from '../islandMap';
 export const amberHollow = shapedIsland(37, 0.24, {
   id: 'amberHollow',
   name: 'Amber Hollow',
+  wind: 'east',
   ground: [
     'CCrKrCC',
     'CCCrCCC',

@@ -11,6 +11,7 @@ import { shapedIsland } from '../islandMap';
 export const farhaven = shapedIsland(59, 0.22, {
   id: 'farhaven',
   name: 'Farhaven',
+  wind: 'north',
   ground: [
     'ssrKrssCC',
     'sCCrCCCCC',

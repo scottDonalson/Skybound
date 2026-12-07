@@ -336,7 +336,7 @@ function BuildPanel({ ctx, run, view, tile, act, close, x, y }: PanelProps & { x
           else if (def.kind === 'dock') detail = 'Lets you build ships, from the World screen. Edge of the island only';
           else if (def.kind === 'shipyard') detail = 'Every ship carries more and travels faster';
           else if (def.kind === 'observatory') detail = 'Shows what lies under blockers further in';
-          else if (def.serves) detail = `Roosts within ${def.serves.reach} tiles house ${Math.round(def.serves.housing * 100)}% more`;
+          else if (def.serves) detail = `Roosts downwind of it, up to ${def.serves.reach} tiles, house ${Math.round(def.serves.housing * 100)}% more`;
           else if (def.produces) {
             const inputs = (def.consumes ?? []).map(c => `${GOOD_ICON[c.good] ?? c.good} ${c.perMinute}`).join(' ');
             detail = `${inputs ? `${inputs} → ` : ''}${GOOD_ICON[def.produces.good] ?? def.produces.good} ${def.produces.perMinute}/min`;
@@ -613,16 +613,16 @@ function BuildingPanel({ ctx, run, view, act, close, buildingId, discovery }: Pa
     const housed = dwellingCapacity(ctx, building, extra);
     lines.push(`Houses ${housed} ${tierDef?.name.toLowerCase() ?? 'citizens'}.`);
     const service = ctx.island.buildable.map(id => ctx.defs.buildings[id]).find(d => d?.serves);
-    if (extra > 0) lines.push(`That is ${housed - plain} more than the usual ${plain}, for the ${service?.name ?? 'Windbreak'} within reach.`);
+    if (extra > 0) lines.push(`That is ${housed - plain} more than the usual ${plain}, for standing in the lee of a ${service?.name ?? 'Windbreak'}.`);
     else if (service?.serves) {
-      lines.push(`No ${service.name} within reach. One within ${service.serves.reach} tiles would let it house ${Math.round(service.serves.housing * 100)}% more.`);
+      lines.push(`It stands in the open wind. A ${service.name} upwind of it, within ${service.serves.reach} tiles, would let it house ${Math.round(service.serves.housing * 100)}% more.`);
     }
   } else if (def.serves) {
     const reach = serviceReach(ctx.defs, building);
     const inReach = run.buildings.filter(b => ctx.defs.buildings[b.type]?.kind === 'dwelling' && view.served[b.id] !== undefined);
-    lines.push(`Roosts within ${reach} tiles house ${Math.round(def.serves.housing * 100)}% more. The shaded ground is its reach.`);
-    lines.push(inReach.length === 0 ? `No Roost on the island is in reach of a ${def.name} yet.` : `${inReach.length} of your Roosts ${inReach.length === 1 ? 'is' : 'are'} in reach of a ${def.name}.`);
-    if (!maxed) lines.push('Each upgrade reaches one tile further.');
+    lines.push(`Roosts downwind of it, up to ${reach} tiles, house ${Math.round(def.serves.housing * 100)}% more. The shaded ground is its lee; the white arrows off the coast show the wind.`);
+    lines.push(inReach.length === 0 ? `No Roost on the island is in the lee of a ${def.name} yet.` : `${inReach.length} of your Roosts ${inReach.length === 1 ? 'is' : 'are'} in the lee of a ${def.name}.`);
+    if (!maxed) lines.push('Each upgrade shelters one tile further downwind.');
   } else if (def.kind === 'dock') {
     lines.push('Ships are built here. Open World to build, scout, land and set routes.');
   } else if (def.kind === 'shipyard') {

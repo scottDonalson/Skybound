@@ -8,7 +8,8 @@ built: nothing about the view is set by hand.
         makes an empty starting file with the rig in it
 
     blender -b <file.blend> -P blender_rig.py -- render <name> <w> <h> <out folder>
-        renders the four sides to <name>.png, <name>-v1.png, <name>-v2.png, <name>-v3.png
+        renders the eight views: <name>.png and -v1 to -v3 from the four corners, a quarter turn
+        apart, then -v4 to -v7 from the four sides, each an eighth of a turn on from the one before
 
 The scale: one tile of ground is 2 m across. A one-tile building stands on a 2 m square centred on
 the middle of the world, a 2x1 on 4 m by 2 m (long along X), a 2x2 on a 4 m square.
@@ -179,9 +180,10 @@ def render(name, w, h, out):
         if obj.type == 'LIGHT' and not obj.name.startswith(PREFIX):
             obj.hide_render = True
     made = 0
-    for view in range(4):
-        # Turning the camera and sun one way is the island turning the other.
-        turn.rotation_euler = Euler((0, 0, math.radians(90 * view)), 'XYZ')
+    for view in range(8):
+        # Turning the camera and sun one way is the island turning the other. Views 4 to 7 are views
+        # 0 to 3 an eighth of a turn further on: the building seen square on, from a side.
+        turn.rotation_euler = Euler((0, 0, math.radians(90 * (view % 4) + (45 if view >= 4 else 0))), 'XYZ')
         scene.render.filepath = os.path.join(out, name + ('' if view == 0 else f'-v{view}') + '.png')
         bpy.ops.render.render(write_still=True)
         made += 1

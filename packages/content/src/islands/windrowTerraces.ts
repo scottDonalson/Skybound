@@ -10,6 +10,7 @@ import { shapedIsland } from '../islandMap';
 export const windrowTerraces = shapedIsland(41, 0.18, {
   id: 'windrowTerraces',
   name: 'Windrow Terraces',
+  wind: 'west',
   ground: [
     'sKsCCCC',
     'CsCCCCC',

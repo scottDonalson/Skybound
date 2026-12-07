@@ -11,6 +11,7 @@ import { shapedIsland } from '../islandMap';
 export const mistMeadow = shapedIsland(23, 0.14, {
   id: 'mistMeadow',
   name: 'Mist Meadow',
+  wind: 'south',
   ground: [
     'CCCsKsC',
     'CccssCC',

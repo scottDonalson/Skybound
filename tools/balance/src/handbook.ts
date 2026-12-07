@@ -303,7 +303,7 @@ function buildBuildings(): void {
 ${b.produces ? `<div class="fact"><small>Makes</small>${makes(b)}</div>` : ''}
 ${b.consumes?.length ? `<div class="fact"><small>Uses</small>${uses(b)}</div>` : ''}
 ${b.kind !== 'dwelling' ? `<div class="fact"><small>Worked by</small>${esc(who)}</div>` : ''}
-${b.serves ? `<div class="fact"><small>Helps</small>Roosts within ${b.serves.reach} tiles house ${pct(b.serves.housing)} more</div>` : ''}
+${b.serves ? `<div class="fact"><small>Helps</small>Roosts downwind of it, up to ${b.serves.reach} tiles, house ${pct(b.serves.housing)} more</div>` : ''}
 </div>`;
 
     const head = ['Level', b.kind === 'dwelling' ? 'Houses' : 'Workers needed'];

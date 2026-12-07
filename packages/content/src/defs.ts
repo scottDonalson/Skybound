@@ -172,14 +172,15 @@ export const defs: GameDefs = {
     },
     // Where a Roost stands matters. In open sky the wind is what limits a house:
     // Roosts in the lee of a Windbreak can be built bigger, and house a quarter
-    // more. It takes two workers, so a Windbreak by one Roost is a loss and one
-    // in the middle of several is a gain.
+    // more. The lee is downwind only: three tiles wide and three deep. It takes
+    // two workers, so a Windbreak upwind of one Roost is a loss and one upwind
+    // of a block of them is a gain.
     windbreak: {
       id: 'windbreak',
       name: 'Windbreak',
       kind: 'service',
       baseCost: { driftwood: 120, water: 60, coin: 65 },
-      serves: { reach: 2, housing: 0.25 },
+      serves: { reach: 3, housing: 0.25 },
     },
     warehouse: {
       id: 'warehouse',

@@ -12,6 +12,7 @@ A picture is a PNG with a transparent background, named for what it shows:
     dwelling-t1-3.png        both
     dwelling-winter.png      the same building in one season (spring, summer, autumn, winter)
     dwelling-v1.png          the same building seen after the island is turned a quarter (v1, v2, v3)
+    dwelling-v4.png          and from the four sides between: each of those an eighth of a turn on (v4 to v7)
     blocker-cloudbank.png    a blocker
     keel.png, keel-rigged.png   the Keelstone
     room-smelter.png         the room inside a workplace, seen from above
@@ -73,14 +74,14 @@ def footprint_of(name):
         return (1, 1)
     if name.startswith('blocker-'):
         return (1, 1) if name[len('blocker-'):] in BLOCKERS else None
-    m = re.fullmatch(r'([A-Za-z]+)(-t[0-2])?(-[1-4])?(-(?:spring|summer|autumn|winter))?(-v[0-3])?', name)
+    m = re.fullmatch(r'([A-Za-z]+)(-t[0-2])?(-[1-4])?(-(?:spring|summer|autumn|winter))?(-v[0-7])?', name)
     if not m or m.group(1) not in BUILDINGS:
         return None
     if m.group(2) and m.group(1) != 'dwelling':
         return None
     w, h = SIZES.get(m.group(1), (1, 1))
     # Seen from the side, a long building runs the other way across the picture.
-    return (h, w) if m.group(5) in ('-v1', '-v3') else (w, h)
+    return (h, w) if m.group(5) in ('-v1', '-v3', '-v5', '-v7') else (w, h)
 
 
 def wanted_size(name):

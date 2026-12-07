@@ -46,10 +46,11 @@ export function ArtLoader({ onLoaded }: { onLoaded: (art: ArtSet) => void }) {
 /**
  * The most exact picture there is of a building: for its tier and level, then either, then neither.
  *
- * `view` is how many quarters the island has been turned. A building can have a picture for each
- * (`-v1`, `-v2`, `-v3` after anything else in the name): what a model looks like from its other
- * sides. Where it has one, `own` is true and the picture is shown as it is; where it has not, the
- * front view is used and the map mirrors it on the side-on quarters.
+ * `view` is which way the building is seen from: 0 to 3 are how many quarters the island has been
+ * turned, seen from a corner; 4 to 7 are the same an eighth of a turn further on, seen from a side.
+ * A building can have a picture for each (`-v1` to `-v7` after anything else in the name). Where it
+ * has one, `own` is true and the picture is shown as it is; where it has not, the front view is
+ * used and the map mirrors it on the side-on quarters.
  */
 export function buildingArt(art: ArtSet, type: string, level: number, tier = 0, view = 0, season: string | null = null): { image: SkImage | null; own: boolean } {
   const plain = [`${type}-t${tier}-${level}`, `${type}-t${tier}`, `${type}-${level}`, type];

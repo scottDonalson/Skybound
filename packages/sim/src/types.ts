@@ -77,10 +77,11 @@ export interface BuildingDef {
   /** Inputs at level 1 with full staffing. Scaled with output. */
   consumes?: Flow[];
   /**
-   * A service building: every Dwelling within `reach` tiles of it houses
-   * `housing` more, as a fraction. Reach is counted tile by tile along the
-   * grid, not diagonally, and grows by one with each level. Being in reach of
-   * two does no more than being in reach of one.
+   * A service building: every Dwelling in its lee houses `housing` more, as a
+   * fraction. The lee is the ground downwind of it (see IslandDef.wind): as
+   * wide as the building and a tile to either side, and `reach` tiles deep.
+   * It grows a tile deeper with each level. Standing in the lee of two does
+   * no more than standing in the lee of one.
    */
   serves?: { reach: number; housing: number };
   /** Which tier of citizen works here. 0 (settlers) when omitted. */
@@ -247,10 +248,15 @@ export interface IslandTileDef {
   gap?: true;
 }
 
+/** A side of an island's grid. North is row 0, west is column 0. */
+export type Wind = 'north' | 'east' | 'south' | 'west';
+
 export interface IslandDef {
   id: string;
   name: string;
   gridSize: number;
+  /** The side the wind blows from here, all year round. From the west when omitted. */
+  wind?: Wind;
   /** Row-major, gridSize * gridSize. */
   tiles: IslandTileDef[];
   keel: { x: number; y: number; stages: Goods[] };

@@ -12,6 +12,7 @@ import { shapedIsland } from '../islandMap';
 export const windwardReach = shapedIsland(83, 0.22, {
   id: 'homestead',
   name: 'Windward Reach',
+  wind: 'east',
   ground: [
     'CCCCCKCCC',
     'CCcCCCCCC',

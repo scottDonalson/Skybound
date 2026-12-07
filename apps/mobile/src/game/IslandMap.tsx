@@ -45,7 +45,7 @@ import {
 } from 'react-native-gesture-handler';
 import { Easing, useDerivedValue, useSharedValue, withRepeat, withTiming, type SharedValue } from 'react-native-reanimated';
 import { scheduleOnRN } from 'react-native-worklets';
-import { NODE_KINDS, buildingAt, isEdgeTile, keelIndex, landBounds, serviceReach, sizeOf, type Building, type GameDefs, type IslandDef, type Run, type View } from '@skybound/sim';
+import { NODE_KINDS, buildingAt, isEdgeTile, keelIndex, landBounds, leeOf, sizeOf, windOf, type Building, type GameDefs, type IslandDef, type Run, type View } from '@skybound/sim';
 import {
   KEEL,
   BLOCKER_LOOK,
@@ -86,7 +86,6 @@ const MARGIN = (1 - BOX_INSET) / 2;
 const BOX_BASE_HEIGHT = 12;
 const BOX_HEIGHT_PER_LEVEL = 3;
 const SLAB_HEIGHT = 10;
-const KEEL_HEIGHT = 46;
 /** How thick the slab of rock under an island looks, at the angled view. */
 const UNDERSIDE = 26;
 /** Above this many tiles of land, only what is near the screen is drawn. */
@@ -94,11 +93,31 @@ const CULL_ABOVE = 140;
 /** Distance between one carrier and the next along a road. */
 const CARRIER_GAP = 16;
 
-function diamond(path: SkPathBuilder, cx: number, cy: number, w: number, h: number) {
-  path.moveTo(cx, cy - h);
-  path.lineTo(cx + w, cy);
-  path.lineTo(cx, cy + h);
-  path.lineTo(cx - w, cy);
+/**
+ * How the grid lies on the screen: where one tile along x, and one tile along y, moves a thing.
+ * From a corner (the four quarter views) a tile is a diamond; from a side (the four views between
+ * them, an eighth of a turn on) it is seen square on, as a rectangle.
+ */
+interface Lens {
+  xx: number;
+  xy: number;
+  yx: number;
+  yy: number;
+}
+
+/** Where a point of the grid is on screen. Tile (0, 0) is centred on the origin. */
+function at(lens: Lens, x: number, y: number): { x: number; y: number } {
+  return { x: x * lens.xx + y * lens.yx, y: x * lens.xy + y * lens.yy };
+}
+
+/** The outline of one tile, round its middle at (cx, cy). */
+function tileShape(path: SkPathBuilder, lens: Lens, cx: number, cy: number) {
+  const a = at(lens, 0.5, 0.5);
+  const b = at(lens, 0.5, -0.5);
+  path.moveTo(cx - a.x, cy - a.y);
+  path.lineTo(cx + b.x, cy + b.y);
+  path.lineTo(cx + a.x, cy + a.y);
+  path.lineTo(cx - b.x, cy - b.y);
   path.close();
 }
 
@@ -107,66 +126,64 @@ interface BoxPaths {
   left: SkPath;
   right: SkPath;
   height: number;
+  /** The highest point of its top, on screen. */
+  roof: number;
 }
 
-/** A box standing on a tile: top, left face, right face. */
-function boxPaths(height: number, w: number, h: number): BoxPaths {
-  const top = Skia.PathBuilder.Make();
-  top.moveTo(0, -h - height);
-  top.lineTo(w, -height);
-  top.lineTo(0, h - height);
-  top.lineTo(-w, -height);
-  top.close();
-
+/**
+ * A box standing on the ground round the origin, reaching `ax` tiles either way along x and `ay`
+ * along y: its top, and the walls that face the viewer. From a corner that is one on the left and
+ * one on the right; from a side it is the one in front, which goes in `right`.
+ */
+function prism(lens: Lens, ax: number, ay: number, height: number): BoxPaths {
+  const ring: [number, number][] = [[-ax, -ay], [ax, -ay], [ax, ay], [-ax, ay]];
+  const corner = ([dx, dy]: [number, number], up: number): [number, number] => {
+    const p = at(lens, dx, dy);
+    return [p.x, p.y - up];
+  };
   const left = Skia.PathBuilder.Make();
-  left.moveTo(-w, -height);
-  left.lineTo(0, h - height);
-  left.lineTo(0, h);
-  left.lineTo(-w, 0);
-  left.close();
-
   const right = Skia.PathBuilder.Make();
-  right.moveTo(w, -height);
-  right.lineTo(0, h - height);
-  right.lineTo(0, h);
-  right.lineTo(w, 0);
-  right.close();
-
-  return { top: top.build(), left: left.build(), right: right.build(), height };
+  ring.forEach((a, i) => {
+    const b = ring[(i + 1) % 4]!;
+    // The middle of a side is also which way it faces.
+    const facing = at(lens, (a[0] + b[0]) / 2, (a[1] + b[1]) / 2);
+    if (facing.y <= 0.5) return;
+    const wall = facing.x < -0.5 ? left : right;
+    [corner(a, height), corner(b, height), corner(b, 0), corner(a, 0)].forEach(([x, y], n) => (n === 0 ? wall.moveTo(x, y) : wall.lineTo(x, y)));
+    wall.close();
+  });
+  const top = ring.map(c => corner(c, height));
+  return { top: poly(top), left: left.build(), right: right.build(), height, roof: Math.min(...top.map(p => p[1])) };
 }
 
-interface Geometry {
-  /** Half a tile's height on screen. */
+interface Geometry extends Lens {
+  /** Names this geometry, for what is worked out once and kept. */
+  key: string;
+  /** Seen from a side, not from a corner. */
+  half: boolean;
+  /** Half a tile's height on screen, seen from a corner. */
   halfH: number;
   boxH: number;
   /** How much of a thing's height shows: 1 at the angled view, 0 straight down. */
   rise: number;
-  boxes: BoxPaths[];
-  keelBox: BoxPaths;
   slab: BoxPaths;
-  tilePath: SkPath;
 }
 
-const geometries = new Map<number, Geometry>();
-function geometryFor(squash: number): Geometry {
-  let geo = geometries.get(squash);
+const geometries = new Map<string, Geometry>();
+function geometryFor(squash: number, half: boolean): Geometry {
+  const key = `${squash}|${half ? 'side' : 'corner'}`;
+  let geo = geometries.get(key);
   if (geo) return geo;
   const halfH = HALF_W * squash;
   const boxH = halfH * BOX_INSET;
   const angled = Math.sqrt(1 - SQUASH_ANGLED * SQUASH_ANGLED);
   const rise = Math.sqrt(Math.max(0, 1 - squash * squash)) / angled;
-  const tile = Skia.PathBuilder.Make();
-  diamond(tile, 0, 0, HALF_W, halfH);
-  geo = {
-    halfH,
-    boxH,
-    rise,
-    boxes: [1, 2, 3, 4].map(level => boxPaths((BOX_BASE_HEIGHT + level * BOX_HEIGHT_PER_LEVEL) * rise, BOX_W, boxH)),
-    keelBox: boxPaths(KEEL_HEIGHT * rise, BOX_W * 0.8, boxH * 0.8),
-    slab: boxPaths(SLAB_HEIGHT * rise, HALF_W, halfH),
-    tilePath: tile.build(),
-  };
-  geometries.set(squash, geo);
+  // A tile is as long across its corners as it is wide times the root of two.
+  const lens: Lens = half
+    ? { xx: 0, xy: Math.SQRT2 * halfH, yx: -Math.SQRT2 * HALF_W, yy: 0 }
+    : { xx: HALF_W, xy: halfH, yx: -HALF_W, yy: halfH };
+  geo = { ...lens, key, half, halfH, boxH, rise, slab: prism(lens, 0.5, 0.5, SLAB_HEIGHT * rise) };
+  geometries.set(key, geo);
   return geo;
 }
 
@@ -194,33 +211,17 @@ function labelWidth(text: string): number {
 }
 
 /** How far the middle of a footprint is from the middle of its corner tile, on screen. */
-function footOffset(w: number, h: number, halfH: number): { x: number; y: number } {
-  const dx = (w - 1) / 2;
-  const dy = (h - 1) / 2;
-  return { x: (dx - dy) * HALF_W, y: (dx + dy) * halfH };
+function footOffset(w: number, h: number, lens: Lens): { x: number; y: number } {
+  return at(lens, (w - 1) / 2, (h - 1) / 2);
 }
 
-const sizedBoxes = new Map<string, BoxPaths & { roof: number }>();
+const sizedBoxes = new Map<string, BoxPaths>();
 /** A box standing on a footprint of w by h tiles, drawn round the footprint's middle. */
-function sizedBox(geo: Geometry, w: number, h: number, level: number): BoxPaths & { roof: number } {
-  const key = `${geo.halfH}|${w}|${h}|${level}`;
+function sizedBox(geo: Geometry, w: number, h: number, level: number): BoxPaths {
+  const key = `${geo.key}|${w}|${h}|${level}`;
   let box = sizedBoxes.get(key);
   if (box) return box;
-  const height = (BOX_BASE_HEIGHT + level * BOX_HEIGHT_PER_LEVEL) * geo.rise;
-  const ax = w / 2 - MARGIN;
-  const ay = h / 2 - MARGIN;
-  const at = (dx: number, dy: number, up: number): [number, number] => [(dx - dy) * HALF_W, (dx + dy) * geo.halfH - up];
-  const n = (up: number) => at(-ax, -ay, up);
-  const e = (up: number) => at(ax, -ay, up);
-  const so = (up: number) => at(ax, ay, up);
-  const we = (up: number) => at(-ax, ay, up);
-  box = {
-    top: poly([n(height), e(height), so(height), we(height)]),
-    left: poly([we(height), so(height), so(0), we(0)]),
-    right: poly([e(height), so(height), so(0), e(0)]),
-    height,
-    roof: n(height)[1],
-  };
+  box = prism(geo, w / 2 - MARGIN, h / 2 - MARGIN, (BOX_BASE_HEIGHT + level * BOX_HEIGHT_PER_LEVEL) * geo.rise);
   sizedBoxes.set(key, box);
   return box;
 }
@@ -231,12 +232,15 @@ const markerPath = (): SkPath => (marker ??= poly([[-9, -13], [9, -13], [0, 0]])
 
 const footPaths = new Map<string, SkPath>();
 /** The outline of a footprint on the ground, drawn round the middle of its corner tile. */
-function footPath(halfH: number, w: number, h: number): SkPath {
-  const key = `${halfH}|${w}|${h}`;
+function footPath(geo: Geometry, w: number, h: number): SkPath {
+  const key = `${geo.key}|${w}|${h}`;
   let path = footPaths.get(key);
   if (!path) {
-    const at = (dx: number, dy: number): [number, number] => [(dx - dy) * HALF_W, (dx + dy) * halfH];
-    path = poly([at(-0.5, -0.5), at(w - 0.5, -0.5), at(w - 0.5, h - 0.5), at(-0.5, h - 0.5)]);
+    const corner = (dx: number, dy: number): [number, number] => {
+      const p = at(geo, dx, dy);
+      return [p.x, p.y];
+    };
+    path = poly([corner(-0.5, -0.5), corner(w - 0.5, -0.5), corner(w - 0.5, h - 0.5), corner(-0.5, h - 0.5)]);
     footPaths.set(key, path);
   }
   return path;
@@ -253,9 +257,28 @@ function pickBuilding(
   grid: number,
   halfH: number,
   boxH: number,
-  rise: number
+  rise: number,
+  half: boolean
 ): number {
   'worklet';
+  if (half) {
+    // Seen from a side: the nearest row is the one furthest along x, and a box is a plain rectangle.
+    const wide = Math.SQRT2 * HALF_W;
+    const deep = Math.SQRT2 * halfH;
+    for (let x = grid - 1; x >= 0; x--) {
+      for (let y = 0; y < grid; y++) {
+        const tile = y * grid + x;
+        const code = occupancy[tile] ?? 0;
+        if (code === 0) continue;
+        const dx = wx + y * wide;
+        const dy = wy - x * deep;
+        if (Math.abs(dx) > wide / 2) continue;
+        const height = (BOX_BASE_HEIGHT + (code % 10) * BOX_HEIGHT_PER_LEVEL) * rise;
+        if (dy >= -height - deep / 2 && dy <= deep / 2) return tile;
+      }
+    }
+    return -1;
+  }
   for (let depth = 2 * (grid - 1); depth >= 0; depth--) {
     for (let x = Math.min(depth, grid - 1); x >= 0; x--) {
       const y = depth - x;
@@ -894,6 +917,8 @@ interface BoardProps {
   keelTile: number;
   /** Which way round the island has been handed over, 0 to 3. Only used to notice a turn. */
   facing: number;
+  /** Seen an eighth of a turn further round than that: from a side, not from a corner. */
+  half?: boolean;
   /** The season here (its id), for how the sky and ground look. */
   season?: string | null;
   /** Look straight down instead of from an angle. */
@@ -913,6 +938,7 @@ const Board: React.FC<BoardProps> = ({
   selectedTile,
   keelTile,
   facing,
+  half = false,
   season = null,
   topDown = false,
   onPickUp,
@@ -925,7 +951,7 @@ const Board: React.FC<BoardProps> = ({
   const [dragging, setDragging] = useState<Building | null>(null);
   const [art, setArt] = useState<ArtSet>(NO_ART);
 
-  const geo = geometryFor(topDown ? SQUASH_TOP_DOWN : SQUASH_ANGLED);
+  const geo = geometryFor(topDown ? SQUASH_TOP_DOWN : SQUASH_ANGLED, half);
 
   // A building's picture for the side the island is seen from. With one drawn for that side it is
   // shown as it is; without, the front view stands in, mirrored where the building lies the other way.
@@ -952,6 +978,12 @@ const Board: React.FC<BoardProps> = ({
     },
     [defs, grid, run.tiles]
   );
+  // Which way the wind blows across the grid as it is shown: the island's own wind, turned with the map.
+  const wind = useMemo(() => {
+    let { x, y } = windOf(island);
+    for (let i = 0; i < facing; i++) [x, y] = [-y, x];
+    return { x, y };
+  }, [island, facing]);
   const pictureOf = useCallback(
     (b: Building) => {
       // A long building the player set down a quarter turned is one view further round than the island:
@@ -959,11 +991,14 @@ const Board: React.FC<BoardProps> = ({
       const size = defs.buildings[b.type]?.size;
       const long = size !== undefined && size.w !== size.h;
       const builtTurned = long && (b.turned === true) !== (facing % 2 === 1);
-      const view = skyward(b) ?? (facing + (builtTurned ? 1 : 0)) % 4;
+      // A Windbreak is modelled standing across a wind along x, and always stands across the wind.
+      const across = defs.buildings[b.type]?.serves ? (wind.x !== 0 ? 0 : 1) : null;
+      // The four views from the sides are numbered after the four from the corners.
+      const view = (across ?? skyward(b) ?? (facing + (builtTurned ? 1 : 0)) % 4) + (half ? 4 : 0);
       const { image, own } = buildingArt(art, b.type, b.level, b.tier, view, season);
       return { image, mirrored: !own && b.turned === true };
     },
-    [art, defs, facing, season, skyward]
+    [art, defs, facing, half, season, skyward, wind]
   );
 
   // One slow clock for everyone at work on the island.
@@ -972,7 +1007,9 @@ const Board: React.FC<BoardProps> = ({
     toil.value = 0;
     toil.value = withRepeat(withTiming(1, { duration: 900, easing: Easing.linear }), -1, false);
   }, [toil]);
-  const { halfH, boxH, rise } = geo;
+  const { halfH, boxH, rise, xx, xy, yx, yy } = geo;
+  /** For turning a point on the screen back into a place on the grid. */
+  const det = xx * yy - yx * xy;
 
   // View transform (UI thread).
   const tx = useSharedValue(0);
@@ -1059,38 +1096,43 @@ const Board: React.FC<BoardProps> = ({
   }, [run]);
   // Fit the whole island in the view, both ways: looking straight down it is twice as tall as from an angle.
   // Tilting fits it again, so neither view starts with a corner off the screen.
-  const faced = useRef(facing);
+  const faced = useRef({ facing, half, geo });
   useEffect(() => {
     if (size.width === 0) return;
-    if (faced.current !== facing) {
-      // The island was turned. Keep the zoom, and keep whatever was in the middle of the screen in the middle.
-      const by = (facing - faced.current + 4) % 4;
-      faced.current = facing;
+    const was = faced.current;
+    faced.current = { facing, half, geo };
+    if (was.facing !== facing || was.half !== half) {
+      // The island was turned. Keep the zoom, and keep whatever was in the middle of the screen in the middle:
+      // find the place on the grid that was there as it lay before, and where the turn has taken it.
+      const by = (facing - was.facing + 4) % 4;
       const s = scale.value;
       const wx = (size.width / 2 - tx.value) / s;
       const wy = (size.height / 2 - ty.value) / s;
-      const p = spun(grid, by, (wx / HALF_W + wy / halfH) / 2, (wy / halfH - wx / HALF_W) / 2);
-      const x = size.width / 2 - (p.x - p.y) * HALF_W * s;
-      const y = size.height / 2 - (p.x + p.y) * halfH * s;
+      const old = was.geo;
+      const oldDet = old.xx * old.yy - old.yx * old.xy;
+      const p = spun(grid, by, (wx * old.yy - wy * old.yx) / oldDet, (wy * old.xx - wx * old.xy) / oldDet);
+      const now = at(geo, p.x, p.y);
+      const x = size.width / 2 - now.x * s;
+      const y = size.height / 2 - now.y * s;
       tx.value = x;
       ty.value = y;
       setViewport({ tx: x, ty: y, scale: s });
       return;
     }
     const [minX = 0, minY = 0, maxX = 0, maxY = 0] = land.split(',').map(Number);
-    const across = maxX - minX + 1 + (maxY - minY + 1);
+    const corners = [at(geo, minX - 0.5, minY - 0.5), at(geo, maxX + 0.5, minY - 0.5), at(geo, maxX + 0.5, maxY + 0.5), at(geo, minX - 0.5, maxY + 0.5)];
+    const wide = Math.max(...corners.map(c => c.x)) - Math.min(...corners.map(c => c.x));
     // Room above for what stands on the far tiles and below for the rock under the near ones.
-    const tall = across * halfH + 70 * rise;
-    const fit = Math.min(1.4, (size.width - 16) / (across * HALF_W), (size.height - 16) / tall);
-    const midX = (minX + maxX) / 2;
-    const midY = (minY + maxY) / 2;
-    const x = size.width / 2 - (midX - midY) * HALF_W * fit;
-    const y = size.height / 2 - ((midX + midY) * halfH - 10 * rise) * fit;
+    const tall = Math.max(...corners.map(c => c.y)) - Math.min(...corners.map(c => c.y)) + 70 * rise;
+    const fit = Math.min(1.4, (size.width - 16) / wide, (size.height - 16) / tall);
+    const mid = at(geo, (minX + maxX) / 2, (minY + maxY) / 2);
+    const x = size.width / 2 - mid.x * fit;
+    const y = size.height / 2 - (mid.y - 10 * rise) * fit;
     scale.value = fit;
     tx.value = x;
     ty.value = y;
     setViewport({ tx: x, ty: y, scale: fit });
-  }, [size, land, island.id, halfH, rise, scale, tx, ty, facing, grid]);
+  }, [size, land, island.id, geo, rise, scale, tx, ty, facing, half, grid]);
 
   // --- JS-side handlers, called from worklets -----------------------------
 
@@ -1144,7 +1186,7 @@ const Board: React.FC<BoardProps> = ({
       travelled.value = 0;
       const wx = (e.x - tx.value) / scale.value;
       const wy = (e.y - ty.value) / scale.value;
-      const hit = pickBuilding(wx, wy, occupancy.value, grid, halfH, boxH, rise);
+      const hit = pickBuilding(wx, wy, occupancy.value, grid, halfH, boxH, rise, half);
       if (hit < 0) return;
       const tile = anchorOf.value[hit] ?? hit;
       const w = spanW.value[hit] ?? 1;
@@ -1153,8 +1195,8 @@ const Board: React.FC<BoardProps> = ({
       dragH.value = h;
       const midX = (tile % grid) + (w - 1) / 2;
       const midY = Math.floor(tile / grid) + (h - 1) / 2;
-      const baseX = (midX - midY) * HALF_W;
-      const baseY = (midX + midY) * halfH;
+      const baseX = midX * xx + midY * yx;
+      const baseY = midX * xy + midY * yy;
       grabX.value = baseX - wx;
       grabY.value = baseY - wy;
       dragFrom.value = tile;
@@ -1186,8 +1228,8 @@ const Board: React.FC<BoardProps> = ({
       // The corner tile the building would stand on, from where its middle is held.
       const w = dragW.value;
       const h = dragH.value;
-      const gx = Math.round((wx / HALF_W + wy / halfH) / 2 - (w - 1) / 2);
-      const gy = Math.round((wy / halfH - wx / HALF_W) / 2 - (h - 1) / 2);
+      const gx = Math.round((wx * yy - wy * yx) / det - (w - 1) / 2);
+      const gy = Math.round((wy * xx - wx * xy) / det - (h - 1) / 2);
       hoverX.value = gx;
       hoverY.value = gy;
       const from = dragFrom.value;
@@ -1240,8 +1282,8 @@ const Board: React.FC<BoardProps> = ({
       hoverState.value = 0;
 
       if (from >= 0) {
-        const gx = Math.round((dragX.value / HALF_W + dragY.value / halfH) / 2 - (dragW.value - 1) / 2);
-        const gy = Math.round((dragY.value / halfH - dragX.value / HALF_W) / 2 - (dragH.value - 1) / 2);
+        const gx = Math.round((dragX.value * yy - dragY.value * yx) / det - (dragW.value - 1) / 2);
+        const gy = Math.round((dragY.value * xx - dragX.value * xy) / det - (dragH.value - 1) / 2);
         if (travelled.value < TAP_SLOP || (gy * grid + gx === from && gx >= 0 && gx < grid)) {
           scheduleOnRN(tap, from);
         } else {
@@ -1252,8 +1294,8 @@ const Board: React.FC<BoardProps> = ({
       if (travelled.value >= TAP_SLOP) return;
       const wx = (downX.value - tx.value) / scale.value;
       const wy = (downY.value - ty.value) / scale.value;
-      const gx = Math.round((wx / HALF_W + wy / halfH) / 2);
-      const gy = Math.round((wy / halfH - wx / HALF_W) / 2);
+      const gx = Math.round((wx * yy - wy * yx) / det);
+      const gy = Math.round((wy * xx - wx * xy) / det);
       if (gx < 0 || gy < 0 || gx >= grid || gy >= grid) return;
       scheduleOnRN(tap, gy * grid + gx);
     },
@@ -1290,8 +1332,8 @@ const Board: React.FC<BoardProps> = ({
     { translateY: dragY.value - DRAG_LIFT },
   ]);
   const highlightTransform = useDerivedValue(() => [
-    { translateX: (hoverX.value - hoverY.value) * HALF_W },
-    { translateY: (hoverX.value + hoverY.value) * halfH },
+    { translateX: hoverX.value * xx + hoverY.value * yx },
+    { translateY: hoverX.value * xy + hoverY.value * yy },
   ]);
   const highlightOpacity = useDerivedValue(() => (hoverState.value === 0 ? 0 : 1));
   const crossOpacity = useDerivedValue(() => (hoverState.value === 3 ? 1 : 0));
@@ -1306,9 +1348,9 @@ const Board: React.FC<BoardProps> = ({
     (index: number) => {
       const x = index % grid;
       const y = Math.floor(index / grid);
-      return { x: (x - y) * HALF_W, y: (x + y) * halfH };
+      return at(geo, x, y);
     },
-    [grid, halfH]
+    [grid, geo]
   );
 
   const ground = useMemo(() => {
@@ -1320,30 +1362,39 @@ const Board: React.FC<BoardProps> = ({
     const underLeft = Skia.PathBuilder.Make();
     const depth = UNDERSIDE * rise;
     const land = (x: number, y: number) => x >= 0 && y >= 0 && x < grid && y < grid && !run.tiles[y * grid + x]!.gap;
+    // The sides of a tile that face the viewer: from a corner two of them, from a side the one in front.
+    // Each is the step to the tile beyond it, the two corners it runs between, and which way it leans.
+    const nearest = Math.max(at(geo, 0.5, 0.5).y, at(geo, 0.5, -0.5).y);
+    const faces = ([[1, 0], [0, 1], [-1, 0], [0, -1]] as const)
+      .map(([sx, sy]) => {
+        const out = at(geo, sx, sy);
+        // A corner that is not the nearest point of the tile hangs less far down, so the rock tapers away from the viewer.
+        const end = (ex: number, ey: number) => {
+          const p = at(geo, ex, ey);
+          return { ...p, drop: p.y >= nearest - 0.5 ? 1 : 0.55 };
+        };
+        return { sx, sy, out, a: end(sx / 2 - sy / 2, sy / 2 + sx / 2), b: end(sx / 2 + sy / 2, sy / 2 - sx / 2) };
+      })
+      .filter(face => face.out.y > 0.5);
     run.tiles.forEach((tile, i) => {
       if (tile.gap) return;
       const c = centre(i);
       if (depth > 0) {
         const x = i % grid;
         const y = Math.floor(i / grid);
-        if (!land(x + 1, y)) {
-          underRight.moveTo(c.x + HALF_W, c.y);
-          underRight.lineTo(c.x, c.y + halfH);
-          underRight.lineTo(c.x, c.y + halfH + depth);
-          underRight.lineTo(c.x + HALF_W, c.y + depth * 0.55);
-          underRight.close();
-        }
-        if (!land(x, y + 1)) {
-          underLeft.moveTo(c.x - HALF_W, c.y);
-          underLeft.lineTo(c.x, c.y + halfH);
-          underLeft.lineTo(c.x, c.y + halfH + depth);
-          underLeft.lineTo(c.x - HALF_W, c.y + depth * 0.55);
-          underLeft.close();
+        for (const face of faces) {
+          if (land(x + face.sx, y + face.sy)) continue;
+          const under = face.out.x < -0.5 ? underLeft : underRight;
+          under.moveTo(c.x + face.a.x, c.y + face.a.y);
+          under.lineTo(c.x + face.b.x, c.y + face.b.y);
+          under.lineTo(c.x + face.b.x, c.y + face.b.y + depth * face.b.drop);
+          under.lineTo(c.x + face.a.x, c.y + face.a.y + depth * face.a.drop);
+          under.close();
         }
       }
-      diamond(all, c.x, c.y, HALF_W, halfH);
+      tileShape(all, geo, c.x, c.y);
       if (tile.blocker !== null) return;
-      diamond((tile.node && special.get(tile.node)) || plain, c.x, c.y, HALF_W, halfH);
+      tileShape((tile.node && special.get(tile.node)) || plain, geo, c.x, c.y);
     });
     return {
       plain: plain.build(),
@@ -1352,7 +1403,7 @@ const Board: React.FC<BoardProps> = ({
       underRight: underRight.build(),
       underLeft: underLeft.build(),
     };
-  }, [run.tiles, centre, halfH, rise, grid]);
+  }, [run.tiles, centre, geo, rise, grid]);
 
   const gapCount = useMemo(() => run.tiles.reduce((n, t) => n + (t.gap ? 1 : 0), 0), [run.tiles]);
 
@@ -1377,8 +1428,9 @@ const Board: React.FC<BoardProps> = ({
       .map((_, i) => i)
       .filter(i => !run.tiles[i]!.gap)
       .sort((a, b) => {
-        const da = (a % grid) + Math.floor(a / grid);
-        const db = (b % grid) + Math.floor(b / grid);
+        // Furthest from the viewer first. From a side that is by column alone.
+        const da = (a % grid) + (half ? 0 : Math.floor(a / grid));
+        const db = (b % grid) + (half ? 0 : Math.floor(b / grid));
         return da - db || a - b;
       });
 
@@ -1425,7 +1477,7 @@ const Board: React.FC<BoardProps> = ({
       if (building && building.id !== dragging?.id) {
         const { w, h } = sizeOf(defs, building.type, building.turned);
         const corner = centre(building.y * grid + building.x);
-        const off = footOffset(w, h, geo.halfH);
+        const off = footOffset(w, h, geo);
         const inside = view.stations[building.id];
         const call = inside?.broken !== undefined && inside.broken >= 0 ? 'broken' : inside?.findReady ? 'find' : null;
         out.push(
@@ -1462,7 +1514,7 @@ const Board: React.FC<BoardProps> = ({
       }
     }
     return out;
-  }, [run.tiles, run.buildings, run.crews, run.keelRiggedAt, view.frontier, view.hints, view.stalled, view.bonuses, view.stations, view.work, view.keel.reachable, toil, pictureOf, grid, keel, dragging, geo, centre, viewport, size, gapCount, defs, art]);
+  }, [run.tiles, run.buildings, run.crews, run.keelRiggedAt, view.frontier, view.hints, view.stalled, view.bonuses, view.stations, view.work, view.keel.reachable, toil, pictureOf, grid, keel, dragging, geo, half, centre, viewport, size, gapCount, defs, art]);
 
   // A ring spreads from wherever something was just built, upgraded or cleared.
   const pulse = useSharedValue(1);
@@ -1549,10 +1601,9 @@ const Board: React.FC<BoardProps> = ({
         .map(({ corner }) => [a, corner, b])[0]!;
       const draw = (path: SkPathBuilder) => {
         points.forEach((p, i) => {
-          const sx = (p.x - p.y) * HALF_W;
-          const sy = (p.x + p.y) * halfH;
-          if (i === 0) path.moveTo(sx, sy);
-          else path.lineTo(sx, sy);
+          const s = at(geo, p.x, p.y);
+          if (i === 0) path.moveTo(s.x, s.y);
+          else path.lineTo(s.x, s.y);
         });
       };
       draw(view.haul[to.id] ? long : fine);
@@ -1561,7 +1612,7 @@ const Board: React.FC<BoardProps> = ({
       any = true;
     }
     return any ? { fine: fine.build(), long: long.build(), busy: busy.build() } : null;
-  }, [view.routes, view.haul, view.stalled, run.buildings, run.tiles, grid, defs, halfH, dragging]);
+  }, [view.routes, view.haul, view.stalled, run.buildings, run.tiles, grid, defs, geo, dragging]);
 
   // One clock moves every carrier: the dashes of the busy paths slide along them.
   const march = useSharedValue(0);
@@ -1571,37 +1622,54 @@ const Board: React.FC<BoardProps> = ({
   }, [march]);
   const marchPhase = useDerivedValue(() => -march.value * CARRIER_GAP);
 
-  // The ground a selected service building reaches: every tile of land within its reach, walking the grid.
+  // The ground a selected service building shelters: every tile of land in its lee, downwind of it.
   const reachPath = useMemo(() => {
-    const reach = selectedBuilding ? serviceReach(defs, selectedBuilding) : 0;
-    if (!selectedBuilding || reach === 0) return null;
-    const { w, h } = sizeOf(defs, selectedBuilding.type, selectedBuilding.turned);
+    const lee = selectedBuilding ? leeOf(defs, selectedBuilding, wind) : null;
+    if (!lee) return null;
     const path = Skia.PathBuilder.Make();
     run.tiles.forEach((tile, i) => {
       if (tile.gap) return;
       const x = i % grid;
       const y = Math.floor(i / grid);
-      const dx = Math.max(0, selectedBuilding.x - x, x - (selectedBuilding.x + w - 1));
-      const dy = Math.max(0, selectedBuilding.y - y, y - (selectedBuilding.y + h - 1));
-      if (dx + dy > reach) return;
+      if (x < lee.x0 || x > lee.x1 || y < lee.y0 || y > lee.y1) return;
       const c = centre(i);
-      diamond(path, c.x, c.y, HALF_W, halfH);
+      tileShape(path, geo, c.x, c.y);
     });
     return path.build();
-  }, [selectedBuilding, defs, run.tiles, grid, centre, halfH]);
+  }, [selectedBuilding, defs, run.tiles, grid, centre, geo, wind]);
+  // The wind, drawn on the sky off the coast it comes in over: three streaks, each ending in an arrowhead.
+  const windPath = useMemo(() => {
+    const mid = (grid - 1) / 2;
+    const out = grid / 2 + 1.1;
+    const path = Skia.PathBuilder.Make();
+    for (const [aside, length] of [[-1.3, 0.55], [0, 0.85], [1.3, 0.55]] as const) {
+      const cx = mid - wind.x * out - wind.y * aside;
+      const cy = mid - wind.y * out + wind.x * aside;
+      const tail = at(geo, cx - wind.x * length, cy - wind.y * length);
+      const head = at(geo, cx + wind.x * length, cy + wind.y * length);
+      const barbA = at(geo, cx + wind.x * (length - 0.32) - wind.y * 0.22, cy + wind.y * (length - 0.32) + wind.x * 0.22);
+      const barbB = at(geo, cx + wind.x * (length - 0.32) + wind.y * 0.22, cy + wind.y * (length - 0.32) - wind.x * 0.22);
+      path.moveTo(tail.x, tail.y);
+      path.lineTo(head.x, head.y);
+      path.moveTo(barbA.x, barbA.y);
+      path.lineTo(head.x, head.y);
+      path.lineTo(barbB.x, barbB.y);
+    }
+    return path.build();
+  }, [grid, geo, wind]);
   // From an angle a building hides most of its own ground, so it also gets a marker hanging over its roof.
   const selectedMarker = useMemo(() => {
     if (!selectedBuilding || geo.rise < 0.2 || selectedBuilding.id === dragging?.id) return null;
-    const off = footOffset(selectedSize.w, selectedSize.h, geo.halfH);
+    const off = footOffset(selectedSize.w, selectedSize.h, geo);
     const box = sizedBox(geo, selectedSize.w, selectedSize.h, Math.min(Math.max(selectedBuilding.level, 1), 4));
     return [{ translateX: off.x }, { translateY: off.y + box.roof - 58 * geo.rise }];
   }, [selectedBuilding, selectedSize.w, selectedSize.h, geo, dragging]);
   const draggingSize = dragging ? sizeOf(defs, dragging.type, dragging.turned) : { w: 1, h: 1 };
   // The middle of the ground a carried building would cover, where its cross or plus is drawn.
   const dropMarkTransform = useMemo(() => {
-    const off = footOffset(draggingSize.w, draggingSize.h, geo.halfH);
+    const off = footOffset(draggingSize.w, draggingSize.h, geo);
     return [{ translateX: off.x }, { translateY: off.y }];
-  }, [draggingSize.w, draggingSize.h, geo.halfH]);
+  }, [draggingSize.w, draggingSize.h, geo]);
 
   return (
     <GestureDetector gesture={gesture}>
@@ -1625,6 +1693,7 @@ const Board: React.FC<BoardProps> = ({
             </>
           )}
           <Group transform={worldTransform}>
+            <Path path={windPath} color="#FFFFFF" style="stroke" strokeWidth={4} strokeCap="round" strokeJoin="round" opacity={0.75} />
             <Path path={ground.underLeft} color="#5A4A3C" />
             <Path path={ground.underRight} color="#74624F" />
             <Path path={ground.all} color="#5E6B7A" />
@@ -1666,8 +1735,8 @@ const Board: React.FC<BoardProps> = ({
             {/* What is selected, drawn over everything so a building cannot hide it: its ground outlined, and a marker over its roof. */}
             {selectedTransform && (
               <Group transform={selectedTransform}>
-                <Path path={footPath(geo.halfH, selectedSize.w, selectedSize.h)} color="#1F2430" style="stroke" strokeWidth={5} opacity={0.6} />
-                <Path path={footPath(geo.halfH, selectedSize.w, selectedSize.h)} color="#FFE066" style="stroke" strokeWidth={3} />
+                <Path path={footPath(geo, selectedSize.w, selectedSize.h)} color="#1F2430" style="stroke" strokeWidth={5} opacity={0.6} />
+                <Path path={footPath(geo, selectedSize.w, selectedSize.h)} color="#FFE066" style="stroke" strokeWidth={3} />
                 {selectedMarker && (
                   <Group transform={selectedMarker}>
                     <Path path={markerPath()} color="#1F2430" style="stroke" strokeWidth={3} />
@@ -1680,9 +1749,9 @@ const Board: React.FC<BoardProps> = ({
             {/* Where a carried building would land: every tile it would cover, filled and outlined, over the
                 buildings so nothing hides it. Yellow to move, green to merge, red when it cannot go there. */}
             <Group transform={highlightTransform} opacity={highlightOpacity}>
-              <Path path={footPath(geo.halfH, draggingSize.w, draggingSize.h)} color={highlightColour} opacity={0.5} />
-              <Path path={footPath(geo.halfH, draggingSize.w, draggingSize.h)} color="#1F2430" style="stroke" strokeWidth={5} opacity={0.6} />
-              <Path path={footPath(geo.halfH, draggingSize.w, draggingSize.h)} color={highlightColour} style="stroke" strokeWidth={3} />
+              <Path path={footPath(geo, draggingSize.w, draggingSize.h)} color={highlightColour} opacity={0.5} />
+              <Path path={footPath(geo, draggingSize.w, draggingSize.h)} color="#1F2430" style="stroke" strokeWidth={5} opacity={0.6} />
+              <Path path={footPath(geo, draggingSize.w, draggingSize.h)} color={highlightColour} style="stroke" strokeWidth={3} />
               <Group transform={dropMarkTransform}>
                 <Group opacity={crossOpacity}>
                   <Path path={dropCross()} color="#1F2430" style="stroke" strokeWidth={3} />
@@ -1749,14 +1818,18 @@ function spunTile(grid: number, turns: number, tile: number): number {
   return p.y * grid + p.x;
 }
 
-export interface IslandMapProps extends Omit<BoardProps, 'keelTile' | 'facing'> {
-  /** Quarter turns clockwise from the way the island is stored. */
+export interface IslandMapProps extends Omit<BoardProps, 'keelTile' | 'facing' | 'half'> {
+  /** Eighths of a turn clockwise from the way the island is stored: 0 to 7. */
   turns?: number;
 }
 
 export const IslandMap: React.FC<IslandMapProps> = ({ turns = 0, defs, island, run, view, selectedTile, onTapTile, onDrop, ...rest }) => {
   const grid = run.gridSize;
-  const facing = ((Math.round(turns) % 4) + 4) % 4;
+  // Every second step is a quarter turn, done by turning what the board is given. The steps between
+  // are an eighth further on, and the board draws those itself, square on.
+  const eighths = ((Math.round(turns) % 8) + 8) % 8;
+  const facing = Math.floor(eighths / 2);
+  const half = eighths % 2 === 1;
   const back = (4 - facing) % 4;
 
   // Each part is turned on its own, so a part that has not changed keeps the board from redrawing it.
@@ -1822,6 +1895,7 @@ export const IslandMap: React.FC<IslandMapProps> = ({ turns = 0, defs, island, r
       view={shownView}
       keelTile={spunTile(grid, facing, keelIndex(island))}
       facing={facing}
+      half={half}
       selectedTile={selectedTile === null ? null : spunTile(grid, facing, selectedTile)}
       onTapTile={tapped}
       onDrop={dropped}

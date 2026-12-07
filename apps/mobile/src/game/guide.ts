@@ -127,8 +127,8 @@ function tipFor(ctx: Ctx, run: Run, view: NonNullable<WorldView['islands'][strin
         key: 'tip-service',
         tip: true,
         text:
-          `In open sky the wind keeps houses small. Every ${named(ctx, 'dwelling')} within ${service.serves.reach} tiles of a ${service.name} houses ${Math.round(service.serves.housing * 100)}% more people. ` +
-          `It needs ${defs.rules.workforceByLevel[0]} workers of its own, so build one where it reaches several: tap it afterwards to see its reach.`,
+          `In open sky the wind keeps houses small. Every ${named(ctx, 'dwelling')} downwind of a ${service.name}, up to ${service.serves.reach} tiles, houses ${Math.round(service.serves.housing * 100)}% more people. ` +
+          `The white arrows off the coast show which way the wind blows. It needs ${defs.rules.workforceByLevel[0]} workers of its own, so build one upwind of several: tap it afterwards to see the ground it shelters.`,
       };
     }
   }

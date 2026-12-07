@@ -162,6 +162,8 @@ function generate(def: WorldDef, rules: EndlessDef, id: string, seed: number, in
     id,
     name,
     gridSize: size,
+    // No two neighbours in the far sky share a wind.
+    wind: (['west', 'north', 'east', 'south'] as const)[(((seed + index) % 4) + 4) % 4]!,
     tiles,
     keel: { ...keel, stages },
     buildable: rules.buildable,

@@ -380,7 +380,7 @@ export function dwellingCapacity(ctx: Ctx, building: Building, bonus = 0): numbe
   return bonus > 0 ? Math.floor(base * (1 + bonus) + EPSILON) : base;
 }
 
-/** How far a service building reaches, in tiles. 0 for anything else. */
+/** How deep a service building's lee is, in tiles. 0 for anything else. */
 export function serviceReach(defs: GameDefs, building: Building): number {
   const serves = defs.buildings[building.type]?.serves;
   return serves ? serves.reach + building.level - 1 : 0;
@@ -395,18 +395,60 @@ function tilesApart(defs: GameDefs, a: Building, b: Building): number {
   return dx + dy;
 }
 
-/** Dwelling id to the extra it houses for standing in reach of a service building, as a fraction. */
+/** Which way the wind blows across an island's grid: one step downwind. */
+export function windOf(island: IslandDef): { x: number; y: number } {
+  switch (island.wind) {
+    case 'north':
+      return { x: 0, y: 1 };
+    case 'south':
+      return { x: 0, y: -1 };
+    case 'east':
+      return { x: -1, y: 0 };
+    default:
+      return { x: 1, y: 0 };
+  }
+}
+
+/** A block of tiles, both corners included. */
+export interface Tiles {
+  x0: number;
+  y0: number;
+  x1: number;
+  y1: number;
+}
+
+/**
+ * The ground a service building shelters when the wind blows toward `toward`: what lies downwind
+ * of it, a tile wider than it on either side and as deep as its reach. Null for anything else.
+ * It may run off the island; nothing stands there.
+ */
+export function leeOf(defs: GameDefs, building: Building, toward: { x: number; y: number }): Tiles | null {
+  const reach = serviceReach(defs, building);
+  if (reach === 0) return null;
+  const { w, h } = sizeOf(defs, building.type, building.turned);
+  const x1 = building.x + w - 1;
+  const y1 = building.y + h - 1;
+  if (toward.x > 0) return { x0: x1 + 1, x1: x1 + reach, y0: building.y - 1, y1: y1 + 1 };
+  if (toward.x < 0) return { x0: building.x - reach, x1: building.x - 1, y0: building.y - 1, y1: y1 + 1 };
+  if (toward.y > 0) return { x0: building.x - 1, x1: x1 + 1, y0: y1 + 1, y1: y1 + reach };
+  return { x0: building.x - 1, x1: x1 + 1, y0: building.y - reach, y1: building.y - 1 };
+}
+
+/** Dwelling id to the extra it houses for standing in the lee of a service building, as a fraction. */
 export function housingBonuses(ctx: Ctx, buildings: readonly Building[]): Record<number, number> {
   const { defs } = ctx;
   const services = buildings.filter(b => defs.buildings[b.type]?.serves);
   const out: Record<number, number> = {};
   if (services.length === 0) return out;
+  const toward = windOf(ctx.island);
+  const lees = services.map(s => ({ lee: leeOf(defs, s, toward)!, housing: defs.buildings[s.type]!.serves!.housing }));
   for (const b of buildings) {
     if (defs.buildings[b.type]?.kind !== 'dwelling') continue;
+    const { w, h } = sizeOf(defs, b.type, b.turned);
     let best = 0;
-    for (const s of services) {
-      const housing = defs.buildings[s.type]!.serves!.housing;
-      if (housing > best && tilesApart(defs, b, s) <= serviceReach(defs, s)) best = housing;
+    for (const { lee, housing } of lees) {
+      // Any part of the house in the lee is enough.
+      if (housing > best && b.x <= lee.x1 && b.x + w - 1 >= lee.x0 && b.y <= lee.y1 && b.y + h - 1 >= lee.y0) best = housing;
     }
     if (best > 0) out[b.id] = best;
   }

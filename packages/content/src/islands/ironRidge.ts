@@ -11,6 +11,7 @@ import { shapedIsland } from '../islandMap';
 export const ironRidge = shapedIsland(11, 0.2, {
   id: 'ironRidge',
   name: 'Iron Ridge',
+  wind: 'north',
   ground: [
     'KrrCcco',
     'rrCCcoo',

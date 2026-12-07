@@ -2,14 +2,14 @@
 Buildings in 3D: start a Blender file for one, and render it into the game.
 
     python tools/art/render.py new driftNet      makes driftNet.blend, ready to model in
-    python tools/art/render.py driftNet          renders its four sides and registers them
+    python tools/art/render.py driftNet          renders its eight views and registers them
 
 The .blend files live outside the repository, beside the Photoshop files, in
 "Ventorum Working Images/buildings". Pictures go to the checkout the game is played from
 (../Skybound-m2) when there is one, otherwise to this one.
 
 A name can carry what art.py understands after the building's id: a level, a Roost's tier, a season
-("dwelling-t1", "smelter-3", "dwelling-winter"). Each is its own .blend. The four views are added here.
+("dwelling-t1", "smelter-3", "dwelling-winter"). Each is its own .blend. The eight views are added here.
 """
 
 import glob
@@ -35,8 +35,8 @@ def blender():
 
 
 def size_of(name):
-    if re.search(r'-v[0-3]$', name):
-        raise SystemExit('Leave the view off the name: all four are rendered from one model.')
+    if re.search(r'-v[0-7]$', name):
+        raise SystemExit('Leave the view off the name: all eight are rendered from one model.')
     size = art.footprint_of(name)
     if size is None:
         raise SystemExit(f'"{name}" is not a building the game knows. The ids are: {", ".join(art.BUILDINGS)}')

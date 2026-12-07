@@ -12,6 +12,7 @@ import { shapedIsland } from '../islandMap';
 export const ironShelf = shapedIsland(71, 0.12, {
   id: 'homestead',
   name: 'Iron Shelf',
+  wind: 'south',
   ground: [
     'CCCrKrCC',
     'CcCCrCCr',

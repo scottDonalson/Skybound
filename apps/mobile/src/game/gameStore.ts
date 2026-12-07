@@ -122,7 +122,7 @@ interface Saved {
   haptics: boolean;
   /** Whether the map is looked at straight down. Remembered between sessions. */
   topDown: boolean;
-  /** Quarter turns clockwise the map is being looked at from. */
+  /** Eighths of a turn clockwise the map is being looked at from: 0 to 7. Even ones are from a corner, odd ones from a side. */
   facing: number;
   /** The Sprint in progress or just finished, if any, and how many have been played. */
   sprint: SprintSave | null;
@@ -422,7 +422,7 @@ export const useGame = create<GameState>()(
       setSound: on => set({ sound: on }),
       seeTip: key => set(state => ({ tipsSeen: (state.tipsSeen ?? []).includes(key) ? state.tipsSeen : [...(state.tipsSeen ?? []), key] })),
       setTopDown: on => set({ topDown: on }),
-      turnMap: by => set(state => ({ facing: ((((state.facing ?? 0) + by) % 4) + 4) % 4 })),
+      turnMap: by => set(state => ({ facing: ((((state.facing ?? 0) + by) % 8) + 8) % 8 })),
 
       screen: 'world',
       setScreen: screen => set({ screen: screen === 'sprint' && !get().sprint ? 'world' : screen }),

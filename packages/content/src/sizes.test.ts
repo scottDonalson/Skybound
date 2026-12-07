@@ -11,6 +11,8 @@ import {
   housingBonuses,
   housingCapacity,
   serviceReach,
+  leeOf,
+  windOf,
   occupancy,
   outputBonuses,
   padRun,
@@ -151,31 +153,42 @@ describe('the Windbreak', () => {
   const base = defs.rules.dwellingCapacityByLevel[0]!;
   const more = Math.floor(base * (1 + defs.buildings.windbreak!.serves!.housing));
 
-  it('lets Roosts within reach house more, and no others', () => {
-    let run = act(rich(), { type: 'build', building: 'windbreak', x: 2, y: 2 });
-    run = roost(run, 2, 3); // touching
-    run = roost(run, 4, 2); // two tiles along
-    run = roost(run, 3, 3); // one along, one down
-    run = roost(run, 4, 3); // three tiles: out of reach
-    run = roost(run, 0, 5); // far off
+  // The field has home's wind: from the west, so the lee of a Windbreak lies toward higher x.
+  it('lets Roosts downwind of it house more, and no others', () => {
+    let run = act(rich(), { type: 'build', building: 'windbreak', x: 1, y: 2 });
+    run = roost(run, 2, 2); // right behind it
+    run = roost(run, 4, 3); // three tiles down the wind, one row to the side
+    run = roost(run, 4, 1); // and one row to the other side
+    run = roost(run, 5, 2); // four tiles down the wind: too far
+    run = roost(run, 0, 2); // touching, but upwind
+    run = roost(run, 2, 4); // two rows to the side
     const served = housingBonuses(ctx, run.buildings);
     const ids = run.buildings.filter(b => b.type === 'dwelling').map(b => b.id);
-    expect(ids.map(id => served[id] !== undefined)).toEqual([true, true, true, false, false]);
-    expect(housingCapacity(ctx, run.buildings)[0]).toBe(3 * more + 2 * base);
+    expect(ids.map(id => served[id] !== undefined)).toEqual([true, true, true, false, false, false]);
+    expect(housingCapacity(ctx, run.buildings)[0]).toBe(3 * more + 3 * base);
     expect(more).toBeGreaterThan(base);
   });
 
-  it('does no more for a Roost in reach of two', () => {
-    let run = act(rich(), { type: 'build', building: 'windbreak', x: 1, y: 1 });
-    run = act(run, { type: 'build', building: 'windbreak', x: 3, y: 1 });
+  it('does no more for a Roost in the lee of two', () => {
+    let run = act(rich(), { type: 'build', building: 'windbreak', x: 0, y: 1 });
+    run = act(run, { type: 'build', building: 'windbreak', x: 1, y: 1 });
     run = roost(run, 2, 1);
     expect(housingCapacity(ctx, run.buildings)[0]).toBe(more);
+  });
+
+  it('shelters whichever side the wind leaves it on', () => {
+    const run = act(rich(), { type: 'build', building: 'windbreak', x: 2, y: 2 });
+    const lee = (wind: 'north' | 'east' | 'south' | 'west') => leeOf(defs, run.buildings[0]!, windOf({ ...field, wind }));
+    expect(lee('west')).toEqual({ x0: 3, x1: 5, y0: 1, y1: 3 });
+    expect(lee('east')).toEqual({ x0: -1, x1: 1, y0: 1, y1: 3 });
+    expect(lee('north')).toEqual({ x0: 1, x1: 3, y0: 3, y1: 5 });
+    expect(lee('south')).toEqual({ x0: 1, x1: 3, y0: -1, y1: 1 });
   });
 
   it('reaches a tile further with each level', () => {
     let run = act(rich(), { type: 'build', building: 'windbreak', x: 0, y: 0 });
     run = act(run, { type: 'build', building: 'windbreak', x: 1, y: 0 });
-    run = roost(run, 4, 0); // three tiles from the Windbreak at (1, 0)
+    run = roost(run, 5, 0); // four tiles down the wind from the Windbreak at (1, 0)
     expect(housingCapacity(ctx, run.buildings)[0]).toBe(base);
     run = act(run, { type: 'merge', sourceId: run.buildings[0]!.id, targetId: run.buildings[1]!.id });
     expect(serviceReach(defs, run.buildings[0]!)).toBe(defs.buildings.windbreak!.serves!.reach + 1);
