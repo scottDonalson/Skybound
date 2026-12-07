@@ -947,10 +947,16 @@ const Board: React.FC<BoardProps> = ({
   );
   const pictureOf = useCallback(
     (b: Building) => {
-      const { image, own } = buildingArt(art, b.type, b.level, b.tier, skyward(b) ?? facing, season);
+      // A long building the player set down a quarter turned is one view further round than the island:
+      // `turned` here is how it lies as shown, so how it was built is that with the island's turn taken off.
+      const size = defs.buildings[b.type]?.size;
+      const long = size !== undefined && size.w !== size.h;
+      const builtTurned = long && (b.turned === true) !== (facing % 2 === 1);
+      const view = skyward(b) ?? (facing + (builtTurned ? 1 : 0)) % 4;
+      const { image, own } = buildingArt(art, b.type, b.level, b.tier, view, season);
       return { image, mirrored: !own && b.turned === true };
     },
-    [art, facing, season, skyward]
+    [art, defs, facing, season, skyward]
   );
 
   // One slow clock for everyone at work on the island.
