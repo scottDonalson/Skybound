@@ -164,6 +164,102 @@ def build_rig(w, h):
     return turn
 
 
+WORKER_PX = (160, 224)  # as in art.py
+WORKER_TALL = 1.7  # metres: how tall one of your people is modelled
+WORKER_TILT = 35  # degrees the camera leans back from straight down: a room is seen from above and a little in front
+
+
+def build_worker_rig():
+    """The camera, the sun and the guides for one of your people, as seen in the rooms. They face -Y."""
+    scene = bpy.context.scene
+    clear_rig()
+    width, height = WORKER_PX
+
+    cam_data = bpy.data.cameras.new(PREFIX + 'camera')
+    cam_data.type = 'ORTHO'
+    cam_data.sensor_fit = 'HORIZONTAL'
+    cam_data.ortho_scale = 1.3  # metres across the picture: the figure, and room for arms and what they carry
+    cam_data.clip_start = 0.1
+    cam_data.clip_end = 200
+    cam = link(bpy.data.objects.new(PREFIX + 'camera', cam_data))
+    cam.rotation_euler = Euler((math.radians(WORKER_TILT), 0, 0), 'XYZ')
+    back = cam.rotation_euler.to_matrix() @ Vector((0, 0, 1))
+    cam.location = Vector((0, 0, WORKER_TALL * 0.5)) + back * 30
+    cam.hide_select = True
+    scene.camera = cam
+
+    sun_data = bpy.data.lights.new(PREFIX + 'sun', 'SUN')
+    sun_data.energy = 2.3
+    sun_data.angle = math.radians(8)
+    sun = link(bpy.data.objects.new(PREFIX + 'sun', sun_data))
+    toward_light = Vector((0.45, -0.45, 0.8)).normalized()
+    sun.rotation_euler = (-toward_light).to_track_quat('-Z', 'Y').to_euler()
+    sun.location = toward_light * 12
+    sun.hide_select = True
+
+    # Guides: the floor under their feet, and the space a person takes up.
+    ground_mesh = bpy.data.meshes.new(PREFIX + 'ground')
+    ground_mesh.from_pydata([(-0.5, -0.5, 0), (0.5, -0.5, 0), (0.5, 0.5, 0), (-0.5, 0.5, 0)], [], [(0, 1, 2, 3)])
+    ground = link(bpy.data.objects.new(PREFIX + 'floor (feet stand on this)', ground_mesh))
+    green = bpy.data.materials.get(PREFIX + 'green') or bpy.data.materials.new(PREFIX + 'green')
+    green.diffuse_color = (0.3, 0.7, 0.35, 1)
+    ground_mesh.materials.append(green)
+    ground.hide_render = True
+    ground.hide_select = True
+    x, y = 0.3, 0.2
+    box_mesh = bpy.data.meshes.new(PREFIX + 'height')
+    corners = [(sx * x, sy * y, z) for z in (0, WORKER_TALL) for sx, sy in ((-1, -1), (1, -1), (1, 1), (-1, 1))]
+    edges = [(0, 1), (1, 2), (2, 3), (3, 0), (4, 5), (5, 6), (6, 7), (7, 4), (0, 4), (1, 5), (2, 6), (3, 7)]
+    box_mesh.from_pydata(corners, edges, [])
+    box = link(bpy.data.objects.new(PREFIX + 'height (a person fills this)', box_mesh))
+    box.display_type = 'WIRE'
+    box.hide_render = True
+    box.hide_select = True
+
+    scene.render.resolution_x = width
+    scene.render.resolution_y = height
+    scene.render.resolution_percentage = 100
+    scene.render.film_transparent = True
+    scene.render.image_settings.file_format = 'PNG'
+    scene.render.image_settings.color_mode = 'RGBA'
+    for engine in ('BLENDER_EEVEE', 'BLENDER_EEVEE_NEXT'):
+        try:
+            scene.render.engine = engine
+            break
+        except TypeError:
+            continue
+    try:
+        scene.view_settings.view_transform = 'Standard'
+        scene.view_settings.look = 'None'
+    except TypeError:
+        pass
+    world = scene.world or bpy.data.worlds.new('World')
+    scene.world = world
+    world.use_nodes = True
+    background = world.node_tree.nodes.get('Background')
+    if background:
+        background.inputs[0].default_value = (1, 1, 1, 1)
+        background.inputs[1].default_value = 0.4
+
+
+def new_worker(path):
+    for obj in list(bpy.data.objects):
+        bpy.data.objects.remove(obj, do_unlink=True)
+    build_worker_rig()
+    bpy.ops.wm.save_as_mainfile(filepath=path)
+    print(f'RIG: made {path}')
+
+
+def render_worker(name, out):
+    build_worker_rig()
+    for obj in bpy.data.objects:
+        if obj.type == 'LIGHT' and not obj.name.startswith(PREFIX):
+            obj.hide_render = True
+    bpy.context.scene.render.filepath = os.path.join(out, name + '.png')
+    bpy.ops.render.render(write_still=True)
+    print(f'RIG: rendered {name} into {out}')
+
+
 def new_file(path, w, h):
     for obj in list(bpy.data.objects):
         bpy.data.objects.remove(obj, do_unlink=True)
@@ -172,9 +268,17 @@ def new_file(path, w, h):
     print(f'RIG: made {path}')
 
 
+
 def render(name, w, h, out):
     scene = bpy.context.scene
     turn = build_rig(w, h)
+    # Trim, rounded edges, richer light and a shadow on the ground: see blender_polish.py.
+    # VENTORUM_PLAIN=1 leaves them off, to see a model exactly as it was built.
+    polished = not os.environ.get('VENTORUM_PLAIN')
+    if polished:
+        sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
+        import blender_polish
+        blender_polish.prepare(turn, w, h)
     # Only the rig's sun lights a picture, so every building is lit alike.
     for obj in bpy.data.objects:
         if obj.type == 'LIGHT' and not obj.name.startswith(PREFIX):
@@ -186,6 +290,8 @@ def render(name, w, h, out):
         turn.rotation_euler = Euler((0, 0, math.radians(90 * (view % 4) + (45 if view >= 4 else 0))), 'XYZ')
         scene.render.filepath = os.path.join(out, name + ('' if view == 0 else f'-v{view}') + '.png')
         bpy.ops.render.render(write_still=True)
+        if polished:
+            blender_polish.add_shadow(scene.render.filepath)
         made += 1
     print(f'RIG: rendered {made} views of {name} into {out}')
 
@@ -196,6 +302,10 @@ def main():
         new_file(args[1], int(args[2]), int(args[3]))
     elif len(args) == 5 and args[0] == 'render':
         render(args[1], int(args[2]), int(args[3]), args[4])
+    elif len(args) == 2 and args[0] == 'new-worker':
+        new_worker(args[1])
+    elif len(args) == 3 and args[0] == 'render-worker':
+        render_worker(args[1], args[2])
     else:
         raise SystemExit('RIG: see the top of blender_rig.py for how this is run')
 

@@ -23,6 +23,7 @@ import art  # noqa: E402  (the sizes and names the game knows)
 
 ROOT = art.ROOT
 RIG = os.path.join(os.path.dirname(os.path.abspath(__file__)), 'blender_rig.py')
+TEXTURES = os.path.join(os.path.dirname(os.path.abspath(__file__)), 'blender_textures.py')
 MODELS = os.path.normpath(os.path.join(ROOT, '..', 'Ventorum Working Images', 'buildings'))
 PLAYED = os.path.normpath(os.path.join(ROOT, '..', 'Skybound-m2'))
 
@@ -72,7 +73,7 @@ def main():
             raise SystemExit(f'There is no {path}. Make it with: python tools/art/render.py new {name}')
         home = PLAYED if os.path.isdir(PLAYED) else ROOT
         out = os.path.join(home, 'apps', 'mobile', 'assets', 'art')
-        run(['-b', path, '-P', RIG, '--', 'render', name, str(w), str(h), out])
+        run(['-b', path, '-P', TEXTURES, '-P', RIG, '--', 'render', name, str(w), str(h), out])
         subprocess.run([sys.executable, os.path.join(home, 'tools', 'art', 'art.py')], check=True)
     else:
         raise SystemExit(__doc__)

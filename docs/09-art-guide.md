@@ -218,6 +218,24 @@ A building that works over the side (a Drift Net) is shown facing the open sky b
 
 Rooms and the worker stay flat pictures whichever way buildings go.
 
+### What every render adds by itself
+
+A model stays simple. When it is rendered, `tools/art/blender_polish.py` adds the same finish to every
+building, in memory only, so the `.blend` file is never changed:
+
+- **Trim, found by name.** An object named `window` gets a pale frame and blue glass (a material with
+  "glow" in its name keeps its glow). `door` gets a frame. `walls`, `hut` or `house` gets a stone
+  footing and darker corner posts. Anything with `roof` in its name gets a thick board under the eaves.
+  Windows and doors are framed only when the building has a plain upright wall.
+- **Rounded edges** on every object, so each edge catches a line of light.
+- **Light:** a warm sun, a cool light on the shaded side, darker creases, and colours a little lighter
+  higher up.
+- **A soft shadow on the ground**, drawn into the picture. A building that hangs over the island's
+  edge throws none past the front of its footprint.
+
+So name objects plainly, and to change the finish change that file, then render every building again.
+Set `VENTORUM_PLAIN=1` to render a model exactly as it was built.
+
 ## Making a flat picture with Creative Cloud
 
 Menu names in Adobe's apps change between versions. Where a name below does not match what you see, look for the nearest equivalent.
