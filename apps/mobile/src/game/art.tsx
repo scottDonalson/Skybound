@@ -77,7 +77,7 @@ export function roomArt(type: string): number | null {
 /**
  * The picture of one of your people, for an ordinary Image, or null. Without a pose they stand
  * facing you. The walking and carrying poses (`walk1`, `walk0`, `walk2`, `carry1`, ...) face right;
- * `work1` and `work2` are an arm raised and brought down.
+ * a job at the bench is a pair, such as `hammer1` and `hammer2`: wound up, then struck.
  */
 export function workerArt(pose?: string): number | null {
   return (pose ? ART[`worker-${pose}`] : ART['worker']) ?? null;

@@ -196,6 +196,25 @@ export const JOBS: Record<string, readonly [string, string, string]> = {
   grainTerrace: ['Water the terraces', 'Cut the grain', 'Bind the sheaves'],
   bakehouse: ['Grind the grain', 'Bake the bread', 'Rack the loaves'],
 };
+/**
+ * What the crew at the middle of each room is seen doing: a pair of pictures of a worker,
+ * `worker-<this>1` and `worker-<this>2` (tools/art/blender_people.py makes them).
+ */
+export const GESTURE: Record<string, string> = {
+  driftNet: 'haul',
+  condenser: 'stoke',
+  skyGarden: 'gather',
+  oreCollector: 'pick',
+  smelter: 'stoke',
+  cottonField: 'gather',
+  loom: 'weave',
+  workshop: 'hammer',
+  resinTap: 'gather',
+  lampworks: 'stir',
+  grainTerrace: 'scythe',
+  bakehouse: 'knead',
+};
+export const FALLBACK_GESTURE = 'hammer';
 export const FALLBACK_JOBS: readonly [string, string, string] = ['Bring in materials', 'Do the work', 'Send out the goods'];
 
 /**

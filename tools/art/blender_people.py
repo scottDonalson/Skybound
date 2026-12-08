@@ -2,10 +2,13 @@
 Runs inside Blender: builds one of your people in a pose, as a file that blender_rig.py can render.
 
     blender -b --factory-startup -P blender_people.py -- <file.blend> <pose> [heading]
+    blender -b --factory-startup -P blender_people.py -- list        prints every pose and its heading
 
-Poses: stand, walk1, walk0, walk2, carry1, carry0, carry2, work1, work2. A walk is shown as
-1, 0, 2, 0: a stride, feet passing, the other stride, feet passing.
 Heading is degrees turned from facing the camera: 0 faces it, 90 faces right, -90 left, 180 away.
+
+Walking and carrying are three pictures each, shown as 1, 0, 2, 0: a stride, feet passing, the
+other stride, feet passing. A job at the bench is two pictures, 1 then 2: wound up, then struck.
+Which job goes with which workplace is GESTURE in apps/mobile/src/game/look.ts.
 
 The figure is 1.7 m tall with a big head and thick limbs: in a room it is about a centimetre high,
 and anything finer would not be seen. It is put together afresh for each pose, from the numbers
@@ -26,21 +29,52 @@ COLOURS = {
     'hair': (0.045, 0.025, 0.015),
     'crate': (0.58, 0.36, 0.13),
     'iron': (0.10, 0.10, 0.12),
+    'rope': (0.72, 0.60, 0.36),
+    'pale': (0.90, 0.84, 0.66),
 }
 
-# How far each limb swings forward (degrees, negative is back), per pose.
+# A pose is how far each arm and leg swings forward (degrees; negative is back), how far the body
+# leans forward from the hips, how far each hand is brought across toward the middle (metres), and
+# what is held. Anything left out is 0 or nothing.
 POSES = {
-    #          left arm, right arm, left leg, right leg, carrying
-    'stand':  (4, 4, 0, 0, False),
-    'walk1':  (-32, 32, 30, -30, False),
-    'walk0':  (0, 0, 7, -7, False),
-    'walk2':  (32, -32, -30, 30, False),
-    'carry0': (72, 72, 7, -7, True),
-    'carry1': (72, 72, 26, -26, True),
-    'carry2': (72, 72, -26, 26, True),
-    'work1':  (10, 165, 0, 0, False),
-    'work2':  (10, 62, 0, 0, False),
+    'stand':   dict(la=4, ra=4),
+    'walk1':   dict(la=-32, ra=32, ll=30, rl=-30),
+    'walk0':   dict(ll=7, rl=-7),
+    'walk2':   dict(la=32, ra=-32, ll=-30, rl=30),
+    'carry1':  dict(la=72, ra=72, ll=26, rl=-26, holds='crate'),
+    'carry0':  dict(la=72, ra=72, ll=7, rl=-7, holds='crate'),
+    'carry2':  dict(la=72, ra=72, ll=-26, rl=26, holds='crate'),
+    # One hand: a hammer up beside the head, then down in front.
+    'hammer1': dict(la=10, ra=165, holds='hammer'),
+    'hammer2': dict(la=10, ra=62, lean=8, holds='hammer'),
+    # Both hands: a pick over the head, then into the rock.
+    'pick1':   dict(la=160, ra=160, together=0.2, lean=-6, holds='pick'),
+    'pick2':   dict(la=58, ra=58, together=0.2, lean=24, holds='pick'),
+    # A rope: reaching out along it, then leaning back with it drawn in.
+    'haul1':   dict(la=88, ra=88, together=0.17, lean=20, ll=14, rl=-10, holds='rope'),
+    'haul2':   dict(la=38, ra=38, together=0.17, lean=-12, ll=14, rl=-10, holds='rope'),
+    # A long rake into a fire: drawn back, then pushed in.
+    'stoke1':  dict(la=42, ra=42, together=0.17, lean=2, holds='rake'),
+    'stoke2':  dict(la=84, ra=84, together=0.17, lean=18, ll=12, rl=-8, holds='rake'),
+    # Bent to pick, then up with what was picked.
+    'gather1': dict(la=62, ra=62, lean=42, holds='nothing'),
+    'gather2': dict(la=6, ra=96, lean=2, holds='pickings'),
+    # A shuttle passed from one hand to the other.
+    'weave1':  dict(la=82, ra=36, lean=6, holds='shuttle-left'),
+    'weave2':  dict(la=36, ra=82, lean=6, holds='shuttle-right'),
+    # A paddle in a pot, pushed round to one side and then the other.
+    'stir1':   dict(la=64, ra=64, together=0.05, lean=10, holds='paddle'),
+    'stir2':   dict(la=64, ra=64, together=0.29, lean=10, holds='paddle'),
+    # A scythe swept across the body.
+    'scythe1': dict(la=58, ra=58, together=0.02, lean=12, ll=10, rl=-8, holds='scythe'),
+    'scythe2': dict(la=58, ra=58, together=0.32, lean=12, ll=10, rl=-8, holds='scythe'),
+    # Dough pressed down with both hands, and eased off.
+    'knead1':  dict(la=48, ra=48, together=0.13, lean=8, holds='dough'),
+    'knead2':  dict(la=56, ra=56, together=0.13, lean=24, holds='dough'),
 }
+
+# Those that walk are drawn facing right; everyone else faces you.
+HEADING = {name: (90 if name[:4] in ('walk', 'carr') else 0) for name in POSES}
 
 
 class Parts:
@@ -78,7 +112,7 @@ class Parts:
             bm.to_mesh(mesh)
             bm.free()
             for polygon in mesh.polygons:
-                polygon.use_smooth = colour not in ('crate', 'iron')
+                polygon.use_smooth = colour not in ('crate', 'iron', 'pale') or len(mesh.polygons) > 60
             made = bpy.data.materials.new(colour)
             made.use_nodes = True
             bsdf = made.node_tree.nodes.get('Principled BSDF')
@@ -90,60 +124,112 @@ class Parts:
             bpy.context.scene.collection.objects.link(obj)
 
 
-def swing(pivot, length, degrees, out=0.0):
+def swing(pivot, length, degrees, across=0.0):
     """The far end of a limb hanging from `pivot`, swung forward (toward -Y) by `degrees`."""
     a = math.radians(degrees)
-    return (pivot[0] + out, pivot[1] - math.sin(a) * length, pivot[2] - math.cos(a) * length)
+    return (pivot[0] + across, pivot[1] - math.sin(a) * length, pivot[2] - math.cos(a) * length)
 
 
-def figure(pose, heading):
-    left_arm, right_arm, left_leg, right_leg, carrying = POSES[pose]
+def figure(pose_name, heading):
+    pose = POSES[pose_name]
+    get = lambda key: pose.get(key, 0)
+    holds = pose.get('holds')
     p = Parts()
-    stride = max(abs(left_leg), abs(right_leg))
+    stride = max(abs(get('ll')), abs(get('rl')))
     bob = 0.03 if stride > 15 else 0.0  # mid-stride the body is a touch lower
+    hips = 0.62 - bob
+    lean = math.radians(get('lean'))
+
+    def up(point):
+        """A point of the upper body, tipped forward from the hips by the pose's lean."""
+        x, y, z = point
+        z -= hips
+        return (x, y * math.cos(lean) - z * math.sin(lean), hips + y * math.sin(lean) + z * math.cos(lean))
 
     # Legs and boots.
-    for side, angle in ((-1, left_leg), (1, right_leg)):
-        hip = (side * 0.115, 0, 0.62 - bob)
+    for side, angle in ((-1, get('ll')), (1, get('rl'))):
+        hip = (side * 0.115, 0, hips)
         ankle = swing(hip, 0.50, angle)
         ankle = (ankle[0], ankle[1], max(ankle[2], 0.10))
         p.limb('trousers', hip, ankle, 0.095)
         p.ball('boots', (ankle[0], ankle[1] - 0.05, max(ankle[2] - 0.02, 0.085)), 0.11, (1.0, 1.55, 0.78))
 
     # Body: a tunic, wider at the hem, with a belt.
-    p.limb('tunic', (0, 0, 0.66 - bob), (0, 0, 1.02 - bob), 0.215)
-    p.ball('tunic', (0, 0, 0.62 - bob), 0.25, (1.0, 0.85, 0.55))
-    p.ball('boots', (0, 0, 0.74 - bob), 0.228, (1.0, 0.95, 0.16))
+    p.limb('tunic', up((0, 0, hips + 0.04)), up((0, 0, hips + 0.40)), 0.215)
+    p.ball('tunic', (0, 0, hips), 0.25, (1.0, 0.85, 0.55))
+    p.ball('boots', up((0, 0, hips + 0.12)), 0.228, (1.0, 0.95, 0.16))
 
-    # Arms and hands.
-    for side, angle in ((-1, left_arm), (1, right_arm)):
-        shoulder = (side * 0.275, 0, 1.06 - bob)
-        hand = swing(shoulder, 0.40, angle, out=side * 0.03)
-        p.limb('tunic', shoulder, hand, 0.075)
-        p.ball('skin', hand, 0.085)
-        if pose.startswith('work') and side == 1:
-            # A hammer in the fist: back over the shoulder when the arm is up, out in front when it has struck.
-            a = math.radians(angle + (90 if angle > 100 else 40))
-            tip = (hand[0], hand[1] - math.sin(a) * 0.30, hand[2] - math.cos(a) * 0.30)
-            p.limb('crate', hand, tip, 0.035)
-            p.box('iron', tip, (0.15, 0.24, 0.15))
+    # Arms and hands. `together` brings both hands in toward the middle, to hold one thing.
+    hands = {}
+    for side, angle in ((-1, get('la')), (1, get('ra'))):
+        shoulder = (side * 0.275, 0, hips + 0.44)
+        hand = swing(shoulder, 0.40, angle, across=side * 0.03 - side * get('together'))
+        if holds in ('paddle', 'scythe'):
+            # Both hands go to the same side as they sweep: the gap between them stays, the pair moves.
+            shift = get('together') - 0.17
+            hand = swing(shoulder, 0.40, angle, across=-side * 0.14 + shift)
+        hands[side] = up(hand)
+        p.limb('tunic', up(shoulder), hands[side], 0.075)
+        p.ball('skin', hands[side], 0.085)
+    left, right = Vector(hands[-1]), Vector(hands[1])
+    grip = (left + right) / 2
+
+    def beyond(start, degrees, length):
+        """A point `length` from `start`, in the direction an arm swung by `degrees` would point (leaning with the body)."""
+        a = math.radians(degrees) + lean
+        return Vector((start[0], start[1] - math.sin(a) * length, start[2] - math.cos(a) * length))
+
+    if holds == 'hammer':
+        # Back over the shoulder when the arm is up, out in front when it has struck.
+        tip = beyond(right, get('ra') + (90 if get('ra') > 100 else 40), 0.30)
+        p.limb('crate', right, tip, 0.035)
+        p.box('iron', tip, (0.15, 0.24, 0.15))
+    elif holds == 'pick':
+        tip = beyond(grip, get('ra') + (100 if get('ra') > 100 else 35), 0.40)
+        p.limb('crate', grip, tip, 0.035)
+        p.limb('iron', tip + Vector((-0.24, 0, 0)), tip + Vector((0.24, 0, 0)), 0.045)
+    elif holds == 'rope':
+        p.limb('rope', grip + Vector((0, 0.12, 0.02)), Vector((0, -0.62, 0.30)), 0.03)
+    elif holds == 'rake':
+        far = grip + Vector((0, -0.36, -0.14))
+        p.limb('crate', grip + Vector((0, 0.22, 0.04)), far, 0.03)
+        p.box('iron', far, (0.30, 0.06, 0.14))
+    elif holds == 'pickings':
+        p.ball('pale', right + Vector((0, -0.02, 0.10)), 0.10)
+    elif holds in ('shuttle-left', 'shuttle-right'):
+        hand = left if holds.endswith('left') else right
+        p.box('pale', hand + Vector((0, -0.07, 0.0)), (0.10, 0.26, 0.08))
+    elif holds == 'paddle':
+        foot = Vector((grip[0] * 1.6, grip[1] - 0.14, 0.34))
+        p.limb('crate', grip + Vector((0, 0.02, 0.16)), foot, 0.03)
+        p.box('crate', foot, (0.16, 0.05, 0.22))
+    elif holds == 'scythe':
+        foot = Vector((grip[0] * 1.5, grip[1] - 0.16, 0.12))
+        p.limb('crate', grip + Vector((0, 0.10, 0.22)), foot, 0.03)
+        sweep = -1 if grip[0] < 0 else 1
+        p.box('iron', foot + Vector((-sweep * 0.20, -0.04, 0)), (0.46, 0.13, 0.05))
+    elif holds == 'dough':
+        p.ball('pale', grip + Vector((0, -0.02, -0.09)), 0.17, (1.25, 1.0, 0.5))
 
     # Head, hair and eyes.
-    head = (0, 0, 1.44 - bob)
-    p.ball('skin', head, 0.25)
-    p.ball('hair', (0, 0.045, 1.49 - bob), 0.255)
+    p.ball('skin', up((0, 0, hips + 0.82)), 0.25)
+    p.ball('hair', up((0, 0.045, hips + 0.87)), 0.255)
     for side in (-1, 1):
-        p.ball('hair', (side * 0.09, -0.228, 1.45 - bob), 0.032)
+        p.ball('hair', up((side * 0.09, -0.228, hips + 0.83)), 0.032)
 
-    if carrying:
-        p.box('crate', (0, -0.40, 0.97 - bob), (0.36, 0.30, 0.28))
+    if holds == 'crate':
+        p.box('crate', (0, -0.40, hips + 0.35), (0.36, 0.30, 0.28))
     p.finish(heading)
 
 
 def main():
     args = sys.argv[sys.argv.index('--') + 1:]
+    if args == ['list']:
+        for name in POSES:
+            print('POSE', name, HEADING[name])
+        return
     path, pose = args[0], args[1]
-    heading = float(args[2]) if len(args) > 2 else 0.0
+    heading = float(args[2]) if len(args) > 2 else HEADING[pose]
     bpy.ops.wm.read_factory_settings(use_empty=True)
     figure(pose, heading)
     bpy.ops.wm.save_as_mainfile(filepath=path)

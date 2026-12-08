@@ -15,7 +15,7 @@ import React, { useEffect, useRef, useState } from 'react';
 import { Animated, Easing, Image, LayoutChangeEvent, StyleSheet, Text, View as RNView } from 'react-native';
 import { roomArt, workerArt } from './art';
 import { workforceNeeded, type Building, type Ctx, type View } from '@skybound/sim';
-import { BUILDING_LOOK, FALLBACK_BUILDING, FALLBACK_JOBS, GOOD_ICON, JOBS, ROOMS } from './look';
+import { BUILDING_LOOK, FALLBACK_BUILDING, FALLBACK_GESTURE, FALLBACK_JOBS, GESTURE, GOOD_ICON, JOBS, ROOMS } from './look';
 
 /** A room is three wide by two tall on every phone, so one picture fits them all (docs/09-art-guide.md). */
 const STAGE_SHAPE = 2 / 3;
@@ -140,7 +140,7 @@ function Carrier({ from, to, pace, offset, carrying, colour }: { from: Point; to
 }
 
 /** Someone at their place of work, moving as they work. `missing` is a place nobody has come to fill. */
-function Hand({ at, pace, delay, colour, missing }: { at: Point; pace: number; delay: number; colour: string; missing: boolean }) {
+function Hand({ at, pace, delay, colour, missing, gesture }: { at: Point; pace: number; delay: number; colour: string; missing: boolean; gesture: string }) {
   const bob = useRef(new Animated.Value(0)).current;
   useEffect(() => {
     bob.setValue(0);
@@ -156,8 +156,9 @@ function Hand({ at, pace, delay, colour, missing }: { at: Point; pace: number; d
     loop.start();
     return () => loop.stop();
   }, [bob, pace, delay, missing]);
-  const up = workerArt('work1');
-  const down = workerArt('work2');
+  // Their job, in two pictures: wound up, then struck.
+  const up = workerArt(`${gesture}1`);
+  const down = workerArt(`${gesture}2`);
   return (
     <Animated.View
       style={[
@@ -279,6 +280,7 @@ export function Room({ ctx, view, building }: { ctx: Ctx; view: View; building: 
                 delay={(i * 170) % BOB}
                 colour={colour}
                 missing={i >= handsHere}
+                gesture={GESTURE[building.type] ?? FALLBACK_GESTURE}
               />
             );
           })}

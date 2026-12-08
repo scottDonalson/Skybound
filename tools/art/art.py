@@ -18,7 +18,8 @@ A picture is a PNG with a transparent background, named for what it shows:
     keel.png, keel-rigged.png   the Keelstone
     room-smelter.png         the room inside a workplace, seen from above
     worker.png               one of your people, as seen in the rooms, standing
-    worker-walk1.png         and in a pose: walk1 walk0 walk2, carry1 carry0 carry2 (all facing right), work1 work2
+    worker-walk1.png         and in a pose: walk1 walk0 walk2, carry1 carry0 carry2 (all facing right),
+                             and a job in two pictures, such as hammer1 hammer2 (tools/art/blender_people.py lists them)
 
 The game uses the most exact picture it has and falls back to the shape it
 draws itself, so pictures can be added one at a time.
@@ -89,7 +90,7 @@ def footprint_of(name):
 
 def wanted_size(name):
     """Width and height in pixels a picture of this name should have, or None if the game does not know the name."""
-    if re.fullmatch(r'worker(-(walk|carry)[012]|-work[12])?', name):
+    if re.fullmatch(r'worker(-(walk|carry)[012]|-(hammer|pick|haul|stoke|gather|weave|stir|scythe|knead)[12])?', name):
         return WORKER
     if name == 'ground':
         return GROUND
