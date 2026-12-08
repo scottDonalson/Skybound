@@ -413,7 +413,7 @@ export const IslandScreen: React.FC = () => {
       {/* Header */}
       <View style={styles.header}>
         <View style={styles.headerTop}>
-          <Text style={styles.title}>Skybound</Text>
+          <Text style={styles.title}>Ventorum</Text>
           <AchievementPanel />
           <QuestPanel />
           <ResearchPanel />

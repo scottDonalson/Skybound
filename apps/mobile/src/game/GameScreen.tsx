@@ -259,7 +259,7 @@ export const GameScreen: React.FC = () => {
   if (!loaded || !world || !worldView || !run || !view || !ctx) {
     return (
       <View style={styles.loading}>
-        <Text style={styles.loadingText}>Skybound</Text>
+        <Text style={styles.loadingText}>Ventorum</Text>
       </View>
     );
   }

@@ -106,8 +106,8 @@ export const IslandScreen: React.FC = () => {
       <WeatherToast />
 
       <View style={styles.header}>
-        <Text style={styles.title}>Skybound</Text>
-        <Text style={styles.subtitle}>Cloud Isles</Text>
+        <Text style={styles.title}>Ventorum</Text>
+        <Text style={styles.subtitle}>The Unfinished World</Text>
       </View>
 
       <View style={styles.resourceContainer}>

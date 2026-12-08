@@ -73,7 +73,7 @@ export function watchForProblems() {
 export async function problemReport(world: World | null): Promise<string> {
   const problems = await load();
   const lines = [
-    `Skybound problem report`,
+    `Ventorum problem report`,
     `App ${APP_VERSION}, content ${CONTENT_VERSION}, ${Platform.OS} ${String(Platform.Version)}`,
   ];
   if (world) {
