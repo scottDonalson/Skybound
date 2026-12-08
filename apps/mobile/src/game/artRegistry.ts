@@ -68,6 +68,7 @@ export const ART: Record<string, number> = {
   'cottonField-v5': require('../../assets/art/cottonField-v5.png'),
   'cottonField-v6': require('../../assets/art/cottonField-v6.png'),
   'cottonField-v7': require('../../assets/art/cottonField-v7.png'),
+  'crew': require('../../assets/art/crew.png'),
   'dock': require('../../assets/art/dock.png'),
   'dock-v1': require('../../assets/art/dock-v1.png'),
   'dock-v2': require('../../assets/art/dock-v2.png'),

@@ -882,6 +882,28 @@ function Toiler({ clock, x, y, step, colour, still = false }: { clock: SharedVal
   );
 }
 
+/**
+ * The sheet of the crew who clear blockers (crew.png, made by tools/art/crew.py): two rows for each
+ * job (wound up, then struck), a column for each way they can face, as for the carts.
+ */
+const CREW_CELL = 112;
+const CREW_ANCHOR = { x: 56, y: 92 };
+const CREW_ROW: Record<string, number> = { cloudbank: 0, thickCloudbank: 0, stormwall: 0, overgrowth: 2, rockfall: 4 };
+
+/** One of the crew at work on a blocker, at (x, y) from the middle of its tile, facing along `col`. They swing in time with the island's clock. */
+function CrewMember({ sheet, clock, x, y, step, row, col }: { sheet: SkImage; clock: SharedValue<number>; x: number; y: number; step: number; row: number; col: number }) {
+  const sprites = useRectBuffer(1, cell => {
+    'worklet';
+    const up = Math.abs(Math.sin((clock.value + step) * Math.PI)) > 0.5;
+    cell.setXYWH(col * CREW_CELL, (row + (up ? 0 : 1)) * CREW_CELL, CREW_CELL, CREW_CELL);
+  });
+  const transforms = useMemo(() => {
+    const scale = ART_HALF / (ART_TILE / 2);
+    return [Skia.RSXform(scale, 0, x - CREW_ANCHOR.x * scale, y - CREW_ANCHOR.y * scale)];
+  }, [x, y]);
+  return <Atlas image={sheet} sprites={sprites} transforms={transforms} />;
+}
+
 const BlockerSprite = React.memo(function BlockerSprite({
   geo,
   blocker,
@@ -890,7 +912,10 @@ const BlockerSprite = React.memo(function BlockerSprite({
   progress,
   image = null,
   clock,
+  crew = null,
 }: {
+  /** The sheet of the clearing crew, where there is one. */
+  crew?: SkImage | null;
   geo: Geometry;
   blocker: string;
   frontier: boolean;
@@ -932,13 +957,19 @@ const BlockerSprite = React.memo(function BlockerSprite({
           <Circle cx={0} cy={top - 14 * geo.rise} r={4.8} color={hintColour} />
         </>
       )}
-      {progress !== null && clock && (
-        // The crew clearing it, at the near edges of the tile.
+      {progress !== null && clock && crew && geo.rise >= 0.2 ? (
+        // The crew clearing it, at the two near edges of the tile and facing in toward it: from a
+        // corner one faces up each edge, from a side both face straight in.
+        <>
+          <CrewMember sheet={crew} clock={clock} x={-HALF_W * 0.5} y={geo.halfH * 0.62} step={0} row={CREW_ROW[blocker] ?? 0} col={geo.half ? 6 : 3} />
+          <CrewMember sheet={crew} clock={clock} x={HALF_W * 0.5} y={geo.halfH * 0.62} step={0.5} row={CREW_ROW[blocker] ?? 0} col={geo.half ? 6 : 2} />
+        </>
+      ) : progress !== null && clock ? (
         <>
           <Toiler clock={clock} x={-15} y={geo.halfH * 0.55} step={0} colour="#F2C14E" />
           <Toiler clock={clock} x={13} y={geo.halfH * 0.6} step={0.5} colour="#F2C14E" />
         </>
-      )}
+      ) : null}
       {progress !== null && (
         <>
           <Rect x={-16} y={top - 30 * geo.rise - 8} width={32} height={6} color="#1F2430" />
@@ -1610,6 +1641,7 @@ const Board: React.FC<BoardProps> = ({
               progress={clearing.get(i) ?? null}
               image={blockerPicture(art, tile.blocker, (facing % 4) + (half ? 4 : 0))}
               clock={toil}
+              crew={art.get('crew') ?? null}
             />
           </Group>
         );
@@ -1872,6 +1904,32 @@ const Board: React.FC<BoardProps> = ({
   const falls = weather?.falls ?? null;
   const skyW = size.width;
   const skyH = size.height;
+  // Which way the wind blows across the screen, as the island lies now: everything in the air goes with it.
+  const blowing = at(geo, wind.x, wind.y);
+  const gust = Math.hypot(blowing.x, blowing.y) || 1;
+  const windX = blowing.x / gust;
+  const windY = blowing.y / gust;
+  // Always in the air, whatever the season: wisps of mist and the odd seed, carried across on the wind.
+  const driftPath = usePathValue(sky => {
+    'worklet';
+    if (skyW <= 0) return;
+    const t = trafficClock.value / 1000;
+    // Far enough to cross the screen corner to corner, with room to come in from outside it.
+    const span = Math.hypot(skyW, skyH) + 80;
+    for (let i = 0; i < 22; i++) {
+      const a = (i * 0.618034) % 1;
+      const b = (i * 0.754878 + 0.17) % 1;
+      // Along the wind, round and round; and a fixed place across it, wavering a little.
+      const along = ((a * span + t * (34 + b * 46)) % span) - span / 2;
+      const across = (b - 0.5) * span + Math.sin(t * 0.8 + i * 1.7) * 9;
+      const x = skyW / 2 + windX * along - windY * across;
+      const y = skyH / 2 + windY * along + windX * across;
+      // Most are streaks of mist, long and faint; every third is a seed, a dot with a short tail.
+      const length = i % 3 === 0 ? 3 : 14 + a * 22;
+      sky.moveTo(x, y);
+      sky.lineTo(x - windX * length, y - windY * length);
+    }
+  });
   const weatherPath = usePathValue(sky => {
     'worklet';
     if (falls === null || skyW <= 0) return;
@@ -1882,17 +1940,18 @@ const Board: React.FC<BoardProps> = ({
       const a = (i * 0.618034) % 1;
       const b = (i * 0.754878 + 0.31) % 1;
       if (falls === 'rain') {
+        // Rain slants the way the wind blows.
         const y = (b * skyH + t * (520 + a * 260)) % skyH;
-        const x = (a * skyW * 1.2 - y * 0.22 + skyW) % skyW;
+        const x = (((a * skyW * 1.3 + y * 0.3 * windX) % skyW) + skyW) % skyW;
         sky.moveTo(x, y);
-        sky.lineTo(x - 3, y + 13);
+        sky.lineTo(x + 4 * windX, y + 13);
       } else if (falls === 'snow') {
         const y = (b * skyH + t * (26 + a * 34)) % skyH;
-        const x = (a * skyW + Math.sin(t * 0.9 + i) * 14 + t * 7) % skyW;
+        const x = (((a * skyW + Math.sin(t * 0.9 + i) * 14 + t * 16 * windX) % skyW) + skyW) % skyW;
         sky.addCircle(x, y, 1.3 + b * 1.7);
       } else {
         const y = (b * skyH + t * (38 + a * 40)) % skyH;
-        const x = (a * skyW + Math.sin(t * 1.3 + i * 2.1) * 26 + t * 22) % skyW;
+        const x = (((a * skyW + Math.sin(t * 1.3 + i * 2.1) * 26 + t * 42 * windX) % skyW) + skyW) % skyW;
         const tilt = Math.sin(t * 2.2 + i);
         sky.moveTo(x - 4, y - tilt * 2);
         sky.quadTo(x, y - 3 - tilt, x + 4, y + tilt * 2);
@@ -2114,6 +2173,7 @@ const Board: React.FC<BoardProps> = ({
               </Group>
             )}
           </Group>
+          <Path path={driftPath} color="#FFFFFF" opacity={0.5} style="stroke" strokeWidth={1.8} strokeCap="round" />
           {weather && (
             <Path path={weatherPath} color={weather.colour} opacity={weather.opacity} style={weather.falls === 'rain' ? 'stroke' : 'fill'} strokeWidth={1.4} strokeCap="round" />
           )}

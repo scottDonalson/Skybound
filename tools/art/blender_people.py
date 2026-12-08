@@ -7,6 +7,10 @@ Runs inside Blender: builds one of your people in a pose, as a file that blender
         a vehicle for the lanes of the map, facing +X: cart-walk1 or cart-walk2 (someone pulling a
         handcart, mid-stride) or buggy (a little land yacht), then -loaded or -empty.
         tools/art/traffic.py makes and renders them all.
+    blender -b --factory-startup -P blender_people.py -- <file.blend> crew-fan1
+        one of the crew who clear blockers, small and facing +X, in a yellow tunic and a straw hat:
+        crew-fan1/2 (wafting cloud away), crew-chop1/2 (cutting growth), crew-pick1/2 (breaking rock).
+        tools/art/crew.py makes and renders them all.
 
 Heading is degrees turned from facing the camera: 0 faces it, 90 faces right, -90 left, 180 away.
 Tier is which of your people they are, 0 to 2: it is the colour of their tunic, matching the roof
@@ -41,6 +45,9 @@ COLOURS = {
 
 # The tunic of each tier of your people, in the order of the tiers: as the roofs of their Roosts.
 TUNICS = [(0.60, 0.15, 0.05), (0.05, 0.21, 0.55), (0.24, 0.09, 0.58)]
+# The crew who clear blockers are nobody's tier: yellow, to be seen against cloud and rock, and hatted.
+CREW_TUNIC = (0.85, 0.52, 0.06)
+HATTED = [False]
 
 # A pose is how far each arm and leg swings forward (degrees; negative is back), how far the body
 # leans forward from the hips, how far each hand is brought across toward the middle (metres), and
@@ -59,6 +66,12 @@ POSES = {
     # One hand: a hammer up beside the head, then down in front.
     'hammer1': dict(la=10, ra=165, holds='hammer'),
     'hammer2': dict(la=10, ra=62, lean=8, holds='hammer'),
+    # A broad paddle on a pole, swept up and brought down to waft cloud away.
+    'fan1':    dict(la=128, ra=128, together=0.17, lean=-6, holds='fan'),
+    'fan2':    dict(la=62, ra=62, together=0.17, lean=16, holds='fan'),
+    # A billhook, up and then through the growth.
+    'chop1':   dict(la=10, ra=165, holds='billhook'),
+    'chop2':   dict(la=10, ra=58, lean=14, holds='billhook'),
     # Both hands: a pick over the head, then into the rock.
     'pick1':   dict(la=160, ra=160, together=0.2, lean=-6, holds='pick'),
     'pick2':   dict(la=58, ra=58, together=0.2, lean=24, holds='pick'),
@@ -209,11 +222,20 @@ def figure(pose_name, heading, into=None):
         a = math.radians(degrees) + lean
         return Vector((start[0], start[1] - math.sin(a) * length, start[2] - math.cos(a) * length))
 
-    if holds == 'hammer':
+    if holds in ('hammer', 'billhook'):
         # Back over the shoulder when the arm is up, out in front when it has struck.
-        tip = beyond(right, get('ra') + (90 if get('ra') > 100 else 40), 0.30)
+        tip = beyond(right, get('ra') + (90 if get('ra') > 100 else 40), 0.30 if holds == 'hammer' else 0.22)
         p.limb('crate', right, tip, 0.035)
-        p.box('iron', tip, (0.15, 0.24, 0.15))
+        if holds == 'hammer':
+            p.box('iron', tip, (0.15, 0.24, 0.15))
+        else:
+            blade = beyond(tip, get('ra') + (90 if get('ra') > 100 else 40), 0.24)
+            p.limb('iron', tip, blade, 0.05)
+            p.box('iron', blade, (0.06, 0.2, 0.1))
+    elif holds == 'fan':
+        tip = beyond(grip, get('ra'), 0.5)
+        p.limb('crate', grip, tip, 0.035)
+        p.ball('pale', tip, 0.36, (1.0, 0.12, 0.85))
     elif holds == 'pick':
         tip = beyond(grip, get('ra') + (100 if get('ra') > 100 else 35), 0.40)
         p.limb('crate', grip, tip, 0.035)
@@ -246,6 +268,10 @@ def figure(pose_name, heading, into=None):
     p.ball('hair', up((0, 0.045, hips + 0.87)), 0.255)
     for side in (-1, 1):
         p.ball('hair', up((side * 0.09, -0.228, hips + 0.83)), 0.032)
+    if HATTED[0]:
+        # A wide straw hat: a brim and a low crown.
+        p.ball('rope', up((0, 0.02, hips + 1.03)), 0.40, (1.0, 1.0, 0.13))
+        p.ball('rope', up((0, 0.03, hips + 1.07)), 0.22, (1.0, 1.0, 0.6))
 
     if holds == 'crate':
         p.box('crate', (0, -0.40, hips + 0.35), (0.36, 0.30, 0.28))
@@ -263,7 +289,13 @@ def vehicle(kind, heading):
     p = Parts()
     # A figure is built facing -Y; this turns it to face +X, shrinks it and stands it at x.
     aboard = lambda x, z=0.0: Matrix.Translation((x, 0, z)) @ Matrix.Rotation(math.radians(90), 4, 'Z') @ Matrix.Scale(SMALL, 4)
-    if parts[0] == 'cart':
+    if parts[0] == 'crew':
+        COLOURS['tunic'] = CREW_TUNIC
+        HATTED[0] = True
+        p.frame = aboard(0.0)
+        figure(parts[1], 0, p)
+        p.frame = Matrix.Identity(4)
+    elif parts[0] == 'cart':
         p.frame = aboard(0.46)
         figure('pull1' if parts[1] == 'walk1' else 'pull2', 0, p)
         p.frame = Matrix.Identity(4)
@@ -307,7 +339,7 @@ def main():
             print('POSE', name, HEADING[name])
         return
     path, pose = args[0], args[1]
-    if pose.split('-')[0] in ('cart', 'buggy'):
+    if pose.split('-')[0] in ('cart', 'buggy', 'crew'):
         bpy.ops.wm.read_factory_settings(use_empty=True)
         vehicle(pose, float(args[2]) if len(args) > 2 else 0.0)
         bpy.ops.wm.save_as_mainfile(filepath=path)

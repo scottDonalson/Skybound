@@ -16,6 +16,7 @@ A picture is a PNG with a transparent background, named for what it shows:
     blocker-cloudbank.png    a blocker (and -v1 to -v7 for the other sides, as for a building)
     ground-oreVein.png       a patch of special ground, one tile, see-through at its edge (also painted by ground.py)
     ground.png               the island's grass, from straight above, repeating (tools/art/ground.py paints it)
+    crew.png                 the crew who clear blockers, all in one sheet (tools/art/crew.py)
     traffic.png              the carts and buggies on the lanes, all in one sheet (tools/art/traffic.py)
     cliff.png                the rock of the island's edge, face on, repeating along its length (tools/art/cliff.py)
     keel.png, keel-rigged.png   the Keelstone
@@ -73,6 +74,7 @@ GROUND = (768, 768)
 NODES = ['oreVein', 'fertileSoil', 'mistMeadow', 'amberGrove', 'terrace']
 CLIFF = (512, 192)
 TRAFFIC = (1152, 2592)
+CREW = (896, 672)
 
 
 def canvas(w, h):
@@ -108,6 +110,8 @@ def wanted_size(name):
         return CLIFF
     if name == 'traffic':
         return TRAFFIC
+    if name == 'crew':
+        return CREW
     if name.startswith('room-'):
         return ROOM if name[len('room-'):] in ROOMS else None
     size = footprint_of(name)

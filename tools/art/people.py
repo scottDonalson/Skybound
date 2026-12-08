@@ -35,7 +35,7 @@ def main():
     os.makedirs(MODELS, exist_ok=True)
     for tier in tiers:
         for pose, heading in poses:
-            if pose.startswith('pull'):
+            if pose.startswith(('pull', 'fan', 'chop')):
                 continue  # only ever seen with a cart: tools/art/traffic.py
             name = 'worker' + (f'-t{tier}' if tier else '') + ('' if pose == 'stand' else f'-{pose}')
             model = os.path.join(MODELS, name + '.blend')
