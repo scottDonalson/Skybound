@@ -17,6 +17,7 @@
 import React, { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import { LayoutChangeEvent, Platform, StyleSheet, View as RNView } from 'react-native';
 import {
+  Atlas,
   Canvas,
   Circle,
   DashPathEffect,
@@ -33,6 +34,9 @@ import {
   Skia,
   Text as SkiaText,
   matchFont,
+  useClock,
+  useRSXformBuffer,
+  useRectBuffer,
   type SkFont,
   type SkImage,
   type SkPath,
@@ -75,6 +79,41 @@ const HALF_W = TILE_W / 2;
 const ART_HALF = 32;
 /** How wide a lane is drawn. */
 const LANE = 9;
+/**
+ * The sheet of carts and buggies (traffic.png, made by tools/art/traffic.py): a row for each kind,
+ * a column for each way it can be heading, every cell this many pixels square with the ground under
+ * the vehicle's middle at the anchor.
+ */
+const TRAFFIC_CELL = 176;
+const TRAFFIC_ANCHOR = { x: 88, y: 124 };
+const TRAFFIC_ROW = { cartLoaded: 0, cartEmpty: 2, buggyLoaded: 4, buggyEmpty: 5 };
+/** How fast traffic moves along a lane, in the map's units a second. */
+const TRAFFIC_SPEED = 24;
+
+/**
+ * Where vehicle `i` of a fleet is at `seconds`: its place on the map and the column of the sheet
+ * for the way it is heading. `segs` holds six numbers for each straight stretch of road (start,
+ * end, length, column); `carts` five for each vehicle (its road's first stretch, how many
+ * stretches, the road's length, how far along it started, its row of the sheet).
+ */
+function trafficAt(segs: number[], carts: number[], i: number, seconds: number): { x: number; y: number; col: number } {
+  'worklet';
+  const c = i * 5;
+  const first = carts[c]!;
+  const count = carts[c + 1]!;
+  const total = carts[c + 2]!;
+  let along = (carts[c + 3]! + seconds * TRAFFIC_SPEED) % total;
+  for (let k = 0; k < count; k++) {
+    const g = (first + k) * 6;
+    const length = segs[g + 4]!;
+    if (along <= length || k === count - 1) {
+      const t = Math.min(1, along / length);
+      return { x: segs[g]! + (segs[g + 2]! - segs[g]!) * t, y: segs[g + 1]! + (segs[g + 3]! - segs[g + 1]!) * t, col: segs[g + 5]! };
+    }
+    along -= length;
+  }
+  return { x: 0, y: 0, col: 0 };
+}
 // A home made of many islands is far wider than one: let the view pull right back.
 const MIN_SCALE = 0.12;
 const MAX_SCALE = 3;
@@ -1660,6 +1699,8 @@ const Board: React.FC<BoardProps> = ({
     const long = Skia.PathBuilder.Make();
     const busy = Skia.PathBuilder.Make();
     const back = Skia.PathBuilder.Make();
+    // Each stream of traffic: where it runs on the map, which way each stretch heads along the grid (0 to 3: +x, +y, -x, -y), and what it is.
+    const streams: { points: { x: number; y: number }[]; headings: number[]; loaded: boolean; far: boolean }[] = [];
     const byId = new Map(run.buildings.map(b => [b.id, b]));
     const middle = (b: Building) => {
       const { w, h } = sizeOf(defs, b.type, b.turned);
@@ -1717,6 +1758,22 @@ const Board: React.FC<BoardProps> = ({
       if (view.stalled[to.id] === undefined) {
         draw(busy, -2.5);
         draw(back, 3, true);
+        for (const returning of [false, true]) {
+          const way = returning ? [...points].reverse() : points;
+          streams.push({
+            points: way.map(q => {
+              const on = at(geo, q.x, q.y);
+              return { x: on.x, y: on.y + (returning ? 3 : -2.5) };
+            }),
+            headings: way.slice(1).map((q, i) => {
+              const dx = q.x - way[i]!.x;
+              const dy = q.y - way[i]!.y;
+              return Math.abs(dx) >= Math.abs(dy) ? (dx >= 0 ? 0 : 2) : dy >= 0 ? 1 : 3;
+            }),
+            loaded: !returning,
+            far: !!view.haul[to.id],
+          });
+        }
       }
       any = true;
     }
@@ -1745,8 +1802,55 @@ const Board: React.FC<BoardProps> = ({
         if (open(building.x + w, building.y + j)) edge(building.x + w - 0.5, building.y + j - 0.5, building.x + w - 0.5, building.y + j + 0.5);
       }
     }
-    return any ? { fine: fine.build(), long: long.build(), busy: busy.build(), back: back.build() } : null;
+    return any ? { fine: fine.build(), long: long.build(), busy: busy.build(), back: back.build(), streams } : null;
   }, [view.routes, view.haul, view.stalled, run.buildings, run.tiles, grid, defs, geo, dragging]);
+
+  // The carts and buggies: every stream of traffic gets vehicles spaced along it, each a picture
+  // cut from the sheet for the way it is heading, moved by a clock that runs off the main thread.
+  const trafficSheet = art.get('traffic') ?? null;
+  const fleet = useMemo(() => {
+    const segs: number[] = [];
+    const carts: number[] = [];
+    for (const stream of roads?.streams ?? []) {
+      const first = segs.length / 6;
+      let total = 0;
+      let count = 0;
+      for (let i = 1; i < stream.points.length; i++) {
+        const a = stream.points[i - 1]!;
+        const b = stream.points[i]!;
+        const length = Math.hypot(b.x - a.x, b.y - a.y);
+        if (length < 0.5) continue;
+        segs.push(a.x, a.y, b.x, b.y, length, stream.headings[i - 1]! + (half ? 4 : 0));
+        total += length;
+        count++;
+      }
+      if (count === 0) continue;
+      const row = stream.far ? (stream.loaded ? TRAFFIC_ROW.buggyLoaded : TRAFFIC_ROW.buggyEmpty) : stream.loaded ? TRAFFIC_ROW.cartLoaded : TRAFFIC_ROW.cartEmpty;
+      const vehicles = Math.max(1, Math.round(total / CARRIER_GAP));
+      // Each road starts its traffic at a different point, so they do not all move in step.
+      const stagger = (first * 37) % total;
+      for (let k = 0; k < vehicles; k++) carts.push(first, count, total, stagger + (k * total) / vehicles, row);
+    }
+    return { segs, carts, count: carts.length / 5 };
+  }, [roads, half]);
+  const trafficClock = useClock();
+  const fleetSegs = fleet.segs;
+  const fleetCarts = fleet.carts;
+  const trafficSprites = useRectBuffer(fleet.count, (rect, i) => {
+    'worklet';
+    const where = trafficAt(fleetSegs, fleetCarts, i, trafficClock.value / 1000);
+    const row = fleetCarts[i * 5 + 4]!;
+    // Someone pulling a cart has two pictures, a stride each; a buggy has one.
+    const stride = row < TRAFFIC_ROW.buggyLoaded ? Math.floor(trafficClock.value / 280) % 2 : 0;
+    rect.setXYWH(where.col * TRAFFIC_CELL, (row + stride) * TRAFFIC_CELL, TRAFFIC_CELL, TRAFFIC_CELL);
+  });
+  const trafficTransforms = useRSXformBuffer(fleet.count, (form, i) => {
+    'worklet';
+    const where = trafficAt(fleetSegs, fleetCarts, i, trafficClock.value / 1000);
+    const scale = ART_HALF / (ART_TILE / 2);
+    form.set(scale, 0, where.x - TRAFFIC_ANCHOR.x * scale, where.y - TRAFFIC_ANCHOR.y * scale);
+  });
+  const pictured = trafficSheet !== null && geo.rise >= 0.2;
 
   // One clock moves every carrier: the dashes of the busy paths slide along them.
   const march = useSharedValue(0);
@@ -1858,7 +1962,8 @@ const Board: React.FC<BoardProps> = ({
                   <DashPathEffect intervals={[9, 5]} />
                 </Path>
                 {/* The carriers: someone with a handcart stamped along every busy path, loaded on the way to the workplace and empty on the way back. */}
-                {([
+                {pictured && fleet.count > 0 && <Atlas image={trafficSheet} sprites={trafficSprites} transforms={trafficTransforms} />}
+                {!pictured && ([
                   { path: roads.busy, side: -1, loaded: true },
                   { path: roads.back, side: -1, loaded: false },
                 ] as const).map(stream => (

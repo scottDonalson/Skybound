@@ -131,6 +131,11 @@ its top, darker toward the bottom, repeating left to right every four tiles. The
 every edge that faces you, darkens the side turned from the sun, makes the underside ragged and
 lays a lip of turf over the top. `python tools/art/cliff.py` paints it.
 
+**Carts and buggies** on the lanes are 3D models too, in `Ventorum Working Images/vehicles`:
+someone pulling a handcart, and a land yacht for the long hauls, each loaded and empty.
+`python tools/art/traffic.py` builds them (from `blender_people.py`), renders each from the eight
+sides and packs the lot into one sheet, `traffic.png`, which the game cuts its pictures from.
+
 **Cloudbank, Thick Cloudbank and Stormwall** are 3D models like the buildings, in
 `Ventorum Working Images/blockers`. `tools/art/blender_clouds.py` built them (it leaves a file
 alone once it exists, so they can be reshaped by hand) and each is rendered like a one-tile

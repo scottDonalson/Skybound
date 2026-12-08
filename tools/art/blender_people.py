@@ -3,6 +3,10 @@ Runs inside Blender: builds one of your people in a pose, as a file that blender
 
     blender -b --factory-startup -P blender_people.py -- <file.blend> <pose> [heading]
     blender -b --factory-startup -P blender_people.py -- list        prints every pose and its heading
+    blender -b --factory-startup -P blender_people.py -- <file.blend> cart-walk1-loaded
+        a vehicle for the lanes of the map, facing +X: cart-walk1 or cart-walk2 (someone pulling a
+        handcart, mid-stride) or buggy (a little land yacht), then -loaded or -empty.
+        tools/art/traffic.py makes and renders them all.
 
 Heading is degrees turned from facing the camera: 0 faces it, 90 faces right, -90 left, 180 away.
 
@@ -41,6 +45,9 @@ POSES = {
     'walk1':   dict(la=-32, ra=32, ll=30, rl=-30),
     'walk0':   dict(ll=7, rl=-7),
     'walk2':   dict(la=32, ra=-32, ll=-30, rl=30),
+    # Arms back to the handles of a cart.
+    'pull1':   dict(la=-30, ra=-30, ll=30, rl=-30, lean=10),
+    'pull2':   dict(la=-30, ra=-30, ll=-30, rl=30, lean=10),
     'carry1':  dict(la=72, ra=72, ll=26, rl=-26, holds='crate'),
     'carry0':  dict(la=72, ra=72, ll=7, rl=-7, holds='crate'),
     'carry2':  dict(la=72, ra=72, ll=-26, rl=26, holds='crate'),
@@ -82,6 +89,8 @@ class Parts:
 
     def __init__(self):
         self.meshes = {}
+        # Everything added is placed through this: to stand a small figure on a cart, say.
+        self.frame = Matrix.Identity(4)
 
     def of(self, colour):
         if colour not in self.meshes:
@@ -89,7 +98,7 @@ class Parts:
         return self.meshes[colour]
 
     def ball(self, colour, at, r, scale=(1, 1, 1)):
-        place = Matrix.Translation(Vector(at)) @ Matrix.Diagonal(Vector((*scale, 1)))
+        place = self.frame @ Matrix.Translation(Vector(at)) @ Matrix.Diagonal(Vector((*scale, 1)))
         bmesh.ops.create_icosphere(self.of(colour), subdivisions=3, radius=r, matrix=place)
 
     def limb(self, colour, start, end, r):
@@ -97,14 +106,30 @@ class Parts:
         a, b = Vector(start), Vector(end)
         along = b - a
         turn = along.to_track_quat('Z', 'Y').to_matrix().to_4x4()
-        place = Matrix.Translation((a + b) / 2) @ turn
+        place = self.frame @ Matrix.Translation((a + b) / 2) @ turn
         bmesh.ops.create_cone(self.of(colour), cap_ends=True, segments=16, radius1=r, radius2=r, depth=along.length, matrix=place)
         self.ball(colour, a, r)
         self.ball(colour, b, r)
 
     def box(self, colour, at, size):
-        place = Matrix.Translation(Vector(at)) @ Matrix.Diagonal(Vector((*size, 1)))
+        place = self.frame @ Matrix.Translation(Vector(at)) @ Matrix.Diagonal(Vector((*size, 1)))
         bmesh.ops.create_cube(self.of(colour), size=1.0, matrix=place)
+
+    def wheel(self, colour, at, r, width=0.06):
+        """A wheel standing upright, its axle along Y."""
+        place = self.frame @ Matrix.Translation(Vector(at)) @ Matrix.Rotation(math.radians(90), 4, 'X')
+        bmesh.ops.create_cone(self.of(colour), cap_ends=True, segments=16, radius1=r, radius2=r, depth=width, matrix=place)
+
+    def sheet(self, colour, corners, thick=0.025):
+        """A flat piece (a sail) through the given corners, which lie in the plane y = 0."""
+        bm = self.of(colour)
+        near = [bm.verts.new(self.frame @ Vector((x, -thick / 2, z))) for x, z in corners]
+        far = [bm.verts.new(self.frame @ Vector((x, thick / 2, z))) for x, z in corners]
+        bm.faces.new(near)
+        bm.faces.new(list(reversed(far)))
+        for i in range(len(corners)):
+            j = (i + 1) % len(corners)
+            bm.faces.new([near[j], near[i], far[i], far[j]])
 
     def finish(self, heading):
         for colour, bm in self.meshes.items():
@@ -130,11 +155,11 @@ def swing(pivot, length, degrees, across=0.0):
     return (pivot[0] + across, pivot[1] - math.sin(a) * length, pivot[2] - math.cos(a) * length)
 
 
-def figure(pose_name, heading):
+def figure(pose_name, heading, into=None):
     pose = POSES[pose_name]
     get = lambda key: pose.get(key, 0)
     holds = pose.get('holds')
-    p = Parts()
+    p = into or Parts()
     stride = max(abs(get('ll')), abs(get('rl')))
     bob = 0.03 if stride > 15 else 0.0  # mid-stride the body is a touch lower
     hips = 0.62 - bob
@@ -219,6 +244,52 @@ def figure(pose_name, heading):
 
     if holds == 'crate':
         p.box('crate', (0, -0.40, hips + 0.35), (0.36, 0.30, 0.28))
+    if into is None:
+        p.finish(heading)
+
+
+SMALL = 0.42  # people on the map are this much of their size in a room, to suit the buildings
+
+
+def vehicle(kind, heading):
+    """Something that runs on the lanes of the map, facing +X: 'cart-walk1-loaded', 'buggy-empty' and so on."""
+    parts = kind.split('-')
+    loaded = parts[-1] == 'loaded'
+    p = Parts()
+    # A figure is built facing -Y; this turns it to face +X, shrinks it and stands it at x.
+    aboard = lambda x, z=0.0: Matrix.Translation((x, 0, z)) @ Matrix.Rotation(math.radians(90), 4, 'Z') @ Matrix.Scale(SMALL, 4)
+    if parts[0] == 'cart':
+        p.frame = aboard(0.46)
+        figure('pull1' if parts[1] == 'walk1' else 'pull2', 0, p)
+        p.frame = Matrix.Identity(4)
+        p.box('crate', (-0.20, 0, 0.25), (0.62, 0.42, 0.09))
+        for y in (-0.21, 0.21):
+            p.box('boots', (-0.20, y, 0.31), (0.62, 0.035, 0.11))
+            p.wheel('boots', (-0.20, y * 1.24, 0.16), 0.16)
+            p.wheel('pale', (-0.20, y * 1.40, 0.16), 0.05, 0.02)
+            p.limb('boots', (0.10, y * 0.62, 0.27), (0.41, y * 0.62, 0.33), 0.018)
+        p.box('boots', (-0.51, 0, 0.31), (0.035, 0.42, 0.11))
+        if loaded:
+            p.box('pale', (-0.34, 0.0, 0.42), (0.26, 0.32, 0.22))
+            p.box('crate', (-0.07, 0.03, 0.39), (0.22, 0.28, 0.17))
+    else:
+        # A land yacht: the wind does the pulling here.
+        p.box('crate', (0.0, 0, 0.25), (0.98, 0.44, 0.12))
+        p.box('boots', (0.0, 0, 0.19), (1.04, 0.30, 0.05))
+        for x in (-0.32, 0.32):
+            for y in (-0.27, 0.27):
+                p.wheel('boots', (x, y, 0.14), 0.14)
+                p.wheel('pale', (x, y * 1.13, 0.14), 0.045, 0.02)
+        p.limb('boots', (0.10, 0, 0.30), (0.10, 0, 1.18), 0.025)
+        p.limb('boots', (0.10, 0, 0.50), (-0.42, 0, 0.46), 0.02)
+        p.sheet('pale', [(0.07, 1.14), (0.07, 0.53), (-0.40, 0.50)])
+        p.sheet('tunic', [(0.07, 1.14), (0.07, 1.02), (-0.10, 1.08)])
+        p.frame = aboard(0.33, 0.20)
+        figure('stand', 0, p)
+        p.frame = Matrix.Identity(4)
+        if loaded:
+            p.box('pale', (-0.32, 0.0, 0.42), (0.24, 0.32, 0.22))
+            p.box('crate', (-0.32, 0.02, 0.60), (0.18, 0.22, 0.14))
     p.finish(heading)
 
 
@@ -229,6 +300,12 @@ def main():
             print('POSE', name, HEADING[name])
         return
     path, pose = args[0], args[1]
+    if pose.split('-')[0] in ('cart', 'buggy'):
+        bpy.ops.wm.read_factory_settings(use_empty=True)
+        vehicle(pose, float(args[2]) if len(args) > 2 else 0.0)
+        bpy.ops.wm.save_as_mainfile(filepath=path)
+        print('RIG: made', path)
+        return
     heading = float(args[2]) if len(args) > 2 else HEADING[pose]
     bpy.ops.wm.read_factory_settings(use_empty=True)
     figure(pose, heading)

@@ -187,6 +187,7 @@ export const ART: Record<string, number> = {
   'tradingPost-v5': require('../../assets/art/tradingPost-v5.png'),
   'tradingPost-v6': require('../../assets/art/tradingPost-v6.png'),
   'tradingPost-v7': require('../../assets/art/tradingPost-v7.png'),
+  'traffic': require('../../assets/art/traffic.png'),
   'warehouse': require('../../assets/art/warehouse.png'),
   'warehouse-v1': require('../../assets/art/warehouse-v1.png'),
   'warehouse-v2': require('../../assets/art/warehouse-v2.png'),

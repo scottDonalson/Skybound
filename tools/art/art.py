@@ -15,6 +15,7 @@ A picture is a PNG with a transparent background, named for what it shows:
     dwelling-v4.png          and from the four sides between: each of those an eighth of a turn on (v4 to v7)
     blocker-cloudbank.png    a blocker (and -v1 to -v7 for the other sides, as for a building)
     ground.png               the island's grass, from straight above, repeating (tools/art/ground.py paints it)
+    traffic.png              the carts and buggies on the lanes, all in one sheet (tools/art/traffic.py)
     cliff.png                the rock of the island's edge, face on, repeating along its length (tools/art/cliff.py)
     keel.png, keel-rigged.png   the Keelstone
     room-smelter.png         the room inside a workplace, seen from above
@@ -68,6 +69,7 @@ ROOM = (1200, 800)
 WORKER = (160, 224)
 GROUND = (768, 768)
 CLIFF = (512, 192)
+TRAFFIC = (1408, 1056)
 
 
 def canvas(w, h):
@@ -99,6 +101,8 @@ def wanted_size(name):
         return GROUND
     if name == 'cliff':
         return CLIFF
+    if name == 'traffic':
+        return TRAFFIC
     if name.startswith('room-'):
         return ROOM if name[len('room-'):] in ROOMS else None
     size = footprint_of(name)
