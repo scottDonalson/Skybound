@@ -16,7 +16,7 @@ export type ArtSet = ReadonlyMap<string, SkImage>;
 export const NO_ART: ArtSet = new Map();
 
 // Rooms and people are drawn with ordinary views, not on the map: only the rest is loaded for it.
-const NAMES = Object.keys(ART).filter(name => !name.startsWith('room-') && !name.startsWith('worker'));
+const NAMES = Object.keys(ART).filter(name => !name.startsWith('room-') && !name.startsWith('worker') && !name.startsWith('tool-'));
 
 function Slot({ name, onImage }: { name: string; onImage: (name: string, image: SkImage) => void }) {
   const image = useImage(ART[name]!);
@@ -67,6 +67,11 @@ export function buildingArt(art: ArtSet, type: string, level: number, tier = 0, 
     if (image) return { image, own: view === 0 };
   }
   return { image: null, own: false };
+}
+
+/** A tool cut out of a room's painting, to be moved over it, for an ordinary Image, or null. */
+export function toolArt(type: string): number | null {
+  return ART[`tool-${type}`] ?? null;
 }
 
 /** The picture of the room inside a workplace, for an ordinary Image, or null. */

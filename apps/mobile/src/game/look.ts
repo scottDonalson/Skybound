@@ -234,6 +234,17 @@ export const ROOM_MOTION: Record<string, readonly [Motion, Motion, Motion]> = {
   bakehouse: ['none', 'fire', 'none'],
 };
 
+/**
+ * A tool that is lifted off a room's painting and brought down again while the room works. Where
+ * its cut-out (`tool-<building>.png`) lies on the room's picture, in that picture's 1200 by 800
+ * pixels, and its middle, which it grows from. Printed by tools/art/room_tools.py.
+ */
+export const ROOM_TOOL: Record<string, { x: number; y: number; w: number; h: number; midX: number; midY: number }> = {
+  condenser: { x: 112, y: 275, w: 113, h: 105, midX: 170, midY: 325 },
+  oreCollector: { x: 601, y: 348, w: 57, h: 68, midX: 628, midY: 378 },
+};
+export const ROOM_WIDTH = 1200;
+
 /** What rises from a station while it is at work. */
 export type Effect = 'fire' | 'sparks' | 'steam' | 'dust' | 'leaves' | 'lint' | 'none';
 /** For each workplace, what its three stations give off: bringing in, working, sending out. */

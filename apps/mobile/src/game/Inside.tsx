@@ -13,10 +13,10 @@
 
 import React, { useEffect, useRef, useState } from 'react';
 import { Animated, Easing, Image, LayoutChangeEvent, StyleSheet, Text, View as RNView } from 'react-native';
-import { roomArt, workerArt } from './art';
+import { roomArt, toolArt, workerArt } from './art';
 import { RoomPicture } from './RoomPicture';
 import { workforceNeeded, type Building, type Ctx, type View } from '@skybound/sim';
-import { BUILDING_LOOK, EFFECT_LOOK, FALLBACK_BUILDING, FALLBACK_GESTURE, FALLBACK_JOBS, GESTURE, GOOD_ICON, JOBS, ROOM_MOTION, ROOMS, STATION_EFFECT, type Effect } from './look';
+import { BUILDING_LOOK, EFFECT_LOOK, FALLBACK_BUILDING, FALLBACK_GESTURE, FALLBACK_JOBS, GESTURE, GOOD_ICON, JOBS, ROOM_MOTION, ROOM_TOOL, ROOM_WIDTH, ROOMS, STATION_EFFECT, type Effect } from './look';
 
 /** A room is three wide by two tall on every phone, so one picture fits them all (docs/09-art-guide.md). */
 const STAGE_SHAPE = 2 / 3;
@@ -212,6 +212,65 @@ function Station({
   );
 }
 
+/**
+ * A tool painted into the room (an axe in its block, a hammer in its tray), swung: a cut-out of it
+ * rises off the painting toward you, growing as it comes and leaving a shadow, then drops back
+ * onto itself with a snap. At rest it lies exactly on its own painting and cannot be told from it.
+ */
+function Swing({ type, scale, pace }: { type: string; scale: number; pace: number }) {
+  const lift = useRef(new Animated.Value(0)).current;
+  const picture = toolArt(type);
+  const where = ROOM_TOOL[type];
+  useEffect(() => {
+    lift.setValue(0);
+    if (pace <= 0) return;
+    const beat = 1000 / Math.max(0.5, pace);
+    const loop = Animated.loop(
+      Animated.sequence([
+        Animated.timing(lift, { toValue: 1, duration: beat * 0.6, easing: Easing.out(Easing.quad), useNativeDriver: true }),
+        Animated.timing(lift, { toValue: 0, duration: beat * 0.16, easing: Easing.in(Easing.cubic), useNativeDriver: true }),
+        Animated.delay(beat * 0.24),
+      ])
+    );
+    loop.start();
+    return () => loop.stop();
+  }, [lift, pace]);
+  if (picture === null || !where || pace <= 0) return null;
+  const w = where.w * scale;
+  const h = where.h * scale;
+  // Its middle, from the middle of the cut-out: what it grows from.
+  const mx = (where.midX - (where.x + where.w / 2)) * scale;
+  const my = (where.midY - (where.y + where.h / 2)) * scale;
+  const grown = lift.interpolate({ inputRange: [0, 1], outputRange: [1, 1.3] });
+  const place = { position: 'absolute' as const, left: where.x * scale, top: where.y * scale, width: w, height: h };
+  const about = [{ translateX: mx }, { translateY: my }, { scale: grown }, { translateX: -mx }, { translateY: -my }];
+  return (
+    <>
+      <Animated.Image
+        source={picture}
+        resizeMode="stretch"
+        style={[
+          place,
+          {
+            tintColor: '#000000',
+            opacity: lift.interpolate({ inputRange: [0, 1], outputRange: [0, 0.35] }),
+            transform: [
+              { translateX: lift.interpolate({ inputRange: [0, 1], outputRange: [0, 5 * scale] }) },
+              { translateY: lift.interpolate({ inputRange: [0, 1], outputRange: [0, 6 * scale] }) },
+              ...about,
+            ],
+          },
+        ]}
+      />
+      <Animated.Image
+        source={picture}
+        resizeMode="stretch"
+        style={[place, { transform: [{ translateY: lift.interpolate({ inputRange: [0, 1], outputRange: [0, -6 * scale] }) }, ...about] }]}
+      />
+    </>
+  );
+}
+
 const MOTES = [-9, 6, -2, 11];
 
 /**
@@ -350,6 +409,7 @@ export function Room({ ctx, view, building }: { ctx: Ctx; view: View; building: 
           <Station at={inAt} icon={inputs.length > 0 ? inputs.join('') : room.coming} label={jobs[0]} state={held && intake > 0 ? 'slow' : stateOf(intake)} stars={st?.levels[0] ?? 0} broken={st?.broken === 0} painted={painted} />
           <Station at={benchAt} icon={room.bench} label={jobs[1]} state={idle ? 'stopped' : held ? 'slow' : stateOf(staffed)} stars={st?.levels[1] ?? 0} broken={st?.broken === 1} painted={painted} />
           <Station at={outAt} icon={product} label={jobs[2]} state={held && sending > 0 ? 'slow' : stateOf(sending)} stars={st?.levels[2] ?? 0} broken={st?.broken === 2} painted={painted} />
+          <Swing type={building.type} scale={width / ROOM_WIDTH} pace={stepped(making)} />
           <Lively at={inAt} kind={effects[0]} pace={stepped(making)} />
           <Lively at={benchAt} kind={effects[1]} pace={stepped(making)} />
           <Lively at={outAt} kind={effects[2]} pace={stepped(making)} />

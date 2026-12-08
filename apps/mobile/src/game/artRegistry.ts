@@ -177,6 +177,8 @@ export const ART: Record<string, number> = {
   'smelter-v5': require('../../assets/art/smelter-v5.png'),
   'smelter-v6': require('../../assets/art/smelter-v6.png'),
   'smelter-v7': require('../../assets/art/smelter-v7.png'),
+  'tool-condenser': require('../../assets/art/tool-condenser.png'),
+  'tool-oreCollector': require('../../assets/art/tool-oreCollector.png'),
   'tradingPost': require('../../assets/art/tradingPost.png'),
   'tradingPost-v1': require('../../assets/art/tradingPost-v1.png'),
   'tradingPost-v2': require('../../assets/art/tradingPost-v2.png'),

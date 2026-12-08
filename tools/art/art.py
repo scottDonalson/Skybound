@@ -18,6 +18,7 @@ A picture is a PNG with a transparent background, named for what it shows:
     cliff.png                the rock of the island's edge, face on, repeating along its length (tools/art/cliff.py)
     keel.png, keel-rigged.png   the Keelstone
     room-smelter.png         the room inside a workplace, seen from above
+    tool-condenser.png       a tool cut out of a room's painting, to be lifted and brought down (tools/art/room_tools.py)
     worker.png               one of your people, as seen in the rooms, standing
     worker-walk1.png         and in a pose: walk1 walk0 walk2, carry1 carry0 carry2 (all facing right),
                              and a job in two pictures, such as hammer1 hammer2 (tools/art/blender_people.py lists them)
@@ -109,6 +110,11 @@ def register():
     names = sorted(f[:-4] for f in os.listdir(ART) if f.lower().endswith('.png'))
     kept = []
     for name in names:
+        if name.startswith('tool-') and name[len('tool-'):] in ROOMS:
+            # Cut from a room, whatever size its tool is: where it goes is ROOM_TOOL in look.ts.
+            print(f'  ok       {name}.png')
+            kept.append(name)
+            continue
         size = wanted_size(name)
         if size is None:
             print(f'  SKIPPED  {name}.png: not a name the game knows. See the list in docs/09-art-guide.md.')
