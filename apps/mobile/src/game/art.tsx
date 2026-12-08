@@ -93,6 +93,11 @@ export function groundArt(art: ArtSet): SkImage | null {
   return art.get('ground') ?? null;
 }
 
+/** The rock hung from the island's edges: a strip seen face on, repeated along its length. */
+export function cliffArt(art: ArtSet): SkImage | null {
+  return art.get('cliff') ?? null;
+}
+
 /** How many pixels of the ground picture cover one tile. The same number as tools/art/ground.py. */
 export const GROUND_TILE = 128;
 

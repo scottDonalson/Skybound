@@ -215,6 +215,33 @@ export const GESTURE: Record<string, string> = {
   bakehouse: 'knead',
 };
 export const FALLBACK_GESTURE = 'hammer';
+
+/** What rises from a station while it is at work. */
+export type Effect = 'fire' | 'sparks' | 'steam' | 'dust' | 'leaves' | 'lint' | 'none';
+/** For each workplace, what its three stations give off: bringing in, working, sending out. */
+export const STATION_EFFECT: Record<string, readonly [Effect, Effect, Effect]> = {
+  driftNet: ['steam', 'dust', 'dust'],
+  condenser: ['dust', 'fire', 'steam'],
+  skyGarden: ['steam', 'leaves', 'leaves'],
+  oreCollector: ['dust', 'dust', 'dust'],
+  smelter: ['dust', 'fire', 'sparks'],
+  cottonField: ['leaves', 'lint', 'lint'],
+  loom: ['lint', 'lint', 'none'],
+  workshop: ['fire', 'sparks', 'none'],
+  resinTap: ['leaves', 'leaves', 'none'],
+  lampworks: ['sparks', 'fire', 'sparks'],
+  grainTerrace: ['steam', 'dust', 'dust'],
+  bakehouse: ['dust', 'fire', 'steam'],
+};
+/** How each looks: its colour, how big a mote of it is, how high it rises, and whether the station glows. */
+export const EFFECT_LOOK: Record<Exclude<Effect, 'none'>, { colour: string; size: number; rise: number; glow: boolean }> = {
+  fire: { colour: '#FFB347', size: 7, rise: 40, glow: true },
+  sparks: { colour: '#FFE066', size: 4, rise: 46, glow: false },
+  steam: { colour: '#FFFFFF', size: 11, rise: 44, glow: false },
+  dust: { colour: '#D9C7A3', size: 8, rise: 26, glow: false },
+  leaves: { colour: '#9BE39F', size: 5, rise: 30, glow: false },
+  lint: { colour: '#F5F1E6', size: 5, rise: 34, glow: false },
+};
 export const FALLBACK_JOBS: readonly [string, string, string] = ['Bring in materials', 'Do the work', 'Send out the goods'];
 
 /**

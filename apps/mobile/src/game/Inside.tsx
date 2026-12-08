@@ -15,7 +15,7 @@ import React, { useEffect, useRef, useState } from 'react';
 import { Animated, Easing, Image, LayoutChangeEvent, StyleSheet, Text, View as RNView } from 'react-native';
 import { roomArt, workerArt } from './art';
 import { workforceNeeded, type Building, type Ctx, type View } from '@skybound/sim';
-import { BUILDING_LOOK, FALLBACK_BUILDING, FALLBACK_GESTURE, FALLBACK_JOBS, GESTURE, GOOD_ICON, JOBS, ROOMS } from './look';
+import { BUILDING_LOOK, EFFECT_LOOK, FALLBACK_BUILDING, FALLBACK_GESTURE, FALLBACK_JOBS, GESTURE, GOOD_ICON, JOBS, ROOMS, STATION_EFFECT, type Effect } from './look';
 
 /** A room is three wide by two tall on every phone, so one picture fits them all (docs/09-art-guide.md). */
 const STAGE_SHAPE = 2 / 3;
@@ -211,6 +211,77 @@ function Station({
   );
 }
 
+const MOTES = [-9, 6, -2, 11];
+
+/**
+ * A station at work: motes of whatever it gives off (smoke, sparks, steam, dust) rising from it one
+ * after another, and a glow that swells and fades where there is a fire. Nothing moves when the
+ * work has stopped.
+ */
+function Lively({ at, kind, pace }: { at: Point; kind: Effect; pace: number }) {
+  const motes = useRef(MOTES.map(() => new Animated.Value(0))).current;
+  const glow = useRef(new Animated.Value(0)).current;
+  const on = kind !== 'none' && pace > 0;
+  useEffect(() => {
+    motes.forEach(mote => mote.setValue(0));
+    glow.setValue(0);
+    if (!on) return;
+    const period = 1700 / Math.max(0.5, pace);
+    const loops = motes.map((mote, i) =>
+      Animated.loop(
+        Animated.sequence([
+          Animated.delay((period * i) / motes.length),
+          Animated.timing(mote, { toValue: 1, duration: period, easing: Easing.out(Easing.quad), useNativeDriver: true }),
+          Animated.delay((period * (motes.length - 1 - i)) / motes.length),
+        ])
+      )
+    );
+    const pulse = Animated.loop(
+      Animated.sequence([
+        Animated.timing(glow, { toValue: 1, duration: 700, easing: Easing.inOut(Easing.quad), useNativeDriver: true }),
+        Animated.timing(glow, { toValue: 0, duration: 900, easing: Easing.inOut(Easing.quad), useNativeDriver: true }),
+      ])
+    );
+    loops.forEach(loop => loop.start());
+    pulse.start();
+    return () => {
+      loops.forEach(loop => loop.stop());
+      pulse.stop();
+    };
+  }, [motes, glow, on, pace]);
+  if (kind === 'none' || !on) return null;
+  const look = EFFECT_LOOK[kind];
+  return (
+    <RNView pointerEvents="none" style={{ position: 'absolute', left: at.x, top: at.y - 6 }}>
+      {look.glow && (
+        <Animated.View
+          style={[styles.glow, { backgroundColor: look.colour, opacity: glow.interpolate({ inputRange: [0, 1], outputRange: [0.12, 0.38] }), transform: [{ scale: glow.interpolate({ inputRange: [0, 1], outputRange: [0.9, 1.1] }) }] }]}
+        />
+      )}
+      {motes.map((mote, i) => (
+        <Animated.View
+          key={i}
+          style={{
+            position: 'absolute',
+            left: -look.size / 2,
+            top: -look.size / 2,
+            width: look.size,
+            height: look.size,
+            borderRadius: look.size / 2,
+            backgroundColor: look.colour,
+            opacity: mote.interpolate({ inputRange: [0, 0.12, 0.6, 1], outputRange: [0, 0.9, 0.55, 0] }),
+            transform: [
+              { translateX: mote.interpolate({ inputRange: [0, 1], outputRange: [MOTES[i]!, MOTES[i]! * 2.2] }) },
+              { translateY: mote.interpolate({ inputRange: [0, 1], outputRange: [-8, -8 - look.rise] }) },
+              { scale: mote.interpolate({ inputRange: [0, 1], outputRange: [0.6, 1.4] }) },
+            ],
+          }}
+        />
+      ))}
+    </RNView>
+  );
+}
+
 const stateOf = (share: number) => (share <= 0 ? 'stopped' : share < 0.995 ? 'slow' : 'going');
 
 export function Room({ ctx, view, building }: { ctx: Ctx; view: View; building: Building }) {
@@ -230,7 +301,11 @@ export function Room({ ctx, view, building }: { ctx: Ctx; view: View; building: 
   const idle = staffed <= 0;
   const intake = !work || idle ? 0 : work.intake;
   const sending = !work || idle ? 0 : work.room;
+  // One pace for the whole room: nothing can be worked on faster than it comes in, or than there is
+  // room to put it. When the store is full the carriers bringing more stand still too.
   const making = Math.min(intake, sending);
+  const held = !idle && making <= 0;
+  const effects = STATION_EFFECT[building.type] ?? (['none', 'none', 'none'] as const);
 
   // Figures stand for the crew rather than counting it one for one: a big crew would not fit, and
   // the smallest still needs someone at each of the three jobs to show what is going on.
@@ -263,9 +338,12 @@ export function Room({ ctx, view, building }: { ctx: Ctx; view: View; building: 
           ) : (
             <RNView style={[styles.path, { left: inAt.x, width: outAt.x - inAt.x, top: mid - 30 }]} />
           )}
-          <Station at={inAt} icon={inputs.length > 0 ? inputs.join('') : room.coming} label={jobs[0]} state={stateOf(intake)} stars={st?.levels[0] ?? 0} broken={st?.broken === 0} painted={painted} />
-          <Station at={benchAt} icon={room.bench} label={jobs[1]} state={stateOf(idle ? 0 : staffed)} stars={st?.levels[1] ?? 0} broken={st?.broken === 1} painted={painted} />
-          <Station at={outAt} icon={product} label={jobs[2]} state={stateOf(sending)} stars={st?.levels[2] ?? 0} broken={st?.broken === 2} painted={painted} />
+          <Station at={inAt} icon={inputs.length > 0 ? inputs.join('') : room.coming} label={jobs[0]} state={held && intake > 0 ? 'slow' : stateOf(intake)} stars={st?.levels[0] ?? 0} broken={st?.broken === 0} painted={painted} />
+          <Station at={benchAt} icon={room.bench} label={jobs[1]} state={idle ? 'stopped' : held ? 'slow' : stateOf(staffed)} stars={st?.levels[1] ?? 0} broken={st?.broken === 1} painted={painted} />
+          <Station at={outAt} icon={product} label={jobs[2]} state={held && sending > 0 ? 'slow' : stateOf(sending)} stars={st?.levels[2] ?? 0} broken={st?.broken === 2} painted={painted} />
+          <Lively at={inAt} kind={effects[0]} pace={stepped(making)} />
+          <Lively at={benchAt} kind={effects[1]} pace={stepped(making)} />
+          <Lively at={outAt} kind={effects[2]} pace={stepped(making)} />
           {st?.findReady ? <Text style={[styles.sparkle, { left: benchAt.x + 24, top: mid - 62 }]}>✨</Text> : null}
 
           {Array.from({ length: hands }, (_, i) => {
@@ -290,7 +368,7 @@ export function Room({ ctx, view, building }: { ctx: Ctx; view: View; building: 
                 key={`in-${i}`}
                 from={{ x: inAt.x + 36, y: mid + lane(i, carriersIn) }}
                 to={{ x: benchAt.x - 40, y: mid + lane(i, carriersIn) }}
-                pace={stepped(intake)}
+                pace={stepped(making)}
                 offset={(2 * (i + 0.35)) / carriersIn}
                 // Where nothing is brought in (a net, a pit, a field), what is carried from the first station is what was gathered there.
                 carrying={inputs[i % Math.max(1, inputs.length)] ?? product}
@@ -303,7 +381,7 @@ export function Room({ ctx, view, building }: { ctx: Ctx; view: View; building: 
                 key={`out-${i}`}
                 from={{ x: benchAt.x + 40, y: mid + lane(i, carriersOut) }}
                 to={{ x: outAt.x - 36, y: mid + lane(i, carriersOut) }}
-                pace={stepped(Math.min(sending, making))}
+                pace={stepped(making)}
                 offset={(2 * (i + 0.8)) / carriersOut}
                 carrying={product}
                 colour={colour}
@@ -348,6 +426,7 @@ const styles = StyleSheet.create({
   place: { position: 'absolute', left: -13, top: -30, width: 26, alignItems: 'center' },
   figure: { alignItems: 'center' },
   faded: { opacity: 0.25 },
+  glow: { position: 'absolute', left: -30, top: -30, width: 60, height: 60, borderRadius: 30 },
   head: { width: 10, height: 10, borderRadius: 5, backgroundColor: '#F4D9B0', borderWidth: 1, borderColor: '#1F2430' },
   body: { width: 14, height: 13, borderTopLeftRadius: 6, borderTopRightRadius: 6, borderWidth: 1, borderColor: '#1F2430', marginTop: -1 },
   load: { fontSize: 12, height: 16, marginBottom: -2 },

@@ -15,6 +15,7 @@ A picture is a PNG with a transparent background, named for what it shows:
     dwelling-v4.png          and from the four sides between: each of those an eighth of a turn on (v4 to v7)
     blocker-cloudbank.png    a blocker (and -v1 to -v7 for the other sides, as for a building)
     ground.png               the island's grass, from straight above, repeating (tools/art/ground.py paints it)
+    cliff.png                the rock of the island's edge, face on, repeating along its length (tools/art/cliff.py)
     keel.png, keel-rigged.png   the Keelstone
     room-smelter.png         the room inside a workplace, seen from above
     worker.png               one of your people, as seen in the rooms, standing
@@ -65,6 +66,7 @@ ROOMS = [
 ROOM = (1200, 800)
 WORKER = (160, 224)
 GROUND = (768, 768)
+CLIFF = (512, 192)
 
 
 def canvas(w, h):
@@ -94,6 +96,8 @@ def wanted_size(name):
         return WORKER
     if name == 'ground':
         return GROUND
+    if name == 'cliff':
+        return CLIFF
     if name.startswith('room-'):
         return ROOM if name[len('room-'):] in ROOMS else None
     size = footprint_of(name)
@@ -118,7 +122,7 @@ def register():
             elif width < want_w // 2:
                 note = f'  note: {width}x{height} is small; {want_w}x{want_h} stays sharp when zoomed in.'
             # A room fills its canvas; everything else stands on ground the game draws.
-            if not name.startswith('room-') and name != 'ground' and image.mode not in ('RGBA', 'LA') and 'transparency' not in image.info:
+            if not name.startswith('room-') and name not in ('ground', 'cliff') and image.mode not in ('RGBA', 'LA') and 'transparency' not in image.info:
                 note += '  WARNING: no transparency: it will be drawn as a solid rectangle.'
             print(f'  ok       {name}.png{note}')
         kept.append(name)

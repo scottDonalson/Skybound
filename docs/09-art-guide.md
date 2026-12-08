@@ -126,6 +126,11 @@ with, so the one picture serves all eight angles and stays put on its tiles as t
 keep its overall colour near the plain green so the seasons still tint it. Tiles with something
 special in them (soil, ore) keep their flat colour, so they stand out.
 
+**The cliff** under the island's edge is `cliff.png` (512 by 192): rock seen face on, dark earth at
+its top, darker toward the bottom, repeating left to right every four tiles. The game hangs it from
+every edge that faces you, darkens the side turned from the sun, makes the underside ragged and
+lays a lip of turf over the top. `python tools/art/cliff.py` paints it.
+
 **Cloudbank, Thick Cloudbank and Stormwall** are 3D models like the buildings, in
 `Ventorum Working Images/blockers`. `tools/art/blender_clouds.py` built them (it leaves a file
 alone once it exists, so they can be reshaped by hand) and each is rendered like a one-tile

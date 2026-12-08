@@ -59,7 +59,7 @@ import {
   SEASON_LOOK,
   type BoxColours,
 } from './look';
-import { ArtLoader, GROUND_TILE, NO_ART, blockerPicture, buildingArt, groundArt, keelArt, type ArtSet } from './art';
+import { ArtLoader, GROUND_TILE, NO_ART, blockerPicture, buildingArt, cliffArt, groundArt, keelArt, type ArtSet } from './art';
 
 // ---------------------------------------------------------------------------
 // Geometry. Tile (0,0) is centred on the world origin.
@@ -88,7 +88,9 @@ const BOX_BASE_HEIGHT = 12;
 const BOX_HEIGHT_PER_LEVEL = 3;
 const SLAB_HEIGHT = 10;
 /** How thick the slab of rock under an island looks, at the angled view. */
-const UNDERSIDE = 26;
+const UNDERSIDE = 40;
+/** How far the turf hangs over the top of the cliff. */
+const LIP = 5;
 /** Above this many tiles of land, only what is near the screen is drawn. */
 const CULL_ABOVE = 140;
 /** Distance between one carrier and the next along a road. */
@@ -577,6 +579,8 @@ const dropCross = (): SkPath => (crossPath ??= poly([[-9, -6], [-6, -9], [0, -3]
 const dropPlus = (): SkPath => (plusPath ??= poly([[-2.2, -9], [2.2, -9], [2.2, -2.2], [9, -2.2], [9, 2.2], [2.2, 2.2], [2.2, 9], [-2.2, 9], [-2.2, 2.2], [-9, 2.2], [-9, -2.2], [-2.2, -2.2]]));
 
 /** How a picture is laid out, in its own pixels. The same numbers as tools/art/art.py. */
+/** The height of the cliff's picture in its own pixels. The same number as tools/art/cliff.py. */
+const CLIFF_HEIGHT = 192;
 const ART_TILE = 256;
 /** Room in a picture below its ground's nearest corner, for what hangs over the island's edge. */
 const ART_FOOT = 128;
@@ -1359,9 +1363,11 @@ const Board: React.FC<BoardProps> = ({
     const special = new Map(NODE_KINDS.map(kind => [kind, Skia.PathBuilder.Make()]));
     const all = Skia.PathBuilder.Make();
     // The rock under the island: a face hanging from every edge with nothing beyond it toward the viewer.
-    const underRight = Skia.PathBuilder.Make();
-    const underLeft = Skia.PathBuilder.Make();
+    // One stretch of cliff for each straight run of edge, so the rock's picture can be hung from its top.
+    const runs = new Map<string, { path: SkPathBuilder; left: boolean; ox: number; oy: number; ax: number; ay: number }>();
+    const lip = Skia.PathBuilder.Make();
     const depth = UNDERSIDE * rise;
+    const turf = LIP * rise;
     const land = (x: number, y: number) => x >= 0 && y >= 0 && x < grid && y < grid && !run.tiles[y * grid + x]!.gap;
     // The sides of a tile that face the viewer: from a corner two of them, from a side the one in front.
     // Each is the step to the tile beyond it, the two corners it runs between, and which way it leans.
@@ -1385,12 +1391,29 @@ const Board: React.FC<BoardProps> = ({
         const y = Math.floor(i / grid);
         for (const face of faces) {
           if (land(x + face.sx, y + face.sy)) continue;
-          const under = face.out.x < -0.5 ? underLeft : underRight;
+          // Edges in one line (the same column, or the same row) share a stretch.
+          const key = `${face.sx},${face.sy},${face.sx !== 0 ? x : y}`;
+          let stretch = runs.get(key);
+          if (!stretch) {
+            stretch = { path: Skia.PathBuilder.Make(), left: face.out.x < -0.5, ox: c.x + face.a.x, oy: c.y + face.a.y, ax: face.b.x - face.a.x, ay: face.b.y - face.a.y };
+            runs.set(key, stretch);
+          }
+          const under = stretch.path;
+          // The rock hangs lower in the middle of each tile than at its corners, some more than others: a ragged underside.
+          const hang = 0.95 + (((i * 2654435761 + face.sx * 97 + face.sy * 31) >>> 0) % 100) / 180;
+          const mx = c.x + (face.a.x + face.b.x) / 2;
+          const my = c.y + (face.a.y + face.b.y) / 2;
           under.moveTo(c.x + face.a.x, c.y + face.a.y);
           under.lineTo(c.x + face.b.x, c.y + face.b.y);
           under.lineTo(c.x + face.b.x, c.y + face.b.y + depth * face.b.drop);
+          under.lineTo(mx, my + depth * ((face.a.drop + face.b.drop) / 2) * hang);
           under.lineTo(c.x + face.a.x, c.y + face.a.y + depth * face.a.drop);
           under.close();
+          lip.moveTo(c.x + face.a.x, c.y + face.a.y);
+          lip.lineTo(c.x + face.b.x, c.y + face.b.y);
+          lip.lineTo(c.x + face.b.x, c.y + face.b.y + turf);
+          lip.lineTo(c.x + face.a.x, c.y + face.a.y + turf);
+          lip.close();
         }
       }
       tileShape(all, geo, c.x, c.y);
@@ -1401,14 +1424,21 @@ const Board: React.FC<BoardProps> = ({
       plain: plain.build(),
       special: NODE_KINDS.map(kind => ({ kind, path: special.get(kind)!.build() })),
       all: all.build(),
-      underRight: underRight.build(),
-      underLeft: underLeft.build(),
+      cliffs: [...runs.entries()].map(([key, run]) => ({
+        key,
+        path: run.path.build(),
+        left: run.left,
+        // The rock's picture: along the edge one tile for every GROUND_TILE pixels, and straight down its whole height.
+        matrix: Skia.Matrix([run.ax / GROUND_TILE, 0, run.ox, run.ay / GROUND_TILE, (depth * 1.5) / CLIFF_HEIGHT, run.oy, 0, 0, 1]),
+      })),
+      lip: lip.build(),
     };
   }, [run.tiles, centre, geo, rise, grid]);
 
   // The grass picture is painted from straight above. This lays it on the ground as the tiles lie:
   // squashed and sheared by the view, and turned with the island so a patch stays on its own tile.
   const grass = groundArt(art);
+  const rock = cliffArt(art);
   const grassMatrix = useMemo(() => {
     const cos = [1, 0, -1, 0][facing % 4]!;
     const sin = [0, 1, 0, -1][facing % 4]!;
@@ -1712,8 +1742,16 @@ const Board: React.FC<BoardProps> = ({
           )}
           <Group transform={worldTransform}>
             <Path path={windPath} color="#FFFFFF" style="stroke" strokeWidth={4} strokeCap="round" strokeJoin="round" opacity={0.75} />
-            <Path path={ground.underLeft} color="#5A4A3C" />
-            <Path path={ground.underRight} color="#74624F" />
+            {ground.cliffs.map(cliff => (
+              <React.Fragment key={cliff.key}>
+                <Path path={cliff.path} color={cliff.left ? '#5A4A3C' : '#74624F'}>
+                  {rock && <ImageShader image={rock} tx="repeat" ty="clamp" fit="none" matrix={cliff.matrix} />}
+                </Path>
+                {/* The side turned from the sun is darker. */}
+                {rock && cliff.left && <Path path={cliff.path} color="#1B1420" opacity={0.28} />}
+              </React.Fragment>
+            ))}
+            <Path path={ground.lip} color="#4E9A55" />
             <Path path={ground.all} color="#5E6B7A" />
             <Path path={ground.plain} color={GROUND.plain}>
               {grass && <ImageShader image={grass} tx="repeat" ty="repeat" fit="none" matrix={grassMatrix} />}

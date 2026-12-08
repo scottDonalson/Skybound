@@ -35,6 +35,7 @@ export const ART: Record<string, number> = {
   'blocker-thickCloudbank-v5': require('../../assets/art/blocker-thickCloudbank-v5.png'),
   'blocker-thickCloudbank-v6': require('../../assets/art/blocker-thickCloudbank-v6.png'),
   'blocker-thickCloudbank-v7': require('../../assets/art/blocker-thickCloudbank-v7.png'),
+  'cliff': require('../../assets/art/cliff.png'),
   'condenser': require('../../assets/art/condenser.png'),
   'condenser-v1': require('../../assets/art/condenser-v1.png'),
   'condenser-v2': require('../../assets/art/condenser-v2.png'),
