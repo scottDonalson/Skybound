@@ -14,8 +14,9 @@
 import React, { useEffect, useRef, useState } from 'react';
 import { Animated, Easing, Image, LayoutChangeEvent, StyleSheet, Text, View as RNView } from 'react-native';
 import { roomArt, workerArt } from './art';
+import { RoomPicture } from './RoomPicture';
 import { workforceNeeded, type Building, type Ctx, type View } from '@skybound/sim';
-import { BUILDING_LOOK, EFFECT_LOOK, FALLBACK_BUILDING, FALLBACK_GESTURE, FALLBACK_JOBS, GESTURE, GOOD_ICON, JOBS, ROOMS, STATION_EFFECT, type Effect } from './look';
+import { BUILDING_LOOK, EFFECT_LOOK, FALLBACK_BUILDING, FALLBACK_GESTURE, FALLBACK_JOBS, GESTURE, GOOD_ICON, JOBS, ROOM_MOTION, ROOMS, STATION_EFFECT, type Effect } from './look';
 
 /** A room is three wide by two tall on every phone, so one picture fits them all (docs/09-art-guide.md). */
 const STAGE_SHAPE = 2 / 3;
@@ -334,7 +335,15 @@ export function Room({ ctx, view, building }: { ctx: Ctx; view: View; building: 
       {width > 0 && (
         <>
           {picture !== null ? (
-            <Image source={picture} style={{ position: 'absolute', left: 0, top: 0, width, height }} resizeMode="stretch" />
+            <RoomPicture
+              source={picture}
+              width={width}
+              height={height}
+              motions={ROOM_MOTION[building.type] ?? (['none', 'none', 'none'] as const)}
+              xs={[inAt.x, benchAt.x, outAt.x]}
+              cy={mid}
+              pace={stepped(making)}
+            />
           ) : (
             <RNView style={[styles.path, { left: inAt.x, width: outAt.x - inAt.x, top: mid - 30 }]} />
           )}

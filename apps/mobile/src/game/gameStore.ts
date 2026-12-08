@@ -120,6 +120,8 @@ interface Saved {
   sound: boolean;
   /** Whether the phone buzzes on picking up, dropping and upgrading. */
   haptics: boolean;
+  /** Whether buildings on the map wear a tag of dots for their level. A stalled building is always marked. */
+  tags: boolean;
   /** Whether the map is looked at straight down. Remembered between sessions. */
   topDown: boolean;
   /** Eighths of a turn clockwise the map is being looked at from: 0 to 7. Even ones are from a corner, odd ones from a side. */
@@ -181,6 +183,7 @@ interface GameState extends Saved {
   restart: (now: number, start: string) => void;
   setGuide: (on: boolean) => void;
   setHaptics: (on: boolean) => void;
+  setTags: (on: boolean) => void;
   setSound: (on: boolean) => void;
   /** Put a tip away for good. */
   seeTip: (key: string) => void;
@@ -303,6 +306,7 @@ const fresh: Saved = {
   viewing: worldDef.home.id,
   guide: true,
   haptics: true,
+  tags: true,
   sound: true,
   tipsSeen: [],
   topDown: false,
@@ -419,6 +423,7 @@ export const useGame = create<GameState>()(
 
       setGuide: on => set({ guide: on }),
       setHaptics: on => set({ haptics: on }),
+      setTags: on => set({ tags: on }),
       setSound: on => set({ sound: on }),
       seeTip: key => set(state => ({ tipsSeen: (state.tipsSeen ?? []).includes(key) ? state.tipsSeen : [...(state.tipsSeen ?? []), key] })),
       setTopDown: on => set({ topDown: on }),
@@ -545,6 +550,7 @@ export const useGame = create<GameState>()(
         viewing: state.viewing,
         guide: state.guide,
         haptics: state.haptics,
+        tags: state.tags,
         sound: state.sound,
         tipsSeen: state.tipsSeen,
         topDown: state.topDown,

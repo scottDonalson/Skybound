@@ -99,6 +99,7 @@ export const GameScreen: React.FC = () => {
   // Choosing where to begin: asked for from the menu, or on a first game that has not been asked yet.
   const [choosing, setChoosing] = useState(false);
   const hapticsOn = useGame(s => s.haptics) ?? true;
+  const tagsOn = useGame(s => s.tags) ?? true;
   const soundOn = useGame(s => s.sound) ?? true;
   const toastTimer = useRef<ReturnType<typeof setTimeout> | null>(null);
 
@@ -416,6 +417,7 @@ export const GameScreen: React.FC = () => {
           topDown={topDown}
           turns={facing}
           season={seasonHere?.season.id ?? null}
+          tags={tagsOn}
           onPickUp={onPickUp}
           onTapTile={onTapTile}
           onDrop={onDrop}
@@ -638,6 +640,7 @@ export const GameScreen: React.FC = () => {
               { label: 'Guide', on: guideOn, set: () => useGame.getState().setGuide(!guideOn) },
               { label: 'Sound', on: soundOn, set: () => useGame.getState().setSound(!soundOn) },
               { label: 'Vibration', on: hapticsOn, set: () => useGame.getState().setHaptics(!hapticsOn) },
+              { label: 'Level dots over buildings', on: tagsOn, set: () => useGame.getState().setTags(!tagsOn) },
               { label: 'Look straight down at the map', on: topDown, set: () => useGame.getState().setTopDown(!topDown) },
             ].map(option => (
               <TouchableOpacity key={option.label} style={styles.setting} onPress={option.set}>

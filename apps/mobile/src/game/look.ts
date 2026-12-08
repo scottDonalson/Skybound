@@ -216,6 +216,24 @@ export const GESTURE: Record<string, string> = {
 };
 export const FALLBACK_GESTURE = 'hammer';
 
+/** How the paint of a station moves while it is at work (RoomPicture.tsx). */
+export type Motion = 'fire' | 'sway' | 'water' | 'glow' | 'spin' | 'none';
+/** For each workplace, what its three stations do: bringing in, working, sending out. */
+export const ROOM_MOTION: Record<string, readonly [Motion, Motion, Motion]> = {
+  driftNet: ['sway', 'sway', 'none'],
+  condenser: ['none', 'fire', 'water'],
+  skyGarden: ['water', 'sway', 'none'],
+  oreCollector: ['none', 'glow', 'none'],
+  smelter: ['glow', 'fire', 'none'],
+  cottonField: ['sway', 'sway', 'none'],
+  loom: ['spin', 'sway', 'none'],
+  workshop: ['none', 'none', 'none'],
+  resinTap: ['none', 'glow', 'glow'],
+  lampworks: ['none', 'fire', 'glow'],
+  grainTerrace: ['water', 'sway', 'sway'],
+  bakehouse: ['none', 'fire', 'none'],
+};
+
 /** What rises from a station while it is at work. */
 export type Effect = 'fire' | 'sparks' | 'steam' | 'dust' | 'leaves' | 'lint' | 'none';
 /** For each workplace, what its three stations give off: bringing in, working, sending out. */
@@ -235,7 +253,7 @@ export const STATION_EFFECT: Record<string, readonly [Effect, Effect, Effect]> =
 };
 /** How each looks: its colour, how big a mote of it is, how high it rises, and whether the station glows. */
 export const EFFECT_LOOK: Record<Exclude<Effect, 'none'>, { colour: string; size: number; rise: number; glow: boolean }> = {
-  fire: { colour: '#FFB347', size: 7, rise: 40, glow: true },
+  fire: { colour: '#FFB347', size: 5, rise: 40, glow: false },
   sparks: { colour: '#FFE066', size: 4, rise: 46, glow: false },
   steam: { colour: '#FFFFFF', size: 11, rise: 44, glow: false },
   dust: { colour: '#D9C7A3', size: 8, rise: 26, glow: false },

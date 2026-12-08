@@ -614,7 +614,10 @@ const BuildingSprite = React.memo(function BuildingSprite({
   h = 1,
   image = null,
   mirrored = false,
+  tags = true,
 }: {
+  /** Whether to show the level and layout dots. A stalled mark is shown regardless. */
+  tags?: boolean;
   geo: Geometry;
   type: string;
   level: number;
@@ -669,7 +672,7 @@ const BuildingSprite = React.memo(function BuildingSprite({
         <SkiaText font={labelFont} text={letter} x={-labelWidth(letter) / 2} y={4} color="#1F2430" />
       )}
       {/* A tag over the roof, where nothing in front can hide it: a mark when stalled (its shape says why), then a pip for each level: an arrow up in gold when the layout gives a bonus, an arrow down in red when hauling costs it. A plain level 1 building has nothing to say and gets none. */}
-      {(level > 1 || stalled || boosted || slowed) && (
+      {(stalled || (tags && (level > 1 || boosted || slowed))) && (
         <>
           <RoundedRect x={-tagW / 2} y={tagY - 5} width={tagW} height={10} r={5} color="#1F2430" opacity={0.85} />
           {stalled && status && (
@@ -926,6 +929,8 @@ interface BoardProps {
   half?: boolean;
   /** The season here (its id), for how the sky and ground look. */
   season?: string | null;
+  /** Whether buildings wear their level as a tag of dots. One that has stalled is marked either way. */
+  tags?: boolean;
   /** Look straight down instead of from an angle. */
   topDown?: boolean;
   onTapTile: (tile: number) => void;
@@ -945,6 +950,7 @@ const Board: React.FC<BoardProps> = ({
   facing,
   half = false,
   season = null,
+  tags = true,
   topDown = false,
   onPickUp,
   onTapTile,
@@ -1532,6 +1538,7 @@ const Board: React.FC<BoardProps> = ({
           <Group key={`building-${building.id}`} transform={[{ translateX: corner.x + off.x }, { translateY: corner.y + off.y }]}>
             <BuildingSprite
               geo={geo}
+              tags={tags}
               w={w}
               h={h}
               type={building.type}
@@ -1562,7 +1569,7 @@ const Board: React.FC<BoardProps> = ({
       }
     }
     return out;
-  }, [run.tiles, run.buildings, run.crews, run.keelRiggedAt, view.frontier, view.hints, view.stalled, view.bonuses, view.stations, view.work, view.keel.reachable, toil, pictureOf, grid, keel, dragging, geo, half, centre, viewport, size, gapCount, defs, art]);
+  }, [run.tiles, run.buildings, run.crews, run.keelRiggedAt, view.frontier, view.hints, view.stalled, view.bonuses, view.stations, view.work, view.keel.reachable, toil, pictureOf, grid, keel, dragging, geo, half, centre, viewport, size, gapCount, defs, art, tags]);
 
   // A ring spreads from wherever something was just built, upgraded or cleared.
   const pulse = useSharedValue(1);
