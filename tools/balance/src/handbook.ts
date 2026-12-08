@@ -86,6 +86,7 @@ const made = new Date().toISOString().slice(0, 10);
 
 const NAV: [string, string][] = [
   ['welcome.html', 'Start here'],
+  ['world.html', 'The world'],
   ['index.html', 'Start'],
   ['buildings.html', 'Buildings'],
   ['people.html', 'People'],
@@ -255,6 +256,7 @@ function buildIndex(): void {
     `<p class="lede">A handbook for the game, written by the game. It lists what there is to build, who lives on your islands, what things cost and how the rules work, exactly as they are in the version below.</p>
 <div class="cards">
 <a class="card" href="welcome.html"><b>Start here</b><span>For testers: installing, what to try, and how to tell us what you think</span></a>
+<a class="card" href="world.html"><b>The world</b><span>The Heart, the Girdle and the clans: why there are islands and no ground</span></a>
 <a class="card" href="buildings.html"><b>Buildings</b><span>${buildings.length} of them: what each costs, makes and needs</span></a>
 <a class="card" href="people.html"><b>People</b><span>${rules.tiers.map(t => t.name).join(', ')}</span></a>
 <a class="card" href="coin.html"><b>Coin</b><span>Tax, upkeep, the purse and every price</span></a>
@@ -305,7 +307,7 @@ function buildWelcome(): void {
   page(
     'welcome.html',
     'Start here',
-    `<p class="lede">Thank you for trying ${NAME} early. It is an unfinished game about settling islands in the sky: you clear the cloud, build, and keep your people supplied. This page is all you need to begin.</p>
+    `<p class="lede">Thank you for trying ${NAME} early. It is an unfinished game about settling the pieces of <a href="world.html">a world that never came together</a>: you clear the cloud, build, and keep your people supplied. This page is all you need to begin.</p>
 
 <h2>Installing it</h2>
 <p>For now the game runs on <b>Android phones</b> only, and it is not in the Play Store yet.</p>
@@ -348,6 +350,58 @@ function buildWelcome(): void {
 <li>Later islands and the late game have had the least testing. If the numbers stop making sense, that is worth telling us.</li>
 </ul>`,
     `The one page of this handbook written by hand, for testers. Last built ${made}, for version <code>${stamp}</code>.`
+  );
+}
+
+/**
+ * The setting, told for a player. Written by hand from docs/01-game-design.md, section 12, which is
+ * where it is decided: change it there first. What the late game holds (what the Heart is) is left
+ * out on purpose.
+ */
+function buildWorld(): void {
+  const tiers = rules.tiers.map(t => t.name);
+  page(
+    'world.html',
+    'The Unfinished World',
+    `<p class="lede">There is no planet. There never was one.</p>
+
+<h2>The Heart</h2>
+<p>At the middle of everything is the <b>Heart</b>: something small, dark and immensely heavy. Around it, where a world should have formed, the land never came together. It circles the Heart in thousands of pieces, from pebbles to islands a day's walk across.</p>
+<p>It never will come together. This close to the Heart, its pull tears apart anything that tries to grow large. The world is not broken. It is unfinished.</p>
+
+<h2>The Girdle</h2>
+<p>The pieces share one thing: the <b>Girdle</b>, a great ring of air that the Heart holds along the same path. It is thickest in the middle, where the islands are, and thins to nothing above and below. Cloud, rain and storm all happen inside it. Everything alive lives inside it.</p>
+<p>Down is toward the Heart, and storms come up from below. Look low in the sky from your first island and you can see it.</p>
+
+<h2>The Skyward Clans</h2>
+<p>The clans do not think of their islands as floating. To them the islands are simply the world, and the idea of ground that goes on in every direction is a children's story.</p>
+<p>Three kinds of people make a sky town. <b>${esc(tiers[0] ?? '')}</b> cling on wherever there is land to stand on. <b>${esc(tiers[1] ?? '')}</b> make the rope and sail a town runs on. <b>${esc(tiers[2] ?? '')}</b> build the ships and fly them. <a href="people.html">What each of them needs</a> is the reason anything is made at all.</p>
+
+<h2>Why the game is as it is</h2>
+<p>None of this is decoration. It is the reason for rules you will meet.</p>
+<div class="scroll">${table(
+      ['In the game', 'In the world'],
+      [
+        ['Islands are separate and small', 'They are pieces of a world that could not form'],
+        ['Cloud, overgrowth, rock and storm cover land you have not cleared', 'The weather and debris of the Girdle, settled on land nobody has claimed'],
+        ['Driftwood is the first thing you gather, with nets', 'The air between islands is full of what should have been land: timber and wreckage, there for the catching'],
+        ['Every island has a <b>Keelstone</b> to dig out and rig', 'The heavy heart of an island. Rigged, it holds the island steady and lets it be steered. Unrigged, the island wanders, and every trip to it takes twice as long'],
+        ['Islands have to be scouted for', 'Each is on its own path round the Heart, so what is near you has to be found, and changes'],
+        ['Ships carry goods between your islands', 'No island has everything, and nothing stays where it was'],
+        ['An island can be brought home and joined to yours', 'With its Keelstone rigged and sails raised, a piece of the world can be sailed to another and made fast'],
+        ['Each island has its own wind', 'The Girdle is always moving, and every island sits in it differently'],
+      ]
+    )}</div>
+
+<h2>How people here talk</h2>
+<ul>
+<li>Nobody says "floating islands" or "the surface". There is no surface.</li>
+<li>Distance is measured in time: an island is "four days out and closing".</li>
+<li>The world is beautiful, and nobody in it thinks of it as broken.</li>
+</ul>
+
+<p class="note">The idea rests on something real. A body that circles close to something very dense cannot hold itself together or join with its neighbours, which is why Saturn has rings where a moon might have been. A ring of air held along an orbit is real too, though the real ones are thin. The game takes its liberties from there: the Girdle is far thicker than nature would allow, and an island has ordinary ground underfoot. It aims to feel reasoned, not to pass review.</p>`,
+    `Written by hand, from the game's design. Last built ${made}, for version <code>${stamp}</code>.`
   );
 }
 
@@ -694,6 +748,7 @@ if (existsSync(ART)) {
 }
 buildIndex();
 buildWelcome();
+buildWorld();
 buildBuildings();
 buildPeople();
 buildCoin();

@@ -158,7 +158,7 @@ export const sprints: SprintTemplate[] = [
     }),
     output: { cottonField: 2 },
     weights: { berries: 2, cloth: 16 },
-    track: track(260000),
+    track: track(200000),
     durationSeconds: DAY,
   },
 ];
