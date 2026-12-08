@@ -48,10 +48,7 @@ as the app's id (`android.package` in `app.json`) has not changed.
 
 ## Before a store, not before testers
 
-- **The app's id** is `com.skybound.game`, from the working title. Once an app is on Google Play
-  its id can never change, so settle the name (Ventorum) and change the id before the first store
-  upload. Changing it later than that makes a different app, and testers lose their saves.
-- **The name shown under the icon** is still "Skybound" (`name` in `app.json`).
+- **The app's id** is `com.ventorum.game` (changed from the working title's on 2026-12-08, before any tester had the game). Once an app is on Google Play its id can never change, and changing it makes a different app: everyone who has it starts again. Leave it alone from here on.
 - **iPhone** builds need a paid Apple developer account; nothing here covers them.
 
 ## The size of the art
