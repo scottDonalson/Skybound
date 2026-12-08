@@ -13,10 +13,12 @@ A picture is a PNG with a transparent background, named for what it shows:
     dwelling-winter.png      the same building in one season (spring, summer, autumn, winter)
     dwelling-v1.png          the same building seen after the island is turned a quarter (v1, v2, v3)
     dwelling-v4.png          and from the four sides between: each of those an eighth of a turn on (v4 to v7)
-    blocker-cloudbank.png    a blocker
+    blocker-cloudbank.png    a blocker (and -v1 to -v7 for the other sides, as for a building)
+    ground.png               the island's grass, from straight above, repeating (tools/art/ground.py paints it)
     keel.png, keel-rigged.png   the Keelstone
     room-smelter.png         the room inside a workplace, seen from above
-    worker.png               one of your people, as seen in the rooms
+    worker.png               one of your people, as seen in the rooms, standing
+    worker-walk1.png         and in a pose: walk1 walk0 walk2, carry1 carry0 carry2 (all facing right), work1 work2
 
 The game uses the most exact picture it has and falls back to the shape it
 draws itself, so pictures can be added one at a time.
@@ -61,6 +63,7 @@ ROOMS = [
 # A room is drawn three wide by two tall, whatever the phone.
 ROOM = (1200, 800)
 WORKER = (160, 224)
+GROUND = (768, 768)
 
 
 def canvas(w, h):
@@ -73,7 +76,7 @@ def footprint_of(name):
     if name in ('keel', 'keel-rigged'):
         return (1, 1)
     if name.startswith('blocker-'):
-        return (1, 1) if name[len('blocker-'):] in BLOCKERS else None
+        return (1, 1) if re.sub(r'-v[0-7]$', '', name[len('blocker-'):]) in BLOCKERS else None
     m = re.fullmatch(r'([A-Za-z]+)(-t[0-2])?(-[1-4])?(-(?:spring|summer|autumn|winter))?(-v[0-7])?', name)
     if not m or m.group(1) not in BUILDINGS:
         return None
@@ -86,8 +89,10 @@ def footprint_of(name):
 
 def wanted_size(name):
     """Width and height in pixels a picture of this name should have, or None if the game does not know the name."""
-    if name == 'worker':
+    if re.fullmatch(r'worker(-(walk|carry)[012]|-work[12])?', name):
         return WORKER
+    if name == 'ground':
+        return GROUND
     if name.startswith('room-'):
         return ROOM if name[len('room-'):] in ROOMS else None
     size = footprint_of(name)
@@ -112,7 +117,7 @@ def register():
             elif width < want_w // 2:
                 note = f'  note: {width}x{height} is small; {want_w}x{want_h} stays sharp when zoomed in.'
             # A room fills its canvas; everything else stands on ground the game draws.
-            if not name.startswith('room-') and image.mode not in ('RGBA', 'LA') and 'transparency' not in image.info:
+            if not name.startswith('room-') and name != 'ground' and image.mode not in ('RGBA', 'LA') and 'transparency' not in image.info:
                 note += '  WARNING: no transparency: it will be drawn as a solid rectangle.'
             print(f'  ok       {name}.png{note}')
         kept.append(name)

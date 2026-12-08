@@ -16,7 +16,7 @@ export type ArtSet = ReadonlyMap<string, SkImage>;
 export const NO_ART: ArtSet = new Map();
 
 // Rooms and people are drawn with ordinary views, not on the map: only the rest is loaded for it.
-const NAMES = Object.keys(ART).filter(name => !name.startsWith('room-') && name !== 'worker');
+const NAMES = Object.keys(ART).filter(name => !name.startsWith('room-') && !name.startsWith('worker'));
 
 function Slot({ name, onImage }: { name: string; onImage: (name: string, image: SkImage) => void }) {
   const image = useImage(ART[name]!);
@@ -74,14 +74,27 @@ export function roomArt(type: string): number | null {
   return ART[`room-${type}`] ?? null;
 }
 
-/** The picture of one of your people, for an ordinary Image, or null. */
-export function workerArt(): number | null {
-  return ART['worker'] ?? null;
+/**
+ * The picture of one of your people, for an ordinary Image, or null. Without a pose they stand
+ * facing you. The walking and carrying poses (`walk1`, `walk0`, `walk2`, `carry1`, ...) face right;
+ * `work1` and `work2` are an arm raised and brought down.
+ */
+export function workerArt(pose?: string): number | null {
+  return (pose ? ART[`worker-${pose}`] : ART['worker']) ?? null;
 }
 
-export function blockerPicture(art: ArtSet, blocker: string): SkImage | null {
-  return art.get(`blocker-${blocker}`) ?? null;
+/** A blocker's picture from the side it is seen from (`view` as for a building), or its front, or null. */
+export function blockerPicture(art: ArtSet, blocker: string, view = 0): SkImage | null {
+  return (view !== 0 ? art.get(`blocker-${blocker}-v${view}`) : undefined) ?? art.get(`blocker-${blocker}`) ?? null;
 }
+
+/** The grass laid over the island: one square picture from straight above, repeated. */
+export function groundArt(art: ArtSet): SkImage | null {
+  return art.get('ground') ?? null;
+}
+
+/** How many pixels of the ground picture cover one tile. The same number as tools/art/ground.py. */
+export const GROUND_TILE = 128;
 
 export function keelArt(art: ArtSet, rigged: boolean): SkImage | null {
   return (rigged ? art.get('keel-rigged') : undefined) ?? art.get('keel') ?? null;

@@ -158,6 +158,9 @@ def add_bevels():
     for obj in list(bpy.data.objects):
         if obj.type != 'MESH' or obj.name.startswith(PREFIX) or obj.modifiers:
             continue
+        # Something shaded smooth all over (a cloud, a person) is round already.
+        if obj.data.polygons and all(polygon.use_smooth for polygon in obj.data.polygons):
+            continue
         # A box that was sized by scaling has its scale made real first, or the rounding would be
         # stretched along with it.
         obj.data = obj.data.copy()

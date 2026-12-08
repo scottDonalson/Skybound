@@ -27,6 +27,7 @@ import {
   vec,
   Group,
   Image as SkiaImage,
+  ImageShader,
   Path,
   Rect,
   Skia,
@@ -58,7 +59,7 @@ import {
   SEASON_LOOK,
   type BoxColours,
 } from './look';
-import { ArtLoader, NO_ART, blockerPicture, buildingArt, keelArt, type ArtSet } from './art';
+import { ArtLoader, GROUND_TILE, NO_ART, blockerPicture, buildingArt, groundArt, keelArt, type ArtSet } from './art';
 
 // ---------------------------------------------------------------------------
 // Geometry. Tile (0,0) is centred on the world origin.
@@ -1405,6 +1406,23 @@ const Board: React.FC<BoardProps> = ({
     };
   }, [run.tiles, centre, geo, rise, grid]);
 
+  // The grass picture is painted from straight above. This lays it on the ground as the tiles lie:
+  // squashed and sheared by the view, and turned with the island so a patch stays on its own tile.
+  const grass = groundArt(art);
+  const grassMatrix = useMemo(() => {
+    const cos = [1, 0, -1, 0][facing % 4]!;
+    const sin = [0, 1, 0, -1][facing % 4]!;
+    const mid = (grid - 1) / 2;
+    // A point of the picture, in tiles from the island's first corner, to where the board has it.
+    const turned = (gx: number, gy: number) => ({ x: cos * (gx - mid) - sin * (gy - mid) + mid, y: sin * (gx - mid) + cos * (gy - mid) + mid });
+    const o = turned(-0.5, -0.5);
+    const origin = at(geo, o.x, o.y);
+    const ax = at(geo, cos, sin);
+    const ay = at(geo, -sin, cos);
+    const t = GROUND_TILE;
+    return Skia.Matrix([ax.x / t, ay.x / t, origin.x, ax.y / t, ay.y / t, origin.y, 0, 0, 1]);
+  }, [geo, grid, facing]);
+
   const gapCount = useMemo(() => run.tiles.reduce((n, t) => n + (t.gap ? 1 : 0), 0), [run.tiles]);
 
   const sprites = useMemo(() => {
@@ -1466,7 +1484,7 @@ const Board: React.FC<BoardProps> = ({
               frontier={entry !== undefined}
               hintColour={hintColour}
               progress={clearing.get(i) ?? null}
-              image={blockerPicture(art, tile.blocker)}
+              image={blockerPicture(art, tile.blocker, (facing % 4) + (half ? 4 : 0))}
               clock={toil}
             />
           </Group>
@@ -1697,13 +1715,15 @@ const Board: React.FC<BoardProps> = ({
             <Path path={ground.underLeft} color="#5A4A3C" />
             <Path path={ground.underRight} color="#74624F" />
             <Path path={ground.all} color="#5E6B7A" />
-            <Path path={ground.plain} color={GROUND.plain} />
+            <Path path={ground.plain} color={GROUND.plain}>
+              {grass && <ImageShader image={grass} tx="repeat" ty="repeat" fit="none" matrix={grassMatrix} />}
+            </Path>
             {ground.special.map(s => (
               <Path key={s.kind} path={s.path} color={GROUND[s.kind]} />
             ))}
             {/* The season lies over the ground: green after rain, gold in the gales, white in the stillness. */}
             {season && SEASON_LOOK[season] ? <Path path={ground.all} color={SEASON_LOOK[season]!.wash} opacity={SEASON_LOOK[season]!.washOpacity} /> : null}
-            <Path path={ground.all} color={GROUND.line} style="stroke" strokeWidth={1} opacity={0.5} />
+            <Path path={ground.all} color={GROUND.line} style="stroke" strokeWidth={1} opacity={grass ? 0.3 : 0.5} />
 
             {roads && (
               <>

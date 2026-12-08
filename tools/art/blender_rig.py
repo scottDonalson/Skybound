@@ -255,8 +255,13 @@ def render_worker(name, out):
     for obj in bpy.data.objects:
         if obj.type == 'LIGHT' and not obj.name.startswith(PREFIX):
             obj.hide_render = True
+    # The same finish as the buildings: rounded edges, richer light, a shadow at the feet.
+    sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
+    import blender_polish
+    blender_polish.prepare(None, 1, 1)
     bpy.context.scene.render.filepath = os.path.join(out, name + '.png')
     bpy.ops.render.render(write_still=True)
+    blender_polish.add_shadow(bpy.context.scene.render.filepath)
     print(f'RIG: rendered {name} into {out}')
 
 

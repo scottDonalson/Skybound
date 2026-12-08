@@ -32,6 +32,32 @@ interface Point {
   y: number;
 }
 
+/** Milliseconds for the four pictures of a walk (stride, passing, stride, passing) at full pace. */
+const STRIDE = 560;
+const INSTANT = 0.001;
+
+/**
+ * Someone mid-step: the pictures of a walk laid on top of each other, one shown at a time as `step`
+ * runs from 0 to 4. `kind` is with empty hands or with a load. The pictures face right.
+ */
+function Strider({ step, kind, left }: { step: Animated.Value; kind: 'walk' | 'carry'; left: boolean }) {
+  const frames = [
+    { pose: `${kind}1`, on: { inputRange: [0, 1 - INSTANT, 1, 4], outputRange: [1, 1, 0, 0] } },
+    { pose: `${kind}0`, on: { inputRange: [0, 1 - INSTANT, 1, 2 - INSTANT, 2, 3 - INSTANT, 3, 4], outputRange: [0, 0, 1, 1, 0, 0, 1, 1] } },
+    { pose: `${kind}2`, on: { inputRange: [0, 2 - INSTANT, 2, 3 - INSTANT, 3, 4], outputRange: [0, 0, 1, 1, 0, 0] } },
+  ];
+  return (
+    <RNView style={[styles.pictured, left && styles.mirrored]}>
+      {frames.map(frame => {
+        const picture = workerArt(frame.pose);
+        return picture === null ? null : (
+          <Animated.Image key={frame.pose} source={picture} style={[styles.pictured, styles.stacked, { opacity: step.interpolate(frame.on) }]} resizeMode="contain" />
+        );
+      })}
+    </RNView>
+  );
+}
+
 function Figure({ colour, faded = false }: { colour: string; faded?: boolean }) {
   const picture = workerArt();
   if (picture !== null) return <Image source={picture} style={[styles.pictured, faded && styles.faded]} resizeMode="contain" />;
@@ -49,13 +75,24 @@ function Figure({ colour, faded = false }: { colour: string; faded?: boolean }) 
  */
 function Carrier({ from, to, pace, offset, carrying, colour }: { from: Point; to: Point; pace: number; offset: number; carrying: string; colour: string }) {
   const round = useRef(new Animated.Value(0)).current;
+  const step = useRef(new Animated.Value(0)).current;
   useEffect(() => {
     round.setValue(0);
+    step.setValue(0);
     if (pace <= 0) return;
     const loop = Animated.loop(Animated.timing(round, { toValue: 2, duration: ROUND_TRIP / pace, easing: Easing.linear, useNativeDriver: true }));
+    // Their legs keep their own time, so a slow carrier takes slow steps and not long ones.
+    const legs = Animated.loop(Animated.timing(step, { toValue: 4, duration: STRIDE / Math.max(0.5, pace), easing: Easing.linear, useNativeDriver: true }));
     loop.start();
-    return () => loop.stop();
-  }, [round, pace]);
+    legs.start();
+    return () => {
+      loop.stop();
+      legs.stop();
+    };
+  }, [round, step, pace]);
+  const strides = workerArt('walk1') !== null && workerArt('carry1') !== null && pace > 0;
+  // They carry toward `to` and come back with empty hands, facing the way they go.
+  const rightward = to.x >= from.x;
 
   // Keep clear of the ends, where two turning points would fall on the same instant.
   const e = 0.01;
@@ -86,7 +123,18 @@ function Carrier({ from, to, pace, offset, carrying, colour }: { from: Point; to
       ]}
     >
       <Animated.Text style={[styles.load, { opacity: round.interpolate(loaded) }]}>{carrying}</Animated.Text>
-      <Figure colour={colour} />
+      {strides ? (
+        <RNView style={styles.pictured}>
+          <Animated.View style={[styles.stacked, { opacity: round.interpolate(loaded) }]}>
+            <Strider step={step} kind="carry" left={!rightward} />
+          </Animated.View>
+          <Animated.View style={[styles.stacked, { opacity: round.interpolate({ ...loaded, outputRange: loaded.outputRange.map(v => 1 - v) }) }]}>
+            <Strider step={step} kind="walk" left={rightward} />
+          </Animated.View>
+        </RNView>
+      ) : (
+        <Figure colour={colour} />
+      )}
     </Animated.View>
   );
 }
@@ -108,14 +156,24 @@ function Hand({ at, pace, delay, colour, missing }: { at: Point; pace: number; d
     loop.start();
     return () => loop.stop();
   }, [bob, pace, delay, missing]);
+  const up = workerArt('work1');
+  const down = workerArt('work2');
   return (
     <Animated.View
       style={[
         styles.place,
-        { transform: [{ translateX: at.x }, { translateY: Animated.add(at.y, bob.interpolate({ inputRange: [0, 1], outputRange: [0, -5] })) }] },
+        { transform: [{ translateX: at.x }, { translateY: Animated.add(at.y, bob.interpolate({ inputRange: [0, 1], outputRange: [0, -3] })) }] },
       ]}
     >
-      <Figure colour={colour} faded={missing} />
+      {up !== null && down !== null && pace > 0 && !missing ? (
+        // The arm goes up as they rise and comes down as they settle.
+        <RNView style={styles.pictured}>
+          <Animated.Image source={down} style={[styles.pictured, styles.stacked, { opacity: bob.interpolate({ inputRange: [0, 0.5 - INSTANT, 0.5, 1], outputRange: [1, 1, 0, 0] }) }]} resizeMode="contain" />
+          <Animated.Image source={up} style={[styles.pictured, styles.stacked, { opacity: bob.interpolate({ inputRange: [0, 0.5 - INSTANT, 0.5, 1], outputRange: [0, 0, 1, 1] }) }]} resizeMode="contain" />
+        </RNView>
+      ) : (
+        <Figure colour={colour} faded={missing} />
+      )}
     </Animated.View>
   );
 }
@@ -275,7 +333,9 @@ const styles = StyleSheet.create({
     justifyContent: 'center',
   },
   padPainted: { backgroundColor: 'transparent' },
-  pictured: { width: 20, height: 28 },
+  pictured: { width: 26, height: 36 },
+  stacked: { position: 'absolute', left: 0, top: 0 },
+  mirrored: { transform: [{ scaleX: -1 }] },
   padSlow: { borderColor: '#FFD166', borderStyle: 'dashed' },
   padStopped: { borderColor: '#FF5C5C', borderStyle: 'dotted' },
   icon: { fontSize: 26 },
@@ -283,7 +343,7 @@ const styles = StyleSheet.create({
   stars: { position: 'absolute', bottom: 0, color: '#FFE066', fontSize: 10 },
   sparkle: { position: 'absolute', fontSize: 22 },
   label: { color: '#FFFFFF', fontSize: 11, fontWeight: '600', textAlign: 'center', marginTop: 4 },
-  place: { position: 'absolute', left: -9, top: -22, width: 18, alignItems: 'center' },
+  place: { position: 'absolute', left: -13, top: -30, width: 26, alignItems: 'center' },
   figure: { alignItems: 'center' },
   faded: { opacity: 0.25 },
   head: { width: 10, height: 10, borderRadius: 5, backgroundColor: '#F4D9B0', borderWidth: 1, borderColor: '#1F2430' },

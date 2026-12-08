@@ -117,6 +117,21 @@ All 1×1 (384 × 512 px).
 
 A blocker fills its whole tile, so its picture should cover the ground outline edge to edge. Blockers the player cannot reach yet are shown faded by the game; do not fade them yourself.
 
+### The ground, and the clouds
+
+**The grass** is one square picture seen from straight above, `ground.png` (768 px, six tiles each
+way, then it repeats). The game lays it over the island through the same view the tiles are drawn
+with, so the one picture serves all eight angles and stays put on its tiles as the island turns.
+`python tools/art/ground.py` paints it; to paint your own, keep the size, keep it seamless, and
+keep its overall colour near the plain green so the seasons still tint it. Tiles with something
+special in them (soil, ore) keep their flat colour, so they stand out.
+
+**Cloudbank, Thick Cloudbank and Stormwall** are 3D models like the buildings, in
+`Ventorum Working Images/blockers`. `tools/art/blender_clouds.py` built them (it leaves a file
+alone once it exists, so they can be reshaped by hand) and each is rendered like a one-tile
+building named `blocker-cloudbank` and so on, eight views. They bulge a little past the tile so
+banks side by side close up. Overgrowth and Rockfall are still drawn by the game.
+
 ## Rooms
 
 Every building that makes something has a room, opened with "Look inside" on its panel. A room is seen from straight above and never turns.
