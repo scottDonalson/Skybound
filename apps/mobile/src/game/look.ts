@@ -335,6 +335,13 @@ export const SEASON_LOOK: Record<string, { icon: string; sky: [string, string, s
   winter: { icon: '❄️', sky: ['#A9BCD0', '#D5E0EA', '#EEF3F7'], wash: '#FFFFFF', washOpacity: 0.38 },
 };
 
+/** What falls through the air in each season: over the whole map, and only for show. */
+export const SEASON_WEATHER: Record<string, { falls: 'rain' | 'leaves' | 'snow'; colour: string; opacity: number } | undefined> = {
+  spring: { falls: 'rain', colour: '#DCEBFA', opacity: 0.55 },
+  autumn: { falls: 'leaves', colour: '#E08A2B', opacity: 0.85 },
+  winter: { falls: 'snow', colour: '#FFFFFF', opacity: 0.9 },
+};
+
 /** What a season does, in a line: "💧 +25%  🪨 −25%". */
 export function seasonEffects(output: Readonly<Record<string, number>>): string {
   return Object.entries(output)

@@ -24,8 +24,10 @@ MODELS = os.path.normpath(os.path.join(ROOT, '..', 'Ventorum Working Images', 'v
 OUT = os.path.join(ROOT, 'apps', 'mobile', 'assets', 'art', 'traffic.png')
 
 ROWS = ['cart-walk1-loaded', 'cart-walk2-loaded', 'cart-walk1-empty', 'cart-walk2-empty', 'buggy-loaded', 'buggy-empty']
-CELL = 176
-ANCHOR = (88, 124)
+# The rows are repeated for each tier of your people, in their tunic: rows 0 to 5 the first tier, 6 to 11 the second, and so on.
+TIERS = 3
+CELL = 144
+ANCHOR = (72, 104)
 # Where the middle of a one-tile picture's ground is (as art.py lays a picture out).
 GROUND = (192, 320)
 
@@ -46,17 +48,18 @@ def run(args):
 
 def main():
     os.makedirs(MODELS, exist_ok=True)
-    sheet = Image.new('RGBA', (CELL * 8, CELL * len(ROWS)), (0, 0, 0, 0))
+    sheet = Image.new('RGBA', (CELL * 8, CELL * len(ROWS) * TIERS), (0, 0, 0, 0))
     left, top = GROUND[0] - ANCHOR[0], GROUND[1] - ANCHOR[1]
     with tempfile.TemporaryDirectory() as temp:
-        for row, name in enumerate(ROWS):
-            model = os.path.join(MODELS, name + '.blend')
-            run(['-b', '--factory-startup', '-P', os.path.join(HERE, 'blender_people.py'), '--', model, name])
+        for row, name in enumerate(ROWS * TIERS):
+            tier = row // len(ROWS)
+            model = os.path.join(MODELS, name + (f'-t{tier}' if tier else '') + '.blend')
+            run(['-b', '--factory-startup', '-P', os.path.join(HERE, 'blender_people.py'), '--', model, name, '0', str(tier)])
             run(['-b', model, '-P', os.path.join(HERE, 'blender_rig.py'), '--', 'render', name, '1', '1', temp])
             for view in range(8):
                 picture = Image.open(os.path.join(temp, name + ('' if view == 0 else f'-v{view}') + '.png')).convert('RGBA')
                 sheet.paste(picture.crop((left, top, left + CELL, top + CELL)), (view * CELL, row * CELL))
-            print('rendered', name, flush=True)
+            print('rendered', name, 'tier', tier, flush=True)
     sheet.save(OUT)
     print('wrote', OUT, sheet.size)
     subprocess.run([sys.executable, os.path.join(HERE, 'art.py')], check=True, capture_output=True)

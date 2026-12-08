@@ -140,7 +140,18 @@ sides and packs the lot into one sheet, `traffic.png`, which the game cuts its p
 `Ventorum Working Images/blockers`. `tools/art/blender_clouds.py` built them (it leaves a file
 alone once it exists, so they can be reshaped by hand) and each is rendered like a one-tile
 building named `blocker-cloudbank` and so on, eight views. They bulge a little past the tile so
-banks side by side close up. Overgrowth and Rockfall are still drawn by the game.
+banks side by side close up.
+
+**Overgrowth, Rockfall and the Keelstone** are models as well, built by
+`tools/art/blender_scenery.py` into the same folder (`keel` and `keel-rigged` are rendered from one
+side only: delete the `-v1` to `-v7` pictures a render leaves).
+
+**Special ground** (soil, ore, meadow, grove, terrace) is a one-tile patch each, `ground-oreVein.png`
+and so on, see-through at its ragged edge and laid over the grass. `ground.py` paints them too.
+
+**Your people** come in three colours, one for each tier, the colour of their Roost's roof:
+`worker-walk1.png` is the first tier, `worker-t1-walk1.png` the second. `python tools/art/people.py`
+renders every pose of every tier, and `traffic.py` gives the carts a set of rows for each.
 
 ## Rooms
 

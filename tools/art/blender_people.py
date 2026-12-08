@@ -1,7 +1,7 @@
 """
 Runs inside Blender: builds one of your people in a pose, as a file that blender_rig.py can render.
 
-    blender -b --factory-startup -P blender_people.py -- <file.blend> <pose> [heading]
+    blender -b --factory-startup -P blender_people.py -- <file.blend> <pose> [heading] [tier]
     blender -b --factory-startup -P blender_people.py -- list        prints every pose and its heading
     blender -b --factory-startup -P blender_people.py -- <file.blend> cart-walk1-loaded
         a vehicle for the lanes of the map, facing +X: cart-walk1 or cart-walk2 (someone pulling a
@@ -9,6 +9,8 @@ Runs inside Blender: builds one of your people in a pose, as a file that blender
         tools/art/traffic.py makes and renders them all.
 
 Heading is degrees turned from facing the camera: 0 faces it, 90 faces right, -90 left, 180 away.
+Tier is which of your people they are, 0 to 2: it is the colour of their tunic, matching the roof
+of the Roost they live in (rust, blue, purple).
 
 Walking and carrying are three pictures each, shown as 1, 0, 2, 0: a stride, feet passing, the
 other stride, feet passing. A job at the bench is two pictures, 1 then 2: wound up, then struck.
@@ -36,6 +38,9 @@ COLOURS = {
     'rope': (0.72, 0.60, 0.36),
     'pale': (0.90, 0.84, 0.66),
 }
+
+# The tunic of each tier of your people, in the order of the tiers: as the roofs of their Roosts.
+TUNICS = [(0.60, 0.15, 0.05), (0.05, 0.21, 0.55), (0.24, 0.09, 0.58)]
 
 # A pose is how far each arm and leg swings forward (degrees; negative is back), how far the body
 # leans forward from the hips, how far each hand is brought across toward the middle (metres), and
@@ -295,6 +300,8 @@ def vehicle(kind, heading):
 
 def main():
     args = sys.argv[sys.argv.index('--') + 1:]
+    if len(args) > 3:
+        COLOURS['tunic'] = TUNICS[int(args[3])]
     if args == ['list']:
         for name in POSES:
             print('POSE', name, HEADING[name])

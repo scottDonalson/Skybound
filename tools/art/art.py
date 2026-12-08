@@ -14,6 +14,7 @@ A picture is a PNG with a transparent background, named for what it shows:
     dwelling-v1.png          the same building seen after the island is turned a quarter (v1, v2, v3)
     dwelling-v4.png          and from the four sides between: each of those an eighth of a turn on (v4 to v7)
     blocker-cloudbank.png    a blocker (and -v1 to -v7 for the other sides, as for a building)
+    ground-oreVein.png       a patch of special ground, one tile, see-through at its edge (also painted by ground.py)
     ground.png               the island's grass, from straight above, repeating (tools/art/ground.py paints it)
     traffic.png              the carts and buggies on the lanes, all in one sheet (tools/art/traffic.py)
     cliff.png                the rock of the island's edge, face on, repeating along its length (tools/art/cliff.py)
@@ -21,6 +22,7 @@ A picture is a PNG with a transparent background, named for what it shows:
     room-smelter.png         the room inside a workplace, seen from above
     tool-condenser.png       a tool cut out of a room's painting, to be lifted and brought down (tools/art/room_tools.py)
     worker.png               one of your people, as seen in the rooms, standing
+    worker-t1.png            one of the second tier of your people (t1, t2), in their own colour; poses follow as below
     worker-walk1.png         and in a pose: walk1 walk0 walk2, carry1 carry0 carry2 (all facing right),
                              and a job in two pictures, such as hammer1 hammer2 (tools/art/blender_people.py lists them)
 
@@ -68,8 +70,9 @@ ROOMS = [
 ROOM = (1200, 800)
 WORKER = (160, 224)
 GROUND = (768, 768)
+NODES = ['oreVein', 'fertileSoil', 'mistMeadow', 'amberGrove', 'terrace']
 CLIFF = (512, 192)
-TRAFFIC = (1408, 1056)
+TRAFFIC = (1152, 2592)
 
 
 def canvas(w, h):
@@ -95,10 +98,12 @@ def footprint_of(name):
 
 def wanted_size(name):
     """Width and height in pixels a picture of this name should have, or None if the game does not know the name."""
-    if re.fullmatch(r'worker(-(walk|carry)[012]|-(hammer|pick|haul|stoke|gather|weave|stir|scythe|knead)[12])?', name):
+    if re.fullmatch(r'worker(-t[12])?(-(walk|carry)[012]|-(hammer|pick|haul|stoke|gather|weave|stir|scythe|knead)[12])?', name):
         return WORKER
     if name == 'ground':
         return GROUND
+    if name.startswith('ground-'):
+        return (128, 128) if name[len('ground-'):] in NODES else None
     if name == 'cliff':
         return CLIFF
     if name == 'traffic':

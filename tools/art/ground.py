@@ -95,3 +95,83 @@ middle = sheet.crop((SIZE, SIZE, SIZE * 2, SIZE * 2))
 image = Image.alpha_composite(image.convert('RGBA'), middle).convert('RGB')
 image.save(OUT)
 print('painted', os.path.normpath(OUT), image.size)
+
+
+# ---------------------------------------------------------------------------
+# The special ground: a patch for each kind of tile that something particular can be built on.
+# One tile each (TILE pixels square), with a ragged see-through edge so the grass shows round it.
+# ---------------------------------------------------------------------------
+
+def patch(kind, paint):
+    rng2 = np.random.default_rng(sum(map(ord, kind)))
+    ys, xs = np.mgrid[0:TILE, 0:TILE].astype(np.float32)
+    picture = np.zeros((TILE, TILE, 3), dtype=np.float32)
+    paint(picture, xs, ys, rng2)
+    # A rounded square that stops short of the tile's edge (the lanes run there), its rim uneven.
+    wobble = (rng2.standard_normal((TILE, TILE)).astype(np.float32))
+    wobble = np.asarray(Image.fromarray(((wobble - wobble.min()) / (wobble.max() - wobble.min()) * 255).astype(np.uint8)).filter(ImageFilter.GaussianBlur(5)), dtype=np.float32) / 255
+    dx, dy = np.abs(xs - TILE / 2 + 0.5), np.abs(ys - TILE / 2 + 0.5)
+    reach = (np.maximum(dx, dy) ** 4 + (np.minimum(dx, dy) ** 4) * 0.6) ** 0.25
+    alpha = np.clip((TILE * 0.39 + (wobble - 0.5) * 22 - reach) / 4.0, 0, 1)
+    out = np.dstack([picture.clip(0, 255), alpha * 255]).astype(np.uint8)
+    path = os.path.join(os.path.dirname(OUT), f'ground-{kind}.png')
+    Image.fromarray(out, 'RGBA').save(path)
+    print('painted', os.path.normpath(path))
+
+
+def speckle(picture, rng2, colour, count, size):
+    image = Image.fromarray(picture.clip(0, 255).astype(np.uint8), 'RGB')
+    draw = ImageDraw.Draw(image)
+    for _ in range(count):
+        x, y = rng2.uniform(8, TILE - 8, 2)
+        r = rng2.uniform(size * 0.6, size * 1.3)
+        draw.ellipse([x - r, y - r * 0.8, x + r, y + r * 0.8], fill=colour)
+    picture[:] = np.asarray(image, dtype=np.float32)
+
+
+def soil(picture, xs, ys, rng2):
+    # Tilled earth: dark furrows and lighter ridges, with a few green shoots.
+    ridge = 0.5 + 0.5 * np.sin((ys + np.sin(xs / 17.0) * 2.5) / TILE * np.pi * 2 * 7)
+    picture[:] = np.array([112, 78, 48], dtype=np.float32)[None, None, :] * (0.78 + 0.34 * ridge)[:, :, None]
+    speckle(picture, rng2, (120, 190, 96), 9, 3)
+
+
+def ore(picture, xs, ys, rng2):
+    # Bare rock, cracked into slabs, with seams of blue-grey ore and a glint here and there.
+    cell = (np.floor((xs + ys * 0.35) / 26) * 7 + np.floor((ys - xs * 0.2) / 22) * 13) % 5
+    picture[:] = np.array([126, 132, 142], dtype=np.float32)[None, None, :] * (0.86 + 0.07 * cell)[:, :, None]
+    crack = (np.abs(((xs + ys * 0.35) % 26) - 13) > 12) | (np.abs(((ys - xs * 0.2) % 22) - 11) > 10.2)
+    picture[crack] *= 0.68
+    seam = np.abs(np.sin((xs * 0.8 - ys) / 19.0) * 9 + ((xs + ys) % 47) - 23) < 3.2
+    picture[seam & ~crack] = np.array([70, 98, 150], dtype=np.float32)
+    speckle(picture, rng2, (196, 214, 240), 10, 2)
+
+
+def meadow(picture, xs, ys, rng2):
+    # A mist meadow: pale grass thick with lilac and white flowers.
+    picture[:] = np.array([150, 196, 160], dtype=np.float32)
+    picture *= (0.93 + 0.1 * np.sin(xs / 11.0) * np.cos(ys / 13.0))[:, :, None]
+    speckle(picture, rng2, (168, 130, 214), 40, 3.2)
+    speckle(picture, rng2, (236, 228, 250), 24, 2.4)
+    speckle(picture, rng2, (120, 92, 180), 14, 2.2)
+
+
+def grove(picture, xs, ys, rng2):
+    # An amber grove's floor: ochre earth under fallen golden leaves.
+    picture[:] = np.array([170, 128, 66], dtype=np.float32)
+    picture *= (0.92 + 0.1 * np.sin((xs + ys) / 15.0))[:, :, None]
+    speckle(picture, rng2, (232, 160, 40), 34, 4.0)
+    speckle(picture, rng2, (250, 206, 96), 20, 3.0)
+    speckle(picture, rng2, (150, 86, 34), 14, 3.0)
+
+
+def terrace(picture, xs, ys, rng2):
+    # Terraced ground: level steps one below another, each with a shadowed lip.
+    step = (ys / TILE * 5.0) % 1.0
+    picture[:] = np.array([196, 190, 108], dtype=np.float32)[None, None, :] * (0.86 + 0.22 * step)[:, :, None]
+    picture[step < 0.12] *= 0.66
+    speckle(picture, rng2, (226, 214, 120), 16, 2.4)
+
+
+for kind, paint in [('fertileSoil', soil), ('oreVein', ore), ('mistMeadow', meadow), ('amberGrove', grove), ('terrace', terrace)]:
+    patch(kind, paint)

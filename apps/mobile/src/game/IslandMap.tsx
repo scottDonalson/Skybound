@@ -35,6 +35,7 @@ import {
   Text as SkiaText,
   matchFont,
   useClock,
+  usePathValue,
   useRSXformBuffer,
   useRectBuffer,
   type SkFont,
@@ -61,6 +62,7 @@ import {
   GROUND,
   NODE_COLOUR,
   SEASON_LOOK,
+  SEASON_WEATHER,
   type BoxColours,
 } from './look';
 import { ArtLoader, GROUND_TILE, NO_ART, blockerPicture, buildingArt, cliffArt, groundArt, keelArt, type ArtSet } from './art';
@@ -84,8 +86,11 @@ const LANE = 9;
  * a column for each way it can be heading, every cell this many pixels square with the ground under
  * the vehicle's middle at the anchor.
  */
-const TRAFFIC_CELL = 176;
-const TRAFFIC_ANCHOR = { x: 88, y: 124 };
+const TRAFFIC_CELL = 144;
+const TRAFFIC_ANCHOR = { x: 72, y: 104 };
+/** The rows are repeated for each tier of your people, in their colours. */
+const TRAFFIC_ROWS_A_TIER = 6;
+const TRAFFIC_TIERS = 3;
 const TRAFFIC_ROW = { cartLoaded: 0, cartEmpty: 2, buggyLoaded: 4, buggyEmpty: 5 };
 /** How fast traffic moves along a lane, in the map's units a second. */
 const TRAFFIC_SPEED = 24;
@@ -1184,6 +1189,8 @@ const Board: React.FC<BoardProps> = ({
   // Fit the whole island in the view, both ways: looking straight down it is twice as tall as from an angle.
   // Tilting fits it again, so neither view starts with a corner off the screen.
   const faced = useRef({ facing, half, geo });
+  // What the view was last fitted to. Only a different island, shape, tilt or width is a reason to fit it again.
+  const fitted = useRef('');
   useEffect(() => {
     if (size.width === 0) return;
     const was = faced.current;
@@ -1206,6 +1213,11 @@ const Board: React.FC<BoardProps> = ({
       setViewport({ tx: x, ty: y, scale: s });
       return;
     }
+    // A panel sliding up over the map makes the view shorter. That is no reason to move anything:
+    // whoever zoomed in to tap a cloud wants to stay where they are.
+    const fitFor = `${island.id}|${land}|${geo.key}|${size.width}`;
+    if (fitted.current === fitFor) return;
+    fitted.current = fitFor;
     const [minX = 0, minY = 0, maxX = 0, maxY = 0] = land.split(',').map(Number);
     const corners = [at(geo, minX - 0.5, minY - 0.5), at(geo, maxX + 0.5, minY - 0.5), at(geo, maxX + 0.5, maxY + 0.5), at(geo, minX - 0.5, maxY + 0.5)];
     const wide = Math.max(...corners.map(c => c.x)) - Math.min(...corners.map(c => c.x));
@@ -1700,7 +1712,7 @@ const Board: React.FC<BoardProps> = ({
     const busy = Skia.PathBuilder.Make();
     const back = Skia.PathBuilder.Make();
     // Each stream of traffic: where it runs on the map, which way each stretch heads along the grid (0 to 3: +x, +y, -x, -y), and what it is.
-    const streams: { points: { x: number; y: number }[]; headings: number[]; loaded: boolean; far: boolean }[] = [];
+    const streams: { points: { x: number; y: number }[]; headings: number[]; loaded: boolean; far: boolean; tier: number }[] = [];
     const byId = new Map(run.buildings.map(b => [b.id, b]));
     const middle = (b: Building) => {
       const { w, h } = sizeOf(defs, b.type, b.turned);
@@ -1772,6 +1784,8 @@ const Board: React.FC<BoardProps> = ({
             }),
             loaded: !returning,
             far: !!view.haul[to.id],
+            // Driven by the people who work where it is going.
+            tier: Math.min(TRAFFIC_TIERS - 1, defs.buildings[to.type]?.workforceTier ?? 0),
           });
         }
       }
@@ -1829,7 +1843,7 @@ const Board: React.FC<BoardProps> = ({
       const vehicles = Math.max(1, Math.round(total / CARRIER_GAP));
       // Each road starts its traffic at a different point, so they do not all move in step.
       const stagger = (first * 37) % total;
-      for (let k = 0; k < vehicles; k++) carts.push(first, count, total, stagger + (k * total) / vehicles, row);
+      for (let k = 0; k < vehicles; k++) carts.push(first, count, total, stagger + (k * total) / vehicles, row + stream.tier * TRAFFIC_ROWS_A_TIER);
     }
     return { segs, carts, count: carts.length / 5 };
   }, [roads, half]);
@@ -1841,7 +1855,7 @@ const Board: React.FC<BoardProps> = ({
     const where = trafficAt(fleetSegs, fleetCarts, i, trafficClock.value / 1000);
     const row = fleetCarts[i * 5 + 4]!;
     // Someone pulling a cart has two pictures, a stride each; a buggy has one.
-    const stride = row < TRAFFIC_ROW.buggyLoaded ? Math.floor(trafficClock.value / 280) % 2 : 0;
+    const stride = row % TRAFFIC_ROWS_A_TIER < TRAFFIC_ROW.buggyLoaded ? Math.floor(trafficClock.value / 280) % 2 : 0;
     rect.setXYWH(where.col * TRAFFIC_CELL, (row + stride) * TRAFFIC_CELL, TRAFFIC_CELL, TRAFFIC_CELL);
   });
   const trafficTransforms = useRSXformBuffer(fleet.count, (form, i) => {
@@ -1851,6 +1865,42 @@ const Board: React.FC<BoardProps> = ({
     form.set(scale, 0, where.x - TRAFFIC_ANCHOR.x * scale, where.y - TRAFFIC_ANCHOR.y * scale);
   });
   const pictured = trafficSheet !== null && geo.rise >= 0.2;
+
+  // What the season sends down: rain in spring, leaves in autumn, snow in winter. Drawn over the
+  // whole screen, each mote falling at its own pace and coming round again at the top.
+  const weather = season ? SEASON_WEATHER[season] : undefined;
+  const falls = weather?.falls ?? null;
+  const skyW = size.width;
+  const skyH = size.height;
+  const weatherPath = usePathValue(sky => {
+    'worklet';
+    if (falls === null || skyW <= 0) return;
+    const t = trafficClock.value / 1000;
+    const motes = falls === 'rain' ? 70 : falls === 'snow' ? 60 : 26;
+    for (let i = 0; i < motes; i++) {
+      // Two numbers that differ for every mote and never change: where it starts across and down.
+      const a = (i * 0.618034) % 1;
+      const b = (i * 0.754878 + 0.31) % 1;
+      if (falls === 'rain') {
+        const y = (b * skyH + t * (520 + a * 260)) % skyH;
+        const x = (a * skyW * 1.2 - y * 0.22 + skyW) % skyW;
+        sky.moveTo(x, y);
+        sky.lineTo(x - 3, y + 13);
+      } else if (falls === 'snow') {
+        const y = (b * skyH + t * (26 + a * 34)) % skyH;
+        const x = (a * skyW + Math.sin(t * 0.9 + i) * 14 + t * 7) % skyW;
+        sky.addCircle(x, y, 1.3 + b * 1.7);
+      } else {
+        const y = (b * skyH + t * (38 + a * 40)) % skyH;
+        const x = (a * skyW + Math.sin(t * 1.3 + i * 2.1) * 26 + t * 22) % skyW;
+        const tilt = Math.sin(t * 2.2 + i);
+        sky.moveTo(x - 4, y - tilt * 2);
+        sky.quadTo(x, y - 3 - tilt, x + 4, y + tilt * 2);
+        sky.quadTo(x, y + 2.5 - tilt, x - 4, y - tilt * 2);
+        sky.close();
+      }
+    }
+  });
 
   // One clock moves every carrier: the dashes of the busy paths slide along them.
   const march = useSharedValue(0);
@@ -1946,9 +1996,22 @@ const Board: React.FC<BoardProps> = ({
             <Path path={ground.plain} color={GROUND.plain}>
               {grass && <ImageShader image={grass} tx="repeat" ty="repeat" fit="none" matrix={grassMatrix} />}
             </Path>
-            {ground.special.map(s => (
-              <Path key={s.kind} path={s.path} color={GROUND[s.kind]} />
-            ))}
+            {ground.special.map(s => {
+              // Special ground is a patch of its own kind lying on the grass, where there are pictures for both.
+              const patch = grass ? groundArt(art, s.kind) : null;
+              return patch && grass ? (
+                <React.Fragment key={s.kind}>
+                  <Path path={s.path}>
+                    <ImageShader image={grass} tx="repeat" ty="repeat" fit="none" matrix={grassMatrix} />
+                  </Path>
+                  <Path path={s.path}>
+                    <ImageShader image={patch} tx="repeat" ty="repeat" fit="none" matrix={grassMatrix} />
+                  </Path>
+                </React.Fragment>
+              ) : (
+                <Path key={s.kind} path={s.path} color={GROUND[s.kind]} />
+              );
+            })}
             {/* The season lies over the ground: green after rain, gold in the gales, white in the stillness. */}
             {season && SEASON_LOOK[season] ? <Path path={ground.all} color={SEASON_LOOK[season]!.wash} opacity={SEASON_LOOK[season]!.washOpacity} /> : null}
             <Path path={ground.all} color={GROUND.line} style="stroke" strokeWidth={1} opacity={grass ? 0.3 : 0.5} />
@@ -2051,6 +2114,9 @@ const Board: React.FC<BoardProps> = ({
               </Group>
             )}
           </Group>
+          {weather && (
+            <Path path={weatherPath} color={weather.colour} opacity={weather.opacity} style={weather.falls === 'rain' ? 'stroke' : 'fill'} strokeWidth={1.4} strokeCap="round" />
+          )}
         </Canvas>
       </RNView>
     </GestureDetector>

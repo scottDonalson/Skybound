@@ -84,8 +84,10 @@ export function roomArt(type: string): number | null {
  * facing you. The walking and carrying poses (`walk1`, `walk0`, `walk2`, `carry1`, ...) face right;
  * a job at the bench is a pair, such as `hammer1` and `hammer2`: wound up, then struck.
  */
-export function workerArt(pose?: string): number | null {
-  return (pose ? ART[`worker-${pose}`] : ART['worker']) ?? null;
+export function workerArt(pose?: string, tier = 0): number | null {
+  const ending = pose ? `-${pose}` : '';
+  // Each tier of your people wears its own colour (`worker-t1`, `worker-t2`); without a picture of theirs, the first tier's is used.
+  return (tier > 0 ? ART[`worker-t${tier}${ending}`] : undefined) ?? ART[`worker${ending}`] ?? null;
 }
 
 /** A blocker's picture from the side it is seen from (`view` as for a building), or its front, or null. */
@@ -93,9 +95,12 @@ export function blockerPicture(art: ArtSet, blocker: string, view = 0): SkImage 
   return (view !== 0 ? art.get(`blocker-${blocker}-v${view}`) : undefined) ?? art.get(`blocker-${blocker}`) ?? null;
 }
 
-/** The grass laid over the island: one square picture from straight above, repeated. */
-export function groundArt(art: ArtSet): SkImage | null {
-  return art.get('ground') ?? null;
+/**
+ * The grass laid over the island: one square picture from straight above, repeated. With a kind of
+ * special ground (`oreVein`, `fertileSoil`, ...), the patch that marks one tile of it, laid over the grass.
+ */
+export function groundArt(art: ArtSet, kind?: string): SkImage | null {
+  return art.get(kind ? `ground-${kind}` : 'ground') ?? null;
 }
 
 /** The rock hung from the island's edges: a strip seen face on, repeated along its length. */

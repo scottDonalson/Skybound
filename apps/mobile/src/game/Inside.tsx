@@ -41,7 +41,7 @@ const INSTANT = 0.001;
  * Someone mid-step: the pictures of a walk laid on top of each other, one shown at a time as `step`
  * runs from 0 to 4. `kind` is with empty hands or with a load. The pictures face right.
  */
-function Strider({ step, kind, left }: { step: Animated.Value; kind: 'walk' | 'carry'; left: boolean }) {
+function Strider({ step, kind, left, tier }: { step: Animated.Value; kind: 'walk' | 'carry'; left: boolean; tier: number }) {
   const frames = [
     { pose: `${kind}1`, on: { inputRange: [0, 1 - INSTANT, 1, 4], outputRange: [1, 1, 0, 0] } },
     { pose: `${kind}0`, on: { inputRange: [0, 1 - INSTANT, 1, 2 - INSTANT, 2, 3 - INSTANT, 3, 4], outputRange: [0, 0, 1, 1, 0, 0, 1, 1] } },
@@ -50,7 +50,7 @@ function Strider({ step, kind, left }: { step: Animated.Value; kind: 'walk' | 'c
   return (
     <RNView style={[styles.pictured, left && styles.mirrored]}>
       {frames.map(frame => {
-        const picture = workerArt(frame.pose);
+        const picture = workerArt(frame.pose, tier);
         return picture === null ? null : (
           <Animated.Image key={frame.pose} source={picture} style={[styles.pictured, styles.stacked, { opacity: step.interpolate(frame.on) }]} resizeMode="contain" />
         );
@@ -59,8 +59,8 @@ function Strider({ step, kind, left }: { step: Animated.Value; kind: 'walk' | 'c
   );
 }
 
-function Figure({ colour, faded = false }: { colour: string; faded?: boolean }) {
-  const picture = workerArt();
+function Figure({ colour, faded = false, tier = 0 }: { colour: string; faded?: boolean; tier?: number }) {
+  const picture = workerArt(undefined, tier);
   if (picture !== null) return <Image source={picture} style={[styles.pictured, faded && styles.faded]} resizeMode="contain" />;
   return (
     <RNView style={[styles.figure, faded && styles.faded]}>
@@ -74,7 +74,7 @@ function Figure({ colour, faded = false }: { colour: string; faded?: boolean }) 
  * Someone walking from `from` to `to` with something in their arms and back without it.
  * `offset` (0 to 2) is where on that round they start, so a group is spread along the way.
  */
-function Carrier({ from, to, pace, offset, carrying, colour }: { from: Point; to: Point; pace: number; offset: number; carrying: string; colour: string }) {
+function Carrier({ from, to, pace, offset, carrying, colour, tier }: { from: Point; to: Point; pace: number; offset: number; carrying: string; colour: string; tier: number }) {
   const round = useRef(new Animated.Value(0)).current;
   const step = useRef(new Animated.Value(0)).current;
   useEffect(() => {
@@ -127,21 +127,21 @@ function Carrier({ from, to, pace, offset, carrying, colour }: { from: Point; to
       {strides ? (
         <RNView style={styles.pictured}>
           <Animated.View style={[styles.stacked, { opacity: round.interpolate(loaded) }]}>
-            <Strider step={step} kind="carry" left={!rightward} />
+            <Strider step={step} kind="carry" left={!rightward} tier={tier} />
           </Animated.View>
           <Animated.View style={[styles.stacked, { opacity: round.interpolate({ ...loaded, outputRange: loaded.outputRange.map(v => 1 - v) }) }]}>
-            <Strider step={step} kind="walk" left={rightward} />
+            <Strider step={step} kind="walk" left={rightward} tier={tier} />
           </Animated.View>
         </RNView>
       ) : (
-        <Figure colour={colour} />
+        <Figure colour={colour} tier={tier} />
       )}
     </Animated.View>
   );
 }
 
 /** Someone at their place of work, moving as they work. `missing` is a place nobody has come to fill. */
-function Hand({ at, pace, delay, colour, missing, gesture }: { at: Point; pace: number; delay: number; colour: string; missing: boolean; gesture: string }) {
+function Hand({ at, pace, delay, colour, missing, gesture, tier }: { at: Point; pace: number; delay: number; colour: string; missing: boolean; gesture: string; tier: number }) {
   const bob = useRef(new Animated.Value(0)).current;
   useEffect(() => {
     bob.setValue(0);
@@ -158,8 +158,8 @@ function Hand({ at, pace, delay, colour, missing, gesture }: { at: Point; pace: 
     return () => loop.stop();
   }, [bob, pace, delay, missing]);
   // Their job, in two pictures: wound up, then struck.
-  const up = workerArt(`${gesture}1`);
-  const down = workerArt(`${gesture}2`);
+  const up = workerArt(`${gesture}1`, tier);
+  const down = workerArt(`${gesture}2`, tier);
   return (
     <Animated.View
       style={[
@@ -174,7 +174,7 @@ function Hand({ at, pace, delay, colour, missing, gesture }: { at: Point; pace: 
           <Animated.Image source={up} style={[styles.pictured, styles.stacked, { opacity: bob.interpolate({ inputRange: [0, 0.5 - INSTANT, 0.5, 1], outputRange: [0, 0, 1, 1] }) }]} resizeMode="contain" />
         </RNView>
       ) : (
-        <Figure colour={colour} faded={missing} />
+        <Figure colour={colour} faded={missing} tier={tier} />
       )}
     </Animated.View>
   );
@@ -352,6 +352,8 @@ export function Room({ ctx, view, building }: { ctx: Ctx; view: View; building: 
   if (!def?.produces) return null;
 
   const jobs = JOBS[building.type] ?? FALLBACK_JOBS;
+  // Which of your people work here: they wear the colour of their Roost's roof.
+  const tier = def.workforceTier ?? 0;
   const room = ROOMS[building.type] ?? { floor: '#4A4034', coming: '📦', bench: '🛠️' };
   const colour = (BUILDING_LOOK[building.type] ?? FALLBACK_BUILDING).colours.top;
   const inputs = (def.consumes ?? []).map(c => GOOD_ICON[c.good] ?? c.good);
@@ -428,6 +430,7 @@ export function Room({ ctx, view, building }: { ctx: Ctx; view: View; building: 
                 colour={colour}
                 missing={i >= handsHere}
                 gesture={GESTURE[building.type] ?? FALLBACK_GESTURE}
+                tier={tier}
               />
             );
           })}
@@ -442,6 +445,7 @@ export function Room({ ctx, view, building }: { ctx: Ctx; view: View; building: 
                 // Where nothing is brought in (a net, a pit, a field), what is carried from the first station is what was gathered there.
                 carrying={inputs[i % Math.max(1, inputs.length)] ?? product}
                 colour={colour}
+                tier={tier}
               />
             ))}
           {!idle &&
@@ -454,6 +458,7 @@ export function Room({ ctx, view, building }: { ctx: Ctx; view: View; building: 
                 offset={(2 * (i + 0.8)) / carriersOut}
                 carrying={product}
                 colour={colour}
+                tier={tier}
               />
             ))}
           {idle && (
