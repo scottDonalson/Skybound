@@ -39,6 +39,29 @@ from PIL import Image, ImageDraw
 ROOT = os.path.join(os.path.dirname(__file__), '..', '..')
 ART = os.path.join(ROOT, 'apps', 'mobile', 'assets', 'art')
 REGISTRY = os.path.join(ROOT, 'apps', 'mobile', 'src', 'game', 'artRegistry.ts')
+# What the game is shipped with. The PNGs in ART are the masters: exact, and far too big to send to
+# a phone. Each is packed here, a tenth of the size and looking the same, and it is the packed copy
+# the game loads. Never edit a packed file: change the master and run this again.
+PACKED = os.path.join(ROOT, 'apps', 'mobile', 'assets', 'packed')
+
+
+def pack(name):
+    """Makes the shipped copy of a picture if it is missing or older than its master. Returns its path from the registry."""
+    master = os.path.join(ART, name + '.png')
+    # The ground and the cliff repeat edge to edge, and lossy packing would leave a seam: they go as they are.
+    if name == 'cliff' or name.startswith('ground'):
+        return f'../../assets/art/{name}.png'
+    # A room has no see-through parts, so it packs smallest as a JPEG; everything else keeps its transparency as WebP.
+    ending = '.jpg' if name.startswith('room-') else '.webp'
+    out = os.path.join(PACKED, name + ending)
+    if not os.path.exists(out) or os.path.getmtime(out) < os.path.getmtime(master):
+        with Image.open(master) as image:
+            if ending == '.jpg':
+                image.convert('RGB').save(out, 'JPEG', quality=88, optimize=True)
+            else:
+                image.convert('RGBA').save(out, 'WEBP', quality=90, method=6)
+    return f'../../assets/packed/{name}{ending}'
+
 TEMPLATES = os.path.join(ROOT, 'docs', 'art-templates')
 
 # Pixels across one tile in a picture. The game draws a tile 64 units wide and lets
@@ -120,6 +143,7 @@ def wanted_size(name):
 
 def register():
     os.makedirs(ART, exist_ok=True)
+    os.makedirs(PACKED, exist_ok=True)
     names = sorted(f[:-4] for f in os.listdir(ART) if f.lower().endswith('.png'))
     kept = []
     for name in names:
@@ -147,12 +171,16 @@ def register():
         kept.append(name)
     lines = [
         '/**',
-        ' * Every picture in assets/art. Written by `npm run art`: do not edit by hand.',
+        ' * Every picture in assets/art, as packed for a phone in assets/packed. Written by `npm run art`: do not edit by hand.',
         ' * Empty until there is art; the map draws its own shapes for anything not here.',
         ' */',
         'export const ART: Record<string, number> = {',
     ]
-    lines += [f"  '{name}': require('../../assets/art/{name}.png')," for name in kept]
+    lines += [f"  '{name}': require('{pack(name)}')," for name in kept]
+    # A packed picture whose master has gone is no longer wanted.
+    for file in os.listdir(PACKED):
+        if os.path.splitext(file)[0] not in kept:
+            os.remove(os.path.join(PACKED, file))
     lines += ['};', '']
     with open(REGISTRY, 'w', encoding='utf-8', newline='\n') as f:
         f.write('\n'.join(lines))
