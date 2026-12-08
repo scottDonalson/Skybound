@@ -68,8 +68,13 @@ import { ArtLoader, GROUND_TILE, NO_ART, blockerPicture, buildingArt, cliffArt, 
 // (its sine) and how tall anything standing on it looks (its cosine).
 // ---------------------------------------------------------------------------
 
-const TILE_W = 64;
+// A tile is wider than the buildings that stand on it, so a lane is left along every border for
+// carts to run on. Pictures of buildings are drawn for a tile of ART_HALF and keep that size.
+const TILE_W = 84;
 const HALF_W = TILE_W / 2;
+const ART_HALF = 32;
+/** How wide a lane is drawn. */
+const LANE = 9;
 // A home made of many islands is far wider than one: let the view pull right back.
 const MIN_SCALE = 0.12;
 const MAX_SCALE = 3;
@@ -94,7 +99,7 @@ const LIP = 5;
 /** Above this many tiles of land, only what is near the screen is drawn. */
 const CULL_ABOVE = 140;
 /** Distance between one carrier and the next along a road. */
-const CARRIER_GAP = 16;
+const CARRIER_GAP = 34;
 
 /**
  * How the grid lies on the screen: where one tile along x, and one tile along y, moves a thing.
@@ -590,11 +595,12 @@ const ART_FOOT = 128;
  * as wide as the tiles, with the same room spare on each side and ART_FOOT below the nearest corner,
  * as in the templates. `mirrored` flips it left to right, for a long building turned the other way.
  */
-function Picture({ image, w, h, mirrored = false, opacity = 1 }: { image: SkImage; w: number; h: number; mirrored?: boolean; opacity?: number }) {
-  const scale = HALF_W / (ART_TILE / 2);
+function Picture({ image, w, h, mirrored = false, opacity = 1, fill = false }: { image: SkImage; w: number; h: number; mirrored?: boolean; opacity?: number; /** Drawn to cover its whole tile, lanes and all: for cloud, which leaves no way through. */ fill?: boolean }) {
+  const half = fill ? HALF_W : ART_HALF;
+  const scale = half / (ART_TILE / 2);
   const width = image.width() * scale;
   const height = image.height() * scale;
-  const corner = ((w + h) / 2) * HALF_W * SQUASH_ANGLED;
+  const corner = ((w + h) / 2) * half * SQUASH_ANGLED;
   return (
     <Group transform={mirrored ? [{ scaleX: -1 }] : []} opacity={opacity}>
       <SkiaImage image={image} x={-width / 2} y={corner + ART_FOOT * scale - height} width={width} height={height} fit="fill" />
@@ -768,6 +774,37 @@ function carrierPath(grow: number): SkPath {
   return shape;
 }
 
+/**
+ * A handcart as stamped along a road with its carrier, in parts so each can have its colour.
+ * `side` is which side of the carrier it is on: -1 behind someone going one way, 1 the other.
+ */
+const cartShapes = new Map<string, SkPath>();
+function cartPath(part: 'outline' | 'body' | 'wheels' | 'load', side: 1 | -1): SkPath {
+  const key = part + side;
+  let shape = cartShapes.get(key);
+  if (shape) return shape;
+  const p = Skia.PathBuilder.Make();
+  const x = (from: number, to: number) => (side < 0 ? [-to, to - from] : [from, to - from]) as [number, number];
+  if (part === 'outline') {
+    const [bx, bw] = x(4, 17.5);
+    p.addRRect(Skia.RRectXY(Skia.XYWHRect(bx, -12.5, bw, 12.5), 2.5, 2.5));
+  } else if (part === 'body') {
+    const [bx, bw] = x(5.5, 16);
+    p.addRRect(Skia.RRectXY(Skia.XYWHRect(bx, -7.5, bw, 5), 1.5, 1.5));
+    const [hx, hw] = x(2.5, 6);
+    p.addRect(Skia.XYWHRect(hx, -6, hw, 1.4));
+  } else if (part === 'wheels') {
+    p.addCircle(side * 8, -1.9, 2.1);
+    p.addCircle(side * 13.5, -1.9, 2.1);
+  } else {
+    const [lx, lw] = x(7, 14.5);
+    p.addRRect(Skia.RRectXY(Skia.XYWHRect(lx, -11.5, lw, 4.2), 1, 1));
+  }
+  shape = p.build();
+  cartShapes.set(key, shape);
+  return shape;
+}
+
 /** The outline of one of your people, feet at the origin. Small: a tile is 64 across. */
 let figureShape: SkPath | null = null;
 function figurePath(): SkPath {
@@ -834,7 +871,7 @@ const BlockerSprite = React.memo(function BlockerSprite({
   return (
     <Group>
       {pictured ? (
-        <Picture image={image} w={1} h={1} opacity={frontier ? 1 : 0.6} />
+        <Picture image={image} w={1} h={1} opacity={frontier ? 1 : 0.6} fill />
       ) : (
         <>
           <Path path={geo.slab.left} color={sideColour} />
@@ -1622,6 +1659,7 @@ const Board: React.FC<BoardProps> = ({
     const fine = Skia.PathBuilder.Make();
     const long = Skia.PathBuilder.Make();
     const busy = Skia.PathBuilder.Make();
+    const back = Skia.PathBuilder.Make();
     const byId = new Map(run.buildings.map(b => [b.id, b]));
     const middle = (b: Building) => {
       const { w, h } = sizeOf(defs, b.type, b.turned);
@@ -1649,24 +1687,65 @@ const Board: React.FC<BoardProps> = ({
       seen.add(key);
       const a = middle(from);
       const b = middle(to);
-      // Bend whichever way crosses less uncleared ground, so a road is not laid under cloud when it need not be.
-      const points = [{ x: b.x, y: a.y }, { x: a.x, y: b.y }]
-        .map(corner => ({ corner, cost: uncleared(a, corner) + uncleared(corner, b) }))
-        .sort((p, q) => p.cost - q.cost)
-        .map(({ corner }) => [a, corner, b])[0]!;
-      const draw = (path: SkPathBuilder) => {
-        points.forEach((p, i) => {
+      const sa = sizeOf(defs, from.type, from.turned);
+      const sb = sizeOf(defs, to.type, to.turned);
+      // A road keeps to the lanes between tiles: out of one building to the border on the side the
+      // other lies, along the borders, and in. The border of `one` that faces `other`, along x or y.
+      const borderX = (one: Building, size: { w: number }, mid: { x: number }, other: { x: number }) => (other.x > mid.x ? one.x + size.w - 0.5 : one.x - 0.5);
+      const borderY = (one: Building, size: { h: number }, mid: { y: number }, other: { y: number }) => (other.y > mid.y ? one.y + size.h - 0.5 : one.y - 0.5);
+      const ways = [
+        // Leave by the side, arrive by the end.
+        [a, { x: borderX(from, sa, a, b), y: a.y }, { x: borderX(from, sa, a, b), y: borderY(to, sb, b, a) }, { x: b.x, y: borderY(to, sb, b, a) }, b],
+        // Leave by the end, arrive by the side.
+        [a, { x: a.x, y: borderY(from, sa, a, b) }, { x: borderX(to, sb, b, a), y: borderY(from, sa, a, b) }, { x: borderX(to, sb, b, a), y: b.y }, b],
+      ];
+      // Whichever crosses less uncleared ground, so a road is not laid under cloud when it need not be.
+      const points = ways
+        .map(way => ({ way, cost: uncleared(way[1]!, way[2]!) + uncleared(way[2]!, way[3]!) }))
+        .sort((p, q) => p.cost - q.cost)[0]!.way;
+      const draw = (path: SkPathBuilder, dy = 0, reversed = false) => {
+        (reversed ? [...points].reverse() : points).forEach((p, i) => {
           const s = at(geo, p.x, p.y);
-          if (i === 0) path.moveTo(s.x, s.y);
-          else path.lineTo(s.x, s.y);
+          if (i === 0) path.moveTo(s.x, s.y + dy);
+          else path.lineTo(s.x, s.y + dy);
         });
       };
-      draw(view.haul[to.id] ? long : fine);
-      // Something is only being carried while the workplace is working.
-      if (view.stalled[to.id] === undefined) draw(busy);
+      draw(fine);
+      if (view.haul[to.id]) draw(long);
+      // Something is only being carried while the workplace is working: loaded carts one way on
+      // one side of the lane, empty ones coming back on the other.
+      if (view.stalled[to.id] === undefined) {
+        draw(busy, -2.5);
+        draw(back, 3, true);
+      }
       any = true;
     }
-    return any ? { fine: fine.build(), long: long.build(), busy: busy.build() } : null;
+    // A lane on every border round a building, where there is open ground on the other side.
+    const open = (x: number, y: number) => {
+      if (x < 0 || y < 0 || x >= grid || y >= grid) return false;
+      const tile = run.tiles[y * grid + x]!;
+      return !tile.gap && tile.blocker === null;
+    };
+    for (const building of run.buildings) {
+      if (building.id === dragging?.id) continue;
+      const { w, h } = sizeOf(defs, building.type, building.turned);
+      const edge = (x0: number, y0: number, x1: number, y1: number) => {
+        const p = at(geo, x0, y0);
+        const q = at(geo, x1, y1);
+        fine.moveTo(p.x, p.y);
+        fine.lineTo(q.x, q.y);
+        any = true;
+      };
+      for (let i = 0; i < w; i++) {
+        if (open(building.x + i, building.y - 1)) edge(building.x + i - 0.5, building.y - 0.5, building.x + i + 0.5, building.y - 0.5);
+        if (open(building.x + i, building.y + h)) edge(building.x + i - 0.5, building.y + h - 0.5, building.x + i + 0.5, building.y + h - 0.5);
+      }
+      for (let j = 0; j < h; j++) {
+        if (open(building.x - 1, building.y + j)) edge(building.x - 0.5, building.y + j - 0.5, building.x - 0.5, building.y + j + 0.5);
+        if (open(building.x + w, building.y + j)) edge(building.x + w - 0.5, building.y + j - 0.5, building.x + w - 0.5, building.y + j + 0.5);
+      }
+    }
+    return any ? { fine: fine.build(), long: long.build(), busy: busy.build(), back: back.build() } : null;
   }, [view.routes, view.haul, view.stalled, run.buildings, run.tiles, grid, defs, geo, dragging]);
 
   // One clock moves every carrier: the dashes of the busy paths slide along them.
@@ -1772,17 +1851,40 @@ const Board: React.FC<BoardProps> = ({
 
             {roads && (
               <>
-                <Path path={roads.fine} color="#E9DDB8" style="stroke" strokeWidth={5} strokeCap="round" strokeJoin="round" opacity={0.75} />
-                <Path path={roads.long} color="#E8A79B" style="stroke" strokeWidth={5} strokeJoin="round" opacity={0.9}>
+                {/* The lanes: packed earth with a darker verge. */}
+                <Path path={roads.fine} color="#A8926A" style="stroke" strokeWidth={LANE + 3} strokeCap="round" strokeJoin="round" />
+                <Path path={roads.fine} color="#DCCBA2" style="stroke" strokeWidth={LANE} strokeCap="round" strokeJoin="round" />
+                <Path path={roads.long} color="#E0796B" style="stroke" strokeWidth={3} strokeJoin="round" opacity={0.9}>
                   <DashPathEffect intervals={[9, 5]} />
                 </Path>
-                {/* The carriers: a figure stamped along every busy path, all walking toward the workplace. */}
-                <Path path={roads.busy} color="#1F2430" style="stroke" strokeWidth={1}>
-                  <Path1DPathEffect path={carrierPath(1.25)} advance={CARRIER_GAP} phase={marchPhase} style="translate" />
-                </Path>
-                <Path path={roads.busy} color="#F4D9B0" style="stroke" strokeWidth={1}>
-                  <Path1DPathEffect path={carrierPath(1)} advance={CARRIER_GAP} phase={marchPhase} style="translate" />
-                </Path>
+                {/* The carriers: someone with a handcart stamped along every busy path, loaded on the way to the workplace and empty on the way back. */}
+                {([
+                  { path: roads.busy, side: -1, loaded: true },
+                  { path: roads.back, side: -1, loaded: false },
+                ] as const).map(stream => (
+                  <React.Fragment key={stream.loaded ? 'out' : 'back'}>
+                    <Path path={stream.path} color="#1F2430" style="stroke" strokeWidth={1}>
+                      <Path1DPathEffect path={cartPath('outline', stream.side)} advance={CARRIER_GAP} phase={marchPhase} style="translate" />
+                    </Path>
+                    <Path path={stream.path} color="#1F2430" style="stroke" strokeWidth={1}>
+                      <Path1DPathEffect path={carrierPath(1.25)} advance={CARRIER_GAP} phase={marchPhase} style="translate" />
+                    </Path>
+                    <Path path={stream.path} color="#9A6534" style="stroke" strokeWidth={1}>
+                      <Path1DPathEffect path={cartPath('body', stream.side)} advance={CARRIER_GAP} phase={marchPhase} style="translate" />
+                    </Path>
+                    {stream.loaded && (
+                      <Path path={stream.path} color="#E8C77E" style="stroke" strokeWidth={1}>
+                        <Path1DPathEffect path={cartPath('load', stream.side)} advance={CARRIER_GAP} phase={marchPhase} style="translate" />
+                      </Path>
+                    )}
+                    <Path path={stream.path} color="#2B2118" style="stroke" strokeWidth={1}>
+                      <Path1DPathEffect path={cartPath('wheels', stream.side)} advance={CARRIER_GAP} phase={marchPhase} style="translate" />
+                    </Path>
+                    <Path path={stream.path} color={stream.loaded ? '#F4D9B0' : '#D9C3A0'} style="stroke" strokeWidth={1}>
+                      <Path1DPathEffect path={carrierPath(1)} advance={CARRIER_GAP} phase={marchPhase} style="translate" />
+                    </Path>
+                  </React.Fragment>
+                ))}
               </>
             )}
 
