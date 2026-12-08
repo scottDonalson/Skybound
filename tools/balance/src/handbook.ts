@@ -10,7 +10,7 @@
  */
 
 import { execSync } from 'node:child_process';
-import { copyFileSync, existsSync, mkdirSync, readdirSync, rmSync, writeFileSync } from 'node:fs';
+import { copyFileSync, existsSync, mkdirSync, readFileSync, readdirSync, rmSync, writeFileSync } from 'node:fs';
 import { dirname, join } from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { starts, world } from '@skybound/content';
@@ -85,6 +85,7 @@ const made = new Date().toISOString().slice(0, 10);
 // --- the page frame --------------------------------------------------------
 
 const NAV: [string, string][] = [
+  ['welcome.html', 'Start here'],
   ['index.html', 'Start'],
   ['buildings.html', 'Buildings'],
   ['people.html', 'People'],
@@ -95,7 +96,7 @@ const NAV: [string, string][] = [
   ['rules.html', 'Rules'],
 ];
 
-function page(file: string, title: string, body: string): void {
+function page(file: string, title: string, body: string, foot?: string): void {
   const depth = file.split('/').length - 1;
   const up = '../'.repeat(depth);
   const html = `<!doctype html>
@@ -115,7 +116,7 @@ function page(file: string, title: string, body: string): void {
 <h1>${esc(title)}</h1>
 ${body}
 </main>
-<footer>Written from the game's own data on ${made}, at version <code>${stamp}</code>. Nothing here is typed by hand. The game is unfinished and every number is a starting value.</footer>
+<footer>${foot ?? `Written from the game's own data on ${made}, at version <code>${stamp}</code>. Nothing here is typed by hand. The game is unfinished and every number is a starting value.`}</footer>
 </body>
 </html>
 `;
@@ -253,6 +254,7 @@ function buildIndex(): void {
     TITLE,
     `<p class="lede">A handbook for the game, written by the game. It lists what there is to build, who lives on your islands, what things cost and how the rules work, exactly as they are in the version below.</p>
 <div class="cards">
+<a class="card" href="welcome.html"><b>Start here</b><span>For testers: installing, what to try, and how to tell us what you think</span></a>
 <a class="card" href="buildings.html"><b>Buildings</b><span>${buildings.length} of them: what each costs, makes and needs</span></a>
 <a class="card" href="people.html"><b>People</b><span>${rules.tiers.map(t => t.name).join(', ')}</span></a>
 <a class="card" href="coin.html"><b>Coin</b><span>Tax, upkeep, the purse and every price</span></a>
@@ -280,6 +282,72 @@ function buildIndex(): void {
         ])
     )}</div>
 <p class="note">"Worth" is what a good counts for when it is traded at a Mooring. ${rooms} of the ${buildings.filter(b => JOBS[b.id]).length} workplaces have a picture of their room so far.</p>`
+  );
+}
+
+/**
+ * The one page written by hand: for someone handed an early build. What only the owner knows (where
+ * feedback goes) is in tools/handbook/testers.json. The link to install is never put here: anyone
+ * who has it can install the build, and this page is public.
+ */
+function buildWelcome(): void {
+  let feedback = '';
+  try {
+    feedback = String(JSON.parse(readFileSync(join(ROOT, 'tools', 'handbook', 'testers.json'), 'utf8')).feedback ?? '').trim();
+  } catch {
+    feedback = '';
+  }
+  const free = rules.haul?.freeTiles ?? 0;
+  const first = rules.tiers[0]?.name ?? 'settlers';
+  const mail = feedback
+    ? `<a href="mailto:${esc(feedback)}?subject=${encodeURIComponent(NAME + ' feedback')}">${esc(feedback)}</a>`
+    : 'the person who invited you (reply to their message)';
+  page(
+    'welcome.html',
+    'Start here',
+    `<p class="lede">Thank you for trying ${NAME} early. It is an unfinished game about settling islands in the sky: you clear the cloud, build, and keep your people supplied. This page is all you need to begin.</p>
+
+<h2>Installing it</h2>
+<p>For now the game runs on <b>Android phones</b> only, and it is not in the Play Store yet.</p>
+<ol>
+<li>Open the link you were sent, on your phone, and tap <b>Install</b>.</li>
+<li>Open the file it downloads. Android will warn that the app did not come from the Play Store and ask you to allow your browser to install apps. That warning is expected for any app outside a store; allow it.</li>
+<li>Open ${NAME} from your apps.</li>
+</ol>
+<p class="note">A newer build installs over the old one and keeps your game. Please do not pass the link on: it is for testers.</p>
+
+<h2>Your first quarter of an hour</h2>
+<p>A guide at the bottom of the screen suggests one next step at a time. You can ignore it or switch it off in Settings. If you would rather find your own way, these are the things to know:</p>
+<ul>
+<li><b>Tap a cloud at the edge of your land</b> to send a crew to clear it. Cleared land is land you can build on.</li>
+<li><b>Build</b> from the menu, then drag a building to move it. Two of the same building at the same level, dropped one on the other, <b>merge</b> into one of the next level.</li>
+<li><b>Tap a workplace and look inside.</b> Every one has three jobs in a row, and the slowest sets how much it makes.</li>
+<li><b>Keep things close.</b> A workplace within ${free} tiles of what feeds it loses nothing; further off, hauling costs it output. Carts on the lanes show what is going where.</li>
+<li><b>Mind the wind.</b> White arrows show which way it blows on each island. Some buildings only help what is downwind of them.</li>
+<li><b>Turn the island</b> with the two arrow buttons to see behind things, and pinch to zoom.</li>
+<li><b>Your ${esc(first)} need things</b>, and more as they rise in rank. <a href="people.html">People</a> lists what.</li>
+</ul>
+<p>Everything else is in this handbook, written from the game's own numbers: <a href="buildings.html">buildings</a>, <a href="coin.html">coin</a>, <a href="seasons.html">seasons</a>, <a href="islands.html">islands</a> and the <a href="rules.html">rules</a>.</p>
+
+<h2>What we would most like to hear</h2>
+<ul>
+<li>Where you got stuck, or did not know what to do next.</li>
+<li>Anything that looked broken, wrong or out of place, however small.</li>
+<li>When you stopped playing, and why.</li>
+<li>What you enjoyed, so it is not lost by accident.</li>
+</ul>
+
+<h2>Telling us</h2>
+<p>Email ${mail}. A sentence is plenty, and a screenshot is worth a paragraph.</p>
+<p>If something goes wrong in the game itself, open <b>Settings</b> and tap <b>Share a problem report</b>. It makes a short note of what happened, with the game's version and your phone's, that you can send the same way. It holds nothing personal.</p>
+
+<h2>What to expect</h2>
+<ul>
+<li>It is early. Things will change between builds, and now and then a new build may have to start your game again.</li>
+<li>There is no music yet, and only a few sounds.</li>
+<li>Later islands and the late game have had the least testing. If the numbers stop making sense, that is worth telling us.</li>
+</ul>`,
+    `The one page of this handbook written by hand, for testers. Last built ${made}, for version <code>${stamp}</code>.`
   );
 }
 
@@ -625,6 +693,7 @@ if (existsSync(ART)) {
   }
 }
 buildIndex();
+buildWelcome();
 buildBuildings();
 buildPeople();
 buildCoin();
