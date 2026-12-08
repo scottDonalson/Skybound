@@ -60,3 +60,21 @@ The pictures in `apps/mobile/assets/art` are the masters: exact PNGs, about 35 M
 makes a packed copy of each in `apps/mobile/assets/packed` (WebP for anything with see-through
 parts, JPEG for the rooms), about a tenth of the size, and it is the packed copies the game loads
 and a build contains. Change a master and run `npm run art` again; never edit a packed file.
+
+## The handbook, as a website
+
+`npm run handbook` writes a small website about the game into `dist/handbook`, from the game's own
+data: every building with its picture and numbers, the people, coin, seasons, islands and rules.
+Nothing in it is typed by hand, so run it again after the rules or the art change.
+
+It is served from this computer by a Docker container, the same way the other sites here are:
+
+    docker run -d --name ventorum-handbook --restart unless-stopped -p 127.0.0.1:3003:80 `
+      -v "C:\Users\ksdon\Desktop\projects\Skybound\dist:/site:ro" `
+      -v "C:\Users\ksdon\Desktop\projects\Skybound\tools\handbook\nginx.conf:/etc/nginx/conf.d/default.conf:ro" `
+      nginx:alpine
+
+That answers at http://127.0.0.1:3003 on this computer only. It starts again by itself with Docker,
+and it serves whatever is in `dist/handbook` at that moment, so rebuilding the handbook updates the
+site with nothing else to do. To put it on the internet, give it a hostname in the Cloudflare
+tunnel's `config.yml` pointing at `http://127.0.0.1:3003`, as the other sites have.

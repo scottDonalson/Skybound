@@ -19,7 +19,10 @@ import { BROKEN, FINDS, GOOD_ICON, JOBS, NODE_NAME, SEASON_LOOK } from '../../..
 
 const ROOT = join(dirname(fileURLToPath(import.meta.url)), '..', '..', '..');
 const OUT = join(ROOT, 'dist', 'handbook');
-const ART = join(ROOT, 'apps', 'mobile', 'assets', 'art');
+// The pictures as packed for a phone (tools/art/art.py): small enough for a web page too.
+const ART = join(ROOT, 'apps', 'mobile', 'assets', 'packed');
+/** The picture of a building from its front corner, as a web address from the top of the site, or null. */
+const portrait = (id: string) => (existsSync(join(ART, `${id}.webp`)) ? `art/${id}.webp` : null);
 
 const { defs } = world;
 const { rules } = defs;
@@ -134,6 +137,9 @@ nav a { color:var(--accent); text-decoration:none; }
 nav a.here { color:var(--ink); font-weight:700; }
 main { max-width:920px; margin:0 auto; padding:8px 16px 40px; }
 h1 { font-size:30px; margin:22px 0 6px; }
+.portrait { float:right; width:190px; max-width:42%; margin:-34px 0 6px 14px; }
+.thumb { width:44px; height:44px; object-fit:cover; object-position:50% 62%; vertical-align:middle; margin-right:8px; }
+.named { display:inline-flex; align-items:center; text-decoration:none; white-space:nowrap; }
 h2 { font-size:21px; margin:30px 0 8px; padding-top:6px; border-top:1px solid var(--line); }
 h3 { font-size:17px; margin:20px 0 6px; }
 p { margin:8px 0; }
@@ -241,7 +247,7 @@ function islandFacts(island: IslandDef): string {
 // --- pages -----------------------------------------------------------------
 
 function buildIndex(): void {
-  const rooms = buildings.filter(b => JOBS[b.id] && existsSync(join(ART, `room-${b.id}.png`))).length;
+  const rooms = buildings.filter(b => JOBS[b.id] && existsSync(join(ART, `room-${b.id}.jpg`))).length;
   page(
     'index.html',
     TITLE,
@@ -284,7 +290,7 @@ function buildBuildings(): void {
     `<p class="lede">Everything that can be built. Tap a name for its own page.</p>
 <div class="scroll">${table(
       ['Building', 'What it does', 'Size', 'Where', 'First one costs', 'Makes', 'Uses'],
-      buildings.map(b => [`<a href="buildings/${b.id}.html"><b>${esc(b.name)}</b></a>`, KIND[b.kind] ?? b.kind, size(b), where(b), cost(b.baseCost), makes(b) || '—', uses(b) || '—'])
+      buildings.map(b => [`<a class="named" href="buildings/${b.id}.html">${portrait(b.id) ? `<img class="thumb" src="${portrait(b.id)}" alt="">` : ''}<b>${esc(b.name)}</b></a>`, KIND[b.kind] ?? b.kind, size(b), where(b), cost(b.baseCost), makes(b) || '—', uses(b) || '—'])
     )}</div>
 <p class="note">Each further one of the same building on an island costs ${pct(rules.priceGrowth - 1)} more than the last.</p>`
   );
@@ -292,10 +298,10 @@ function buildBuildings(): void {
   for (const b of buildings) {
     const jobs = JOBS[b.id];
     const broken = BROKEN[b.id];
-    const hasRoom = existsSync(join(ART, `room-${b.id}.png`));
+    const hasRoom = existsSync(join(ART, `room-${b.id}.jpg`));
     const who = rules.tiers[b.workforceTier ?? 0]?.name ?? 'workers';
     const working = b.kind === 'extractor' || b.kind === 'processor';
-    let body = `<p class="lede">${KIND[b.kind] ?? b.kind}.</p>
+    let body = `${portrait(b.id) ? `<img class="portrait" src="../${portrait(b.id)}" alt="The ${esc(b.name)} as it stands on an island.">` : ''}<p class="lede">${KIND[b.kind] ?? b.kind}.</p>
 <div class="facts">
 <div class="fact"><small>Size</small>${size(b)} tiles</div>
 <div class="fact"><small>Where</small>${where(b)}</div>
@@ -332,7 +338,7 @@ ${b.serves ? `<div class="fact"><small>Helps</small>Roosts downwind of it, up to
 
     if (working && jobs) {
       body += `<h2>Inside</h2><p>Every workplace has three jobs in a row. The slowest sets how much it makes.</p>`;
-      if (hasRoom) body += `<img class="room" src="../art/room-${b.id}.png" alt="The room inside the ${esc(b.name)}, seen from above: ${esc(jobs.join(', '))}.">`;
+      if (hasRoom) body += `<img class="room" src="../art/room-${b.id}.jpg" alt="The room inside the ${esc(b.name)}, seen from above: ${esc(jobs.join(', '))}.">`;
       else body += `<p class="note">There is no picture of this room yet.</p>`;
       body += `<div class="jobs">${jobs
         .map((job, i) => `<div class="job"><b>${i + 1}. ${esc(job)}</b>${broken?.[i] ? `<div class="note">What can break: ${esc(broken[i]!.charAt(0).toLowerCase() + broken[i]!.slice(1))}.</div>` : ''}</div>`)
@@ -610,7 +616,9 @@ writeFileSync(join(OUT, 'style.css'), CSS.trim() + '\n', 'utf8');
 let pictures = 0;
 if (existsSync(ART)) {
   for (const file of readdirSync(ART)) {
-    if (file.endsWith('.png')) {
+    // Only what a page shows: each building from its front corner, and the rooms.
+    const name = file.replace(/\.[a-z]+$/, '');
+    if (file.startsWith('room-') || buildings.some(b => b.id === name)) {
       copyFileSync(join(ART, file), join(OUT, 'art', file));
       pictures++;
     }
