@@ -99,7 +99,7 @@ const LIP = 5;
 /** Above this many tiles of land, only what is near the screen is drawn. */
 const CULL_ABOVE = 140;
 /** Distance between one carrier and the next along a road. */
-const CARRIER_GAP = 34;
+const CARRIER_GAP = 68;
 
 /**
  * How the grid lies on the screen: where one tile along x, and one tile along y, moves a thing.
@@ -1752,7 +1752,7 @@ const Board: React.FC<BoardProps> = ({
   const march = useSharedValue(0);
   useEffect(() => {
     march.value = 0;
-    march.value = withRepeat(withTiming(1, { duration: 1400, easing: Easing.linear }), -1, false);
+    march.value = withRepeat(withTiming(1, { duration: 2800, easing: Easing.linear }), -1, false);
   }, [march]);
   const marchPhase = useDerivedValue(() => -march.value * CARRIER_GAP);
 
