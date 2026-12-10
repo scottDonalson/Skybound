@@ -295,7 +295,8 @@ def render(name, w, h, out):
         turn.rotation_euler = Euler((0, 0, math.radians(90 * (view % 4) + (45 if view >= 4 else 0))), 'XYZ')
         scene.render.filepath = os.path.join(out, name + ('' if view == 0 else f'-v{view}') + '.png')
         bpy.ops.render.render(write_still=True)
-        if polished:
+        # VENTORUM_NO_SHADOW=1 is for what floats: the game draws that shadow itself, where the ground is.
+        if polished and not os.environ.get('VENTORUM_NO_SHADOW'):
             blender_polish.add_shadow(scene.render.filepath)
         made += 1
     print(f'RIG: rendered {made} views of {name} into {out}')

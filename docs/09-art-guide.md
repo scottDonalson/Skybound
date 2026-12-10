@@ -146,6 +146,10 @@ banks side by side close up.
 `tools/art/blender_scenery.py` into the same folder (`keel` and `keel-rigged` are rendered from one
 side only: delete the `-v1` to `-v7` pictures a render leaves).
 
+**The Drift Crate** (a box under a balloon) is built there too. `python tools/art/crate.py` renders
+it to `crate.png`, one view, with no shadow in the picture: it hangs in the air and bobs, so the
+map draws its shadow on the ground itself.
+
 **Special ground** (soil, ore, meadow, grove, terrace) is a one-tile patch each, `ground-oreVein.png`
 and so on, see-through at its ragged edge and laid over the grass. `ground.py` paints them too.
 

@@ -23,7 +23,7 @@ export {
   moneyOf,
   purseSize,
   upkeepOf,
-  hurryCost,
+  crateClearSeconds,
   hasStations,
   crewOf,
   stationLevel,

@@ -159,7 +159,8 @@ A find is worth about 40% of the blocker's cost, paid in a good the blocker does
 ### Drift Crates
 
 - About every 90 seconds of open-app time, on the island on screen. One at a time.
-- Worth about 20 seconds of that island's production of whatever it is shortest of, or 20 seconds off a clear in progress.
+- Opened, worth about 20 seconds of that island's production of whatever it is shortest of. Given to a crew, a fifth off the whole clear (never less than 20 seconds, and never the last second). The player chooses which.
+- Nothing else hurries a clear. Coin used to (a coin for five seconds), which made every clear instant for anyone with a full purse; that was removed on 2026-12-10.
 - The first values (2.5 minutes of production) made crates worth more than playing. They were cut by about eight times.
 
 ---

@@ -208,10 +208,10 @@ export interface RulesDef {
    * Coin. Every building but a Dwelling costs upkeepPerTile a minute for each
    * tile it stands on and each level it has, taken out of the tax before it
    * is paid in. Upkeep can eat all of the tax but never more: the purse does
-   * not go down for standing still. hurryPerSecond is what a crew is paid to
-   * finish clearing now, per second it had left.
+   * not go down for standing still. Coin cannot hurry a crew: only a Drift
+   * Crate given to them can.
    */
-  coin?: { upkeepPerTile: number; hurryPerSecond: number; /** Upkeep goes up with a building's level to this power. Two when omitted. */ upkeepPower?: number;
+  coin?: { upkeepPerTile: number; /** Upkeep goes up with a building's level to this power. Two when omitted. */ upkeepPower?: number;
     /**
      * How much coin the purse holds: `base`, and for every person there is a roof for, what their
      * tier adds. Tax and trade stop at it; a reward or a find can go over. Left out, it holds any amount.
@@ -230,8 +230,10 @@ export interface RulesDef {
   /** A goods crate holds this many minutes of the island's current production of one good. */
   crateMinutes: number;
   crateMinimum: number;
-  /** A crew crate takes this many seconds off a clear in progress. */
+  /** A crate given to a crew takes this many seconds off what they are clearing, at least. */
   crateClearSeconds: number;
+  /** And this share of the whole clear, when that is more: so a crate still matters far from the Keelstone. */
+  crateClearShare?: number;
 }
 
 export interface GameDefs {
@@ -407,11 +409,10 @@ export type Action =
   | { type: 'promote'; id: number }
   /** Swap goods at a Trading Post, at a loss. `amount` is how much of `from` to give. */
   | { type: 'trade'; from: GoodId; to: GoodId; amount: number }
-  | { type: 'openCrate' }
+  /** Open the waiting crate for goods, or, with `crew`, give it to that crew to speed what they are clearing. */
+  | { type: 'openCrate'; crew?: number }
   | { type: 'startClear'; x: number; y: number }
   | { type: 'cancelClear'; crew: number }
-  /** Pay a crew coin to finish what it is clearing now. */
-  | { type: 'hurryClear'; crew: number }
   /** Deliver to the Keelstone's current stage. Omit `good` to deliver everything it will take. */
   | { type: 'deliver'; good?: GoodId };
 

@@ -256,6 +256,24 @@ export const GameScreen: React.FC = () => {
     setSelected(previous => (previous === tile ? null : tile));
   }, []);
 
+  // The Drift Crate on the map: tapped, it is opened for goods; carried onto a crew, it speeds their clearing.
+  const onCrate = useCallback(
+    (clearingTile: number | null) => {
+      const before = useGame.getState();
+      const crew = clearingTile === null ? -1 : (before.world?.islands[before.viewing]?.crews.findIndex(c => c?.tile === clearingTile) ?? -1);
+      if (clearingTile !== null && crew < 0) return;
+      if (act(crew >= 0 ? { type: 'openCrate', crew } : { type: 'openCrate' })) return;
+      const state = useGame.getState();
+      const reward = state.world?.islands[state.viewing]?.lastCrate;
+      if (!reward) return;
+      if (reward.kind === 'crew') say(`Drift Crate: your crew saved ${formatDuration(reward.seconds)}.`);
+      else if (reward.amount > 0) say(`Drift Crate: ${GOOD_ICON[reward.good] ?? reward.good} +${reward.amount}`);
+      else say('Drift Crate: nothing would fit. Storage is full.');
+      if (state.haptics ?? true) Haptics.notificationAsync(Haptics.NotificationFeedbackType.Success).catch(() => {});
+    },
+    [act, say]
+  );
+
   if (!loaded || !world || !worldView || !run || !view || !ctx) {
     return (
       <View style={styles.loading}>
@@ -421,23 +439,9 @@ export const GameScreen: React.FC = () => {
           onPickUp={onPickUp}
           onTapTile={onTapTile}
           onDrop={onDrop}
+          crate={view.crate.ready}
+          onCrate={onCrate}
         />
-        {view.crate.ready ? (
-          <TouchableOpacity
-            style={styles.crate}
-            onPress={() => {
-              if (act({ type: 'openCrate' })) return;
-              const state = useGame.getState();
-              const reward = state.world?.islands[state.viewing]?.lastCrate;
-              if (!reward) return;
-              if (reward.kind === 'crew') say(`Drift Crate: your crew saved ${formatDuration(reward.seconds)}.`);
-              else if (reward.amount > 0) say(`Drift Crate: ${GOOD_ICON[reward.good] ?? reward.good} +${reward.amount}`);
-              else say('Drift Crate: nothing would fit. Storage is full.');
-            }}
-          >
-            <Text style={styles.crateText}>🎈 Crate</Text>
-          </TouchableOpacity>
-        ) : null}
         {finds.length > 0 ? (
           <TouchableOpacity
             style={styles.finds}
@@ -761,17 +765,6 @@ const styles = StyleSheet.create({
     maxWidth: '92%',
   },
   toastText: { color: '#FFFFFF', fontSize: 13 },
-  crate: {
-    position: 'absolute',
-    top: 10,
-    right: 10,
-    backgroundColor: '#FFD166',
-    paddingHorizontal: 14,
-    paddingVertical: 10,
-    borderRadius: 20,
-    elevation: 4,
-  },
-  crateText: { color: '#1F2430', fontWeight: '800', fontSize: 15 },
   turns: { position: 'absolute', top: 10, left: 10, flexDirection: 'row', gap: 8 },
   finds: { position: 'absolute', top: 64, right: 10, backgroundColor: 'rgba(20, 30, 45, 0.85)', paddingHorizontal: 14, paddingVertical: 9, borderRadius: 18 },
   findsText: { color: '#FFE066', fontWeight: '800', fontSize: 14 },

@@ -758,9 +758,10 @@ export function upkeepOf(ctx: Ctx, building: Building): number {
   return coin.upkeepPerTile * w * h * Math.pow(building.level, coin.upkeepPower ?? 2);
 }
 
-/** Coin to have a crew finish now. */
-export function hurryCost(ctx: Ctx, remaining: number): number {
-  return Math.ceil(Math.max(0, remaining) * (ctx.defs.rules.coin?.hurryPerSecond ?? 0));
+/** How long a Drift Crate given to a crew takes off a clear that takes `total` seconds in all. */
+export function crateClearSeconds(ctx: Ctx, total: number): number {
+  const { rules } = ctx.defs;
+  return Math.max(rules.crateClearSeconds, Math.round(total * (rules.crateClearShare ?? 0)));
 }
 
 /** How much coin an island's purse holds (see RulesDef.coin.purse). Without that rule, any amount. */

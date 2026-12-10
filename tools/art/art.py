@@ -17,6 +17,7 @@ A picture is a PNG with a transparent background, named for what it shows:
     ground-oreVein.png       a patch of special ground, one tile, see-through at its edge (also painted by ground.py)
     ground.png               the island's grass, from straight above, repeating (tools/art/ground.py paints it)
     crew.png                 the crew who clear blockers, all in one sheet (tools/art/crew.py)
+    crate.png                a Drift Crate under its balloon, without a shadow (tools/art/crate.py)
     traffic.png              the carts and buggies on the lanes, all in one sheet (tools/art/traffic.py)
     cliff.png                the rock of the island's edge, face on, repeating along its length (tools/art/cliff.py)
     keel.png, keel-rigged.png   the Keelstone
@@ -98,6 +99,7 @@ NODES = ['oreVein', 'fertileSoil', 'mistMeadow', 'amberGrove', 'terrace']
 CLIFF = (512, 192)
 TRAFFIC = (1152, 2592)
 CREW = (896, 672)
+CRATE = (192, 320)
 
 
 def canvas(w, h):
@@ -135,6 +137,8 @@ def wanted_size(name):
         return TRAFFIC
     if name == 'crew':
         return CREW
+    if name == 'crate':
+        return CRATE
     if name.startswith('room-'):
         return ROOM if name[len('room-'):] in ROOMS else None
     size = footprint_of(name)

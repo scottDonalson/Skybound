@@ -3,6 +3,8 @@
  *
  * - One finger on a building picks it up; drop it on a twin to merge or on
  *   empty ground to move. One finger on anything else pans. Two fingers zoom.
+ * - A Drift Crate hangs over the island when one has come in: a tap opens it,
+ *   and it can be carried onto a crew clearing a blocker to speed them.
  * - A touch that does not travel is a tap, reported with the tile it landed on.
  * - Touch picks what is drawn: buildings are tested front to back against their
  *   outline, so one can be grabbed by its roof when its base is hidden.
@@ -94,6 +96,17 @@ const TRAFFIC_TIERS = 3;
 const TRAFFIC_ROW = { cartLoaded: 0, cartEmpty: 2, buggyLoaded: 4, buggyEmpty: 5 };
 /** How fast traffic moves along a lane, in the map's units a second. */
 const TRAFFIC_SPEED = 24;
+/**
+ * The Drift Crate under its balloon (crate.png, made by tools/art/crate.py): the picture's size, where
+ * the ground under it is, and how big it is drawn. It is drawn larger than life, to be easy to take hold of.
+ */
+const CRATE_SIZE = { w: 192, h: 320 };
+const CRATE_ANCHOR = { x: 96, y: 288 };
+const CRATE_SCALE = 0.36;
+/** How far above its ground the middle of the picture (box and balloon together) is, in the map's units. */
+const CRATE_MIDDLE = 52;
+/** And how far above its ground the box hangs: where a finger carrying it is pointing. */
+const CRATE_BOX = 30;
 
 /**
  * Where vehicle `i` of a fleet is at `seconds`: its place on the map and the column of the sheet
@@ -1050,6 +1063,10 @@ interface BoardProps {
   onDrop: (buildingId: number, x: number, y: number) => void;
   /** A building was picked up. For a touch of feedback. */
   onPickUp?: () => void;
+  /** Whether a Drift Crate has come in and is waiting over the island. */
+  crate?: boolean;
+  /** The crate was tapped (null), or carried onto the tile a crew is clearing. */
+  onCrate?: (clearingTile: number | null) => void;
 }
 
 const Board: React.FC<BoardProps> = ({
@@ -1067,6 +1084,8 @@ const Board: React.FC<BoardProps> = ({
   onPickUp,
   onTapTile,
   onDrop,
+  crate = false,
+  onCrate,
 }) => {
   const grid = run.gridSize;
   const maxLevel = defs.rules.maxLevel;
@@ -1151,6 +1170,17 @@ const Board: React.FC<BoardProps> = ({
   const downX = useSharedValue(0);
   const downY = useSharedValue(0);
   const travelled = useSharedValue(0);
+
+  // The Drift Crate: the ground it hangs over (world coordinates), whether it is there to be touched,
+  // whether a finger has it, how far it has drifted in (0 to 1) and where it is in its bob.
+  const crateX = useSharedValue(0);
+  const crateY = useSharedValue(0);
+  const crateThere = useSharedValue(0);
+  const crateHeld = useSharedValue(0);
+  const crateIn = useSharedValue(0);
+  const crateBob = useSharedValue(0);
+  /** Per tile: 1 where a crew is clearing, and can use a crate. */
+  const clearingMask = useSharedValue<number[]>([]);
 
   // Per-tile mirrors of the island for hit-testing on the UI thread.
   const occupancy = useSharedValue<number[]>([]);
@@ -1304,6 +1334,47 @@ const Board: React.FC<BoardProps> = ({
     [onTapTile, run.tiles]
   );
 
+  // --- The Drift Crate ------------------------------------------------------
+
+  useEffect(() => {
+    const mask = new Array<number>(grid * grid).fill(0);
+    for (const c of run.crews) if (c && c.remaining > 1) mask[c.tile] = 1;
+    clearingMask.value = mask;
+  }, [run.crews, grid, clearingMask]);
+
+  // Which way the wind carries things across the picture, as a step of length one.
+  const windAcross = useMemo(() => {
+    const p = at(geo, wind.x, wind.y);
+    const length = Math.hypot(p.x, p.y) || 1;
+    return { x: p.x / length, y: p.y / length };
+  }, [geo, wind]);
+
+  // A crate comes in on the wind and stops over some tile of the island, picked afresh each time.
+  // It hangs there, bobbing, until it is opened; the player can carry it about.
+  useEffect(() => {
+    crateThere.value = crate ? 1 : 0;
+    crateHeld.value = 0;
+    if (!crate) return;
+    const land: number[] = [];
+    run.tiles.forEach((t, i) => {
+      if (!t.gap) land.push(i);
+    });
+    const tile = land[Math.floor(Math.random() * land.length)] ?? 0;
+    const p = at(geo, tile % grid, Math.floor(tile / grid));
+    crateX.value = p.x;
+    crateY.value = p.y;
+    crateIn.value = 0;
+    crateIn.value = withTiming(1, { duration: 2600, easing: Easing.out(Easing.cubic) });
+    crateBob.value = 0;
+    crateBob.value = withRepeat(withTiming(1, { duration: 1700, easing: Easing.inOut(Easing.sin) }), -1, true);
+    // Only a new crate, another island or another side of this one is a reason to place it again:
+    // the island changing under a crate that is waiting must not move it.
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [crate, island.id, facing, geo.key]);
+
+  const crateTapped = useCallback(() => onCrate?.(null), [onCrate]);
+  const crateGiven = useCallback((tile: number) => onCrate?.(tile), [onCrate]);
+
   // --- Gestures -------------------------------------------------------------
 
   const pan = usePanGesture({
@@ -1316,6 +1387,19 @@ const Board: React.FC<BoardProps> = ({
       travelled.value = 0;
       const wx = (e.x - tx.value) / scale.value;
       const wy = (e.y - ty.value) / scale.value;
+      // The crate hangs in front of everything, and is never smaller under a finger than a fingertip.
+      crateHeld.value = 0;
+      if (crateThere.value === 1 && crateIn.value > 0.8) {
+        const reachX = Math.max(22, 24 / scale.value);
+        const reachY = Math.max(36, 30 / scale.value);
+        if (Math.abs(wx - crateX.value) < reachX && Math.abs(wy - (crateY.value - CRATE_MIDDLE)) < reachY) {
+          crateHeld.value = 1;
+          grabX.value = crateX.value - wx;
+          grabY.value = crateY.value - wy;
+          hoverState.value = 0;
+          return;
+        }
+      }
       const hit = pickBuilding(wx, wy, occupancy.value, grid, halfH, boxH, rise, half);
       if (hit < 0) return;
       const tile = anchorOf.value[hit] ?? hit;
@@ -1340,6 +1424,18 @@ const Board: React.FC<BoardProps> = ({
     onUpdate: e => {
       'worklet';
       travelled.value += Math.abs(e.changeX) + Math.abs(e.changeY);
+      if (crateHeld.value === 1) {
+        crateX.value = (e.x - tx.value) / scale.value + grabX.value;
+        crateY.value = (e.y - ty.value) / scale.value + grabY.value;
+        // Over a crew at work, their tile lights up: let go and the crate is theirs.
+        const gx = Math.round((crateX.value * yy - crateY.value * yx) / det);
+        const gy = Math.round((crateY.value * xx - crateX.value * xy) / det);
+        const over = gx >= 0 && gy >= 0 && gx < grid && gy < grid && (clearingMask.value[gy * grid + gx] ?? 0) === 1;
+        hoverX.value = gx;
+        hoverY.value = gy;
+        hoverState.value = over ? 2 : 0;
+        return;
+      }
       if (dragFrom.value < 0) {
         tx.value += e.changeX;
         ty.value += e.changeY;
@@ -1411,6 +1507,21 @@ const Board: React.FC<BoardProps> = ({
       dragFrom.value = -1;
       hoverState.value = 0;
 
+      if (crateHeld.value === 1) {
+        crateHeld.value = 0;
+        if (travelled.value < TAP_SLOP) {
+          scheduleOnRN(crateTapped);
+          return;
+        }
+        const gx = Math.round((crateX.value * yy - crateY.value * yx) / det);
+        const gy = Math.round((crateY.value * xx - crateX.value * xy) / det);
+        if (gx >= 0 && gy >= 0 && gx < grid && gy < grid && (clearingMask.value[gy * grid + gx] ?? 0) === 1) {
+          scheduleOnRN(crateGiven, gy * grid + gx);
+        }
+        // Set down anywhere else, it stays where it was left.
+        return;
+      }
+
       if (from >= 0) {
         const gx = Math.round((dragX.value * yy - dragY.value * yx) / det - (dragW.value - 1) / 2);
         const gy = Math.round((dragY.value * xx - dragX.value * xy) / det - (dragH.value - 1) / 2);
@@ -1471,6 +1582,20 @@ const Board: React.FC<BoardProps> = ({
   const highlightColour = useDerivedValue(() =>
     hoverState.value === 2 ? '#3DDC84' : hoverState.value === 1 ? '#FFE066' : '#FF5C5C'
   );
+  // The crate comes in from upwind, fading in as it nears; it bobs where it hangs and lifts when picked up.
+  const crateTransform = useDerivedValue(() => {
+    const away = (1 - crateIn.value) * 260;
+    return [
+      { translateX: crateX.value - windAcross.x * away },
+      { translateY: crateY.value - windAcross.y * away + (crateBob.value - 0.5) * 5 - crateHeld.value * 8 },
+    ];
+  });
+  // Its shadow lies on the ground under it, and does not bob.
+  const crateShadowTransform = useDerivedValue(() => {
+    const away = (1 - crateIn.value) * 260;
+    return [{ translateX: crateX.value - windAcross.x * away }, { translateY: crateY.value - windAcross.y * away }, { scaleY: 0.5 }];
+  });
+  const crateOpacity = useDerivedValue(() => Math.min(1, crateIn.value * 1.6));
 
   // --- Static layers --------------------------------------------------------
 
@@ -2172,6 +2297,31 @@ const Board: React.FC<BoardProps> = ({
                 />
               </Group>
             )}
+
+            {/* The Drift Crate, over everything: tap it to open it, or carry it to a crew. */}
+            {crate && (
+              <Group opacity={crateOpacity}>
+                <Group transform={crateShadowTransform}>
+                  <Circle cx={0} cy={0} r={13} color="#1B1420" opacity={0.22} />
+                </Group>
+                <Group transform={crateTransform}>
+                  {art.get('crate') ? (
+                    <SkiaImage
+                      image={art.get('crate')!}
+                      x={-CRATE_ANCHOR.x * CRATE_SCALE}
+                      y={-CRATE_ANCHOR.y * CRATE_SCALE}
+                      width={CRATE_SIZE.w * CRATE_SCALE}
+                      height={CRATE_SIZE.h * CRATE_SCALE}
+                    />
+                  ) : (
+                    <>
+                      <Circle cx={0} cy={-CRATE_BOX - 44} r={20} color="#C8452F" />
+                      <RoundedRect x={-11} y={-CRATE_BOX - 9} width={22} height={18} r={3} color="#9A6534" />
+                    </>
+                  )}
+                </Group>
+              </Group>
+            )}
           </Group>
           <Path path={driftPath} color="#FFFFFF" opacity={0.5} style="stroke" strokeWidth={1.8} strokeCap="round" />
           {weather && (
@@ -2221,7 +2371,7 @@ export interface IslandMapProps extends Omit<BoardProps, 'keelTile' | 'facing' |
   turns?: number;
 }
 
-export const IslandMap: React.FC<IslandMapProps> = ({ turns = 0, defs, island, run, view, selectedTile, onTapTile, onDrop, ...rest }) => {
+export const IslandMap: React.FC<IslandMapProps> = ({ turns = 0, defs, island, run, view, selectedTile, onTapTile, onDrop, onCrate, ...rest }) => {
   const grid = run.gridSize;
   // Every second step is a quarter turn, done by turning what the board is given. The steps between
   // are an eighth further on, and the board draws those itself, square on.
@@ -2270,6 +2420,7 @@ export const IslandMap: React.FC<IslandMapProps> = ({ turns = 0, defs, island, r
   const shownView = useMemo(() => (facing === 0 ? view : { ...view, frontier, hints }), [view, frontier, hints, facing]);
 
   const tapped = useCallback((tile: number) => onTapTile(spunTile(grid, back, tile)), [onTapTile, grid, back]);
+  const crated = useCallback((tile: number | null) => onCrate?.(tile === null ? null : spunTile(grid, back, tile)), [onCrate, grid, back]);
   const dropped = useCallback(
     (id: number, x: number, y: number) => {
       const building = run.buildings.find(b => b.id === id);
@@ -2297,6 +2448,7 @@ export const IslandMap: React.FC<IslandMapProps> = ({ turns = 0, defs, island, r
       selectedTile={selectedTile === null ? null : spunTile(grid, facing, selectedTile)}
       onTapTile={tapped}
       onDrop={dropped}
+      onCrate={crated}
     />
   );
 };

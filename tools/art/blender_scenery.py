@@ -7,6 +7,7 @@ Runs inside Blender: builds the models for what stands on the map and is not a b
     blocker-rockfall.blend     a heap of boulders
     keel.blend                 the Keelstone: a golden crystal standing in a ring of bare rock
     keel-rigged.blend          the same, roped to four posts
+    crate.blend                a Drift Crate: a box of goods hanging under a balloon, off the ground
 
 Each stands on one tile (2 m square, centred). A file that is already there is left alone, so one
 can be reshaped by hand afterwards. They are rendered like a one-tile building.
@@ -132,7 +133,34 @@ def keel(p, rng, rigged):
         bmesh.ops.create_cone(bm, cap_ends=False, segments=6, radius1=0.33, radius2=0.26, depth=0.12, matrix=Matrix.Translation((0, 0, waist + 0.26)))
 
 
+def crate(p, rng):
+    # The box: planks, iron-dark bands round it, a lid a little proud of the sides.
+    low, side = 0.95, 0.52
+    bm = p.of('crate', (0.58, 0.36, 0.13))
+    bmesh.ops.create_cube(bm, size=1, matrix=Matrix.Translation((0, 0, low + side / 2)) @ Matrix.Diagonal(Vector((side * 1.25, side, side, 1))))
+    bm = p.of('crate lid', (0.66, 0.44, 0.18))
+    bmesh.ops.create_cube(bm, size=1, matrix=Matrix.Translation((0, 0, low + side + 0.03)) @ Matrix.Diagonal(Vector((side * 1.25 + 0.06, side + 0.06, 0.06, 1))))
+    bm = p.of('crate band', (0.16, 0.10, 0.06))
+    for x in (-0.2, 0.2):
+        bmesh.ops.create_cube(bm, size=1, matrix=Matrix.Translation((x, 0, low + side / 2)) @ Matrix.Diagonal(Vector((0.07, side + 0.03, side + 0.03, 1))))
+    # The balloon: a fat drop, widest above the middle, with a pale band of cloth round it.
+    centre, r = 2.55, 0.62
+    lump(p.of('balloon', (0.72, 0.09, 0.06), smooth=True), (0, 0, centre), r, (1, 1, 1.12), detail=3)
+    bm = p.of('balloon band', (0.96, 0.82, 0.48), smooth=True)
+    bmesh.ops.create_cone(bm, cap_ends=False, segments=24, radius1=r * 1.012, radius2=r * 1.012, depth=0.2, matrix=Matrix.Translation((0, 0, centre + 0.05)))
+    # Its neck, tied off, and four ropes down to the corners of the box.
+    bm = p.of('balloon neck', (0.55, 0.07, 0.05), smooth=True)
+    bmesh.ops.create_cone(bm, cap_ends=True, segments=10, radius1=0.07, radius2=0.2, depth=0.26, matrix=Matrix.Translation((0, 0, centre - r * 1.12 - 0.06)))
+    knot = centre - r * 1.12 - 0.2
+    for sx in (-1, 1):
+        for sy in (-1, 1):
+            rod(p.of('rope', (0.72, 0.60, 0.36)), (0, 0, knot), (sx * side * 0.58, sy * side * 0.46, low + side + 0.06), 0.016, sides=6)
+            # And a net of the same rope over the top half of the balloon, so it reads as carried, not stuck on.
+            rod(p.of('rope', (0.72, 0.60, 0.36)), (sx * r * 0.74, sy * r * 0.74, centre - 0.12), (0, 0, knot), 0.012, sides=6)
+
+
 KINDS = {
+    'crate': lambda p, rng: crate(p, rng),
     'blocker-overgrowth': lambda p, rng: overgrowth(p, rng),
     'blocker-rockfall': lambda p, rng: rockfall(p, rng),
     'keel': lambda p, rng: keel(p, rng, False),

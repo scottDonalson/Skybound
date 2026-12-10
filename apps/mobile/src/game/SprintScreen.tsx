@@ -100,6 +100,12 @@ export function SprintScreen({ save, template, now }: { save: SprintSave; templa
           turns={facing}
           onTapTile={tile => setSelected(previous => (previous === tile ? null : tile))}
           onDrop={onDrop}
+          crate={view.island.crate.ready && !over}
+          onCrate={clearingTile => {
+            const crew = clearingTile === null ? -1 : run.crews.findIndex(c => c?.tile === clearingTile);
+            if (clearingTile !== null && crew < 0) return;
+            act(crew >= 0 ? { type: 'openCrate', crew } : { type: 'openCrate' });
+          }}
         />
         <View style={styles.turns}>
           <TouchableOpacity
@@ -119,11 +125,6 @@ export function SprintScreen({ save, template, now }: { save: SprintSave; templa
             <Text style={styles.turnText}>↻</Text>
           </TouchableOpacity>
         </View>
-        {view.island.crate.ready && !over ? (
-          <TouchableOpacity style={styles.crate} onPress={() => act({ type: 'openCrate' })}>
-            <Text style={styles.crateText}>🎈 Crate</Text>
-          </TouchableOpacity>
-        ) : null}
         {note ? (
           <View style={styles.toast} pointerEvents="none">
             <Text style={styles.toastText}>{note}</Text>
@@ -218,8 +219,6 @@ const styles = StyleSheet.create({
   turns: { position: 'absolute', top: 10, left: 10, flexDirection: 'row', gap: 8 },
   turn: { backgroundColor: 'rgba(20, 30, 45, 0.85)', width: 44, height: 44, borderRadius: 22, alignItems: 'center', justifyContent: 'center' },
   turnText: { color: '#FFFFFF', fontWeight: '700', fontSize: 22 },
-  crate: { position: 'absolute', top: 10, right: 10, backgroundColor: '#FFD166', paddingHorizontal: 14, paddingVertical: 10, borderRadius: 20 },
-  crateText: { color: '#1F2430', fontWeight: '800', fontSize: 15 },
   toast: { position: 'absolute', bottom: 12, alignSelf: 'center', backgroundColor: 'rgba(20, 30, 45, 0.92)', paddingHorizontal: 14, paddingVertical: 8, borderRadius: 16, maxWidth: '92%' },
   toastText: { color: '#FFFFFF', fontSize: 13 },
   panel: { maxHeight: 300, backgroundColor: '#1D1530' },

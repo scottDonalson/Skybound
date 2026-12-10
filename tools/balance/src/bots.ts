@@ -34,6 +34,7 @@ import {
   type NodeKind,
   type Run,
   type View,
+  crateClearSeconds,
   haulFor,
   occupancy,
   placeError,
@@ -622,7 +623,11 @@ export function decideHolding(
 }
 
 function decide(ctx: Ctx, run: Run, view: View, policy: Policy, want: Goods = {}, growPeople = false): Action | null {
-  if (view.crate.ready && policy.crates !== false) return { type: 'openCrate' };
+  if (view.crate.ready && policy.crates !== false) {
+    // A crate goes to a crew that can use all of what it saves; with none clearing, it is opened for goods.
+    const crew = run.crews.findIndex(c => c !== null && c.remaining - 1 >= crateClearSeconds(ctx, c.total));
+    return crew >= 0 ? { type: 'openCrate', crew } : { type: 'openCrate' };
+  }
 
   const delivery = wantDelivery(ctx, run, view);
   if (delivery) return delivery;

@@ -32,7 +32,7 @@ import {
   brokenStation,
   findOf,
   hasStations,
-  hurryCost,
+  crateClearSeconds,
   moneyOf,
 } from './rules';
 import { previewSecond } from './step';
@@ -323,17 +323,17 @@ function trade(ctx: Ctx, run: Run, action: Extract<Action, { type: 'trade' }>): 
   };
 }
 
-function openCrate(ctx: Ctx, run: Run): ActionResult {
+function openCrate(ctx: Ctx, run: Run, action: Extract<Action, { type: 'openCrate' }>): ActionResult {
   if (!run.crate.ready) return fail('no-crate');
   const { rules } = ctx.defs;
-  const roll = nextFloat(run.rng);
-  const opened = { rng: roll.state, crate: { timer: 0, ready: false } };
+  const opened = { crate: { timer: 0, ready: false } };
 
-  // Sometimes, when a crew is mid-clear, the crate is a helping hand for them.
-  const crewIndex = run.crews.findIndex(c => c !== null && c.remaining > 1);
-  if (crewIndex >= 0 && roll.value < 0.35) {
-    const clearing = run.crews[crewIndex]!;
-    const seconds = Math.min(rules.crateClearSeconds, clearing.remaining - 1);
+  // Given to a crew, it is tools and hands for them: time off what they are clearing.
+  // This is the only way to hurry a clear, and it is the player's choice, not luck.
+  if (action.crew !== undefined) {
+    const clearing = run.crews[action.crew];
+    if (!clearing || clearing.remaining <= 1) return fail('crew-idle');
+    const seconds = Math.min(crateClearSeconds(ctx, clearing.total), clearing.remaining - 1);
     const reward: CrateReward = { kind: 'crew', seconds };
     return {
       ok: true,
@@ -341,12 +341,12 @@ function openCrate(ctx: Ctx, run: Run): ActionResult {
         ...run,
         ...opened,
         lastCrate: reward,
-        crews: run.crews.map((c, i) => (i === crewIndex && c ? { ...c, remaining: c.remaining - seconds } : c)),
+        crews: run.crews.map((c, i) => (i === action.crew && c ? { ...c, remaining: c.remaining - seconds } : c)),
       },
     };
   }
 
-  // Otherwise: a burst of whichever good the island makes and is shortest of,
+  // Opened: a burst of whichever good the island makes and is shortest of,
   // worth a few minutes of its own production.
   const tally = previewSecond(ctx, run);
   const caps = storageCaps(ctx, run.buildings);
@@ -419,24 +419,6 @@ function cancelClear(ctx: Ctx, run: Run, action: Extract<Action, { type: 'cancel
       ...run,
       goods: add(run.goods, refund),
       crews: run.crews.map((c, i) => (i === action.crew ? null : c)),
-    },
-  };
-}
-
-function hurryClear(ctx: Ctx, run: Run, action: Extract<Action, { type: 'hurryClear' }>): ActionResult {
-  const clearing = run.crews[action.crew];
-  if (!clearing) return fail('crew-idle');
-  const money = moneyOf(ctx.defs);
-  if (!ctx.defs.rules.coin || money === null) return fail('cannot-afford');
-  const cost = { [money]: hurryCost(ctx, clearing.remaining) };
-  if (!canAfford(run.goods, cost)) return fail('cannot-afford');
-  // It is done on the next second, the same way as if the time had run out.
-  return {
-    ok: true,
-    run: {
-      ...run,
-      goods: subtract(run.goods, cost),
-      crews: run.crews.map((c, i) => (i === action.crew && c ? { ...c, remaining: 1 } : c)),
     },
   };
 }
@@ -517,16 +499,13 @@ export function applyAction(ctx: Ctx, run: Run, action: Action): ActionResult {
       result = trade(ctx, run, action);
       break;
     case 'openCrate':
-      result = openCrate(ctx, run);
+      result = openCrate(ctx, run, action);
       break;
     case 'startClear':
       result = startClear(ctx, run, action);
       break;
     case 'cancelClear':
       result = cancelClear(ctx, run, action);
-      break;
-    case 'hurryClear':
-      result = hurryClear(ctx, run, action);
       break;
     case 'deliver':
       result = deliver(ctx, run, action);

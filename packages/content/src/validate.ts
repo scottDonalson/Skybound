@@ -62,7 +62,7 @@ const defsSchema = z.object({
       })
       .optional(),
     coin: z
-      .object({ upkeepPerTile: z.number().nonnegative(), hurryPerSecond: z.number().nonnegative(), upkeepPower: z.number().min(1).max(4).optional(),
+      .object({ upkeepPerTile: z.number().nonnegative(), upkeepPower: z.number().min(1).max(4).optional(),
         purse: z.object({ base: z.number().nonnegative(), perHead: z.array(z.number().nonnegative()) }).optional(),
       })
       .optional(),
@@ -72,6 +72,7 @@ const defsSchema = z.object({
     crateMinutes: z.number().positive(),
     crateMinimum: z.number().nonnegative(),
     crateClearSeconds: z.number().nonnegative(),
+    crateClearShare: z.number().min(0).max(1).optional(),
   }),
   goods: z
     .array(z.object({ id: z.string().min(1), name: z.string().min(1), value: z.number().positive().optional(), money: z.literal(true).optional() }))

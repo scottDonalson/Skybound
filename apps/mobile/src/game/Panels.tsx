@@ -15,7 +15,7 @@ import {
   blockerSeconds,
   demolishRefund,
   dwellingCapacity,
-  hurryCost,
+  crateClearSeconds,
   upkeepOf,
   serviceReach,
   landCount,
@@ -844,13 +844,14 @@ function BlockerPanel({ ctx, run, view, tile, act, close, x, y }: PanelProps & {
     action = (
       <>
         <Text style={styles.body}>Clearing: {formatDuration(clearing.remaining)} left.</Text>
+        <Text style={styles.body}>
+          {view.crate.ready
+            ? `A Drift Crate is waiting. Drag it onto the crew and it saves them ${formatDuration(Math.min(crateClearSeconds(ctx, clearing.total), clearing.remaining - 1))}.`
+            : 'Coin will not hurry them. A Drift Crate dragged onto the crew will.'}
+        </Text>
         <RNView style={styles.actions}>
-          {view.coin ? (
-            <Button
-              label={`Finish now ${GOOD_ICON[view.coin.id] ?? ''} ${hurryCost(ctx, clearing.remaining)}`}
-              disabled={view.coin.have < hurryCost(ctx, clearing.remaining)}
-              onPress={() => act({ type: 'hurryClear', crew: crewIndex })}
-            />
+          {view.crate.ready && clearing.remaining > 1 ? (
+            <Button label="Give them the crate" onPress={() => act({ type: 'openCrate', crew: crewIndex })} />
           ) : null}
           <Button kind="danger" label="Cancel (half back)" onPress={() => act({ type: 'cancelClear', crew: crewIndex })} />
         </RNView>

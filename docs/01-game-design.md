@@ -64,7 +64,7 @@ The first player is the owner: someone who plays Gold and Goblins daily and spen
 | **Landing** | Sending a ship with a kit of goods to take a foothold on a sighted island. |
 | **Route** | A ship carrying a chosen good back and forth between two of your islands. |
 | **Keelstone** | The heavy heart of each island, buried under its blockers. Rigging it makes the island properly yours: it holds steady, ships find it at full speed, and it can be steered home. |
-| **Drift Crate** | A small bonus that arrives about every 90 seconds, only while the app is open, one at a time. |
+| **Drift Crate** | A box under a balloon that drifts in over the island about every 90 seconds, only while the app is open, one at a time. Tap it for goods, or carry it to a crew to speed their clearing. |
 | **Expedition** | A timed competitive event on a temporary island. |
 | **The Heart** | The small, heavy thing every island circles. See section 12. |
 | **The Girdle** | The ring of air around the Heart that the islands sit in. |
@@ -135,7 +135,7 @@ Each island runs by the same rules. They are specified in `02-strategy-and-balan
 - **Layout.** A building beside one that makes its input gets a bonus. A top-level building lifts its neighbours. Buildings move freely.
 - **Switching off.** Any producing building can be switched off and on.
 - **The Keelstone.** Sits behind the deepest blockers and takes deliveries of goods in stages. Rigging it does not finish the island. It makes the island fully yours (section 9).
-- **Drift Crates.** While the app is open, a crate arrives about every 90 seconds. One at a time; never while away.
+- **Drift Crates.** While the app is open, a crate arrives about every 90 seconds: a box under a balloon, drifting in on the wind and hanging over the island. One at a time; never while away. Tapped, it opens for goods. Carried onto a blocker a crew is clearing, it takes time off the clear instead. That is the only way to hurry a clear: coin cannot (decided 2026-12-10; paying coin made clearing instant).
 
 What differs between islands is their size, their nodes, and how costly their blockers are. That is what makes one island a mine and another a meadow.
 

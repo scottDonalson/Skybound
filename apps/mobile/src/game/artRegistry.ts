@@ -68,6 +68,7 @@ export const ART: Record<string, number> = {
   'cottonField-v5': require('../../assets/packed/cottonField-v5.webp'),
   'cottonField-v6': require('../../assets/packed/cottonField-v6.webp'),
   'cottonField-v7': require('../../assets/packed/cottonField-v7.webp'),
+  'crate': require('../../assets/packed/crate.webp'),
   'crew': require('../../assets/packed/crew.webp'),
   'dock': require('../../assets/packed/dock.webp'),
   'dock-v1': require('../../assets/packed/dock-v1.webp'),

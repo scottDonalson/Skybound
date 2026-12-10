@@ -524,7 +524,6 @@ function buildCoin(): void {
 <div class="fact"><small>Comes from</small>Tax: ${rules.tiers.map(t => `${esc(t.name)} ${num(t.tax ?? 0)}`).join(', ')} a minute each</div>
 <div class="fact"><small>Upkeep</small>${num(coin.upkeepPerTile)} a minute for each tile a building stands on, times its level to the power ${coin.upkeepPower ?? 2}. Roosts cost nothing</div>
 ${purse ? `<div class="fact"><small>The purse holds</small>${num(purse.base)} for each island you hold, plus ${rules.tiers.map((t, i) => `${num(purse.perHead[i] ?? 0)} per ${esc(t.name.replace(/s$/, ''))}`).join(', ')} there is a roof for</div>` : ''}
-<div class="fact"><small>Hurrying a crew</small>${num(coin.hurryPerSecond)} for each second left</div>
 </div>
 <p>Upkeep comes out of the tax before it is paid in. It can use all of it, but the purse never goes down for standing still or for being away. Tax and selling stop when the purse is full; a reward or a find can take it over.</p>
 <h2>What things cost in coin</h2>

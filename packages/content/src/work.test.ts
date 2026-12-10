@@ -169,17 +169,25 @@ describe('coin', () => {
     expect(purse.perHead[2]!).toBeGreaterThanOrEqual(purse.perHead[1]! * 3);
   });
 
-  it('pays a crew to finish now', () => {
+  it('cannot hurry a crew: only a Drift Crate given to them does', () => {
     const tile = derive(ctx, start).frontier.find(f => f.affordable)!;
     const begun = applyAction(ctx, start, { type: 'startClear', x: tile.x, y: tile.y });
     if (!begun.ok) throw new Error(begun.error);
     const crew = begun.run.crews.findIndex(c => c !== null);
-    expect(applyAction(ctx, begun.run, { type: 'hurryClear', crew })).toEqual({ ok: false, error: 'cannot-afford' });
-    const rich = { ...begun.run, goods: { ...begun.run.goods, coin: 10000 } };
-    const hurried = applyAction(ctx, rich, { type: 'hurryClear', crew });
-    if (!hurried.ok) throw new Error(hurried.error);
-    expect(hurried.run.goods.coin).toBeLessThan(10000);
-    expect(advance(ctx, hurried.run, 1).crews[crew]).toBeNull();
+    const before = begun.run.crews[crew]!;
+    expect(applyAction(ctx, begun.run, { type: 'openCrate', crew })).toEqual({ ok: false, error: 'no-crate' });
+    const withCrate = { ...begun.run, goods: { ...begun.run.goods, coin: 10000 }, crate: { timer: 0, ready: true } };
+    const given = applyAction(ctx, withCrate, { type: 'openCrate', crew });
+    if (!given.ok) throw new Error(given.error);
+    // It costs nothing, takes time off, and never finishes the clear by itself.
+    expect(given.run.goods).toEqual(withCrate.goods);
+    const after = given.run.crews[crew]!;
+    expect(after.remaining).toBeLessThan(before.remaining);
+    expect(after.remaining).toBeGreaterThanOrEqual(1);
+    expect(given.run.crate.ready).toBe(false);
+    // A crew with nothing to clear has no use for one.
+    const idle = { ...withCrate, crews: withCrate.crews.map(() => null) };
+    expect(applyAction(ctx, idle, { type: 'openCrate', crew })).toEqual({ ok: false, error: 'crew-idle' });
   });
 
   it('is one purse for the world: kept at home, spent anywhere', () => {
